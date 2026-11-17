@@ -4,11 +4,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Facoltativo: le variabili del file .env (non versionato) valgono anche per
+# seed, server e simulatore. L'ambiente della shell ha sempre la precedenza.
+if [ -f .env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+fi
+
 DB="${DEVICEHUB_DB:-/tmp/devicehub-demo.db}"
 PORT="${DEVICEHUB_API_PORT:-3000}"
 TCP_PORT="${DEVICEHUB_TCP_PORT:-5098}"
 ADMIN_PASSWORD="${DEVICEHUB_ADMIN_PASSWORD:-Demo-Cliente-2026}"
-COMPANY="${DEVICEHUB_COMPANY:-FleetHUD Demo}"
+COMPANY="${DEVICEHUB_COMPANY:-${APP_NAME:-FleetHUD Demo}}"
 
 if [ ! -x ./.venv/bin/python ]; then
   python3 -m venv .venv

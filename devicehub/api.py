@@ -331,6 +331,9 @@ def create_app(
         users = store.count_users()
         return {
             "status": "ok",
+            "app_name": settings.app_name or settings.company,
+            "environment": settings.environment,
+            "demo_mode": settings.demo_mode,
             "tcp_port": settings.tcp_port,
             "db": settings.db_path,
             "auth": "open" if open_mode() else "required",
@@ -1655,6 +1658,38 @@ def create_app(
                 )
         return result
 
+    def notification_channels() -> dict:
+        """Stato dei canali senza esporre credenziali o token."""
+        return {
+            "email": {
+                "enabled": settings.smtp_enabled,
+                "mode": settings.smtp_mode,
+                "configured": bool(
+                    settings.smtp_enabled
+                    and settings.smtp_host
+                    and settings.report_from
+                ),
+                "from": settings.report_from,
+            },
+            "sms": {
+                "enabled": settings.sms_enabled,
+                "mode": settings.sms_mode,
+                "provider": settings.sms_provider,
+                "configured": bool(
+                    settings.sms_enabled
+                    and (settings.sms_mode == "simulated" or settings.sms_url)
+                ),
+            },
+            "voice": {
+                "enabled": settings.voice_enabled,
+                "mode": settings.voice_mode,
+                "provider": settings.voice_provider,
+                "configured": bool(settings.voice_enabled),
+            },
+            "demo_mode": settings.demo_mode,
+            "environment": settings.environment,
+        }
+
     @app.get("/notifications")
     def read_notifications(user: dict = Depends(current_user)) -> dict:
         key = tenant_key(user)
@@ -1666,6 +1701,22 @@ def create_app(
             "global_emails": settings.alert_emails,
             "global_phones": settings.sms_to,
             "cooldown_minutes": settings.alert_cooldown_minutes,
+            "channels": notification_channels(),
+        }
+
+    @app.get("/notifications/outbox")
+    def read_notification_outbox(
+        limit: int = Query(default=100, ge=1, le=500),
+        user: dict = Depends(current_user),
+    ) -> dict:
+        """Ultime notifiche; admin vede tutto, gli altri il proprio cliente."""
+        if user["role"] not in ("admin", "manager", "soc"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        rows = store.notification_outbox(tenant_scope(user), limit)
+        return {
+            "count": len(rows),
+            "items": rows,
+            "channels": notification_channels(),
         }
 
     @app.post("/notifications")

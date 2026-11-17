@@ -145,7 +145,8 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/fuel/report` | km, litri stimati, costo, minimo e cali del mese |
 | GET | `/safety/checks` | controlli di sicurezza con riepilogo |
 | POST | `/safety/checks` | registra un controllo; una non conformita' apre `SAFETY` |
-| GET | `/notifications` | destinatari email/SMS del proprio cliente |
+| GET | `/notifications` | destinatari email/SMS e stato dei canali (senza credenziali) |
+| GET | `/notifications/outbox` | ultime notifiche email/SMS/voce; admin tutto, manager/SOC il proprio cliente |
 | POST | `/notifications` | salva i destinatari del cliente |
 | POST | `/sms/receipts` | webhook ricevute del gateway (token condiviso) |
 | GET | `/sms/receipts` | ultime ricevute SMS (admin) |
@@ -189,12 +190,16 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_LOCK_MINUTES` | `15` | durata del blocco dell'account |
 | `DEVICEHUB_FUEL_L_PER_100KM` | `8.0` | consumo usato dalla stima ESG |
 | `DEVICEHUB_CO2_KG_PER_LITER` | `2.65` | fattore di emissione del gasolio |
-| `DEVICEHUB_COMPANY` | `CM FleetHUD VisionOS` | nome mostrato nella dashboard |
+| `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome mostrato nella dashboard |
 | `DEVICEHUB_SIGNING_KEY` | accanto al database | chiave privata Ed25519 per firmare gli snapshot: va salvata nei backup |
-| `DEVICEHUB_SMTP_HOST` / `DEVICEHUB_SMTP_PORT` | vuoto / `587` | server SMTP per l'invio del report: senza host l'invio resta spento |
-| `DEVICEHUB_SMTP_USER` / `DEVICEHUB_SMTP_PASSWORD` | vuoto | credenziali della casella: restano nel `.env`, mai nel codice |
-| `DEVICEHUB_SMTP_STARTTLS` | `1` | STARTTLS sulla porta 587; mettere `0` solo su un relay interno |
-| `DEVICEHUB_REPORT_FROM` | vuoto | mittente del report: deve essere autorizzato dal server SMTP |
+| `DEVICEHUB_SMTP_ENABLED` / `SMTP_ENABLED` | host presente | spegne tutti gli invii email se `false` |
+| `DEVICEHUB_SMTP_MODE` / `SMTP_MODE` | `live` | `local_preview` usa Mailpit/MailHog; se non raggiungibile il messaggio resta in anteprima nell'outbox |
+| `DEVICEHUB_SMTP_HOST` / `SMTP_HOST` | vuoto | server SMTP per report e allarmi: senza host l'invio resta spento |
+| `DEVICEHUB_SMTP_PORT` / `SMTP_PORT` | `587` | per Mailpit/MailHog in demo usare `1025` |
+| `DEVICEHUB_SMTP_USER` / `SMTP_USER` | vuoto | credenziali della casella: restano nel `.env`, mai nel codice |
+| `DEVICEHUB_SMTP_PASSWORD` / `SMTP_PASS` | vuoto | password SMTP; in demo locale può restare vuota |
+| `DEVICEHUB_SMTP_STARTTLS` / `SMTP_STARTTLS` | `1` (`0` in `local_preview`) | STARTTLS sulla porta 587; mettere `0` solo su un relay interno |
+| `DEVICEHUB_REPORT_FROM` / `SMTP_FROM` | vuoto | mittente del report; accetta `Nome <indirizzo@dominio>` |
 | `DEVICEHUB_REPORT_TO` | vuoto | destinatari predefiniti, separati da virgola |
 | `DEVICEHUB_PUBLIC_URL` | vuoto | indirizzo pubblico per i link nelle email, es. `https://api.esempio.it` |
 | `DEVICEHUB_MONTHLY_AUTO` | `0` | `1` = chiude il mese precedente da sola e invia il report |
@@ -204,7 +209,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_LINK_MAX_USES` | `25` | aperture massime di un link con token |
 | `DEVICEHUB_LINK_ATTEMPT_LIMIT` | `10` | tentativi falliti prima del blocco temporaneo |
 | `DEVICEHUB_LINK_BLOCK_MINUTES` | `15` | durata del blocco per indirizzo |
-| `DEVICEHUB_ALERT_TO` | vuoto | email per geofence, velocita', furto, SOS e manutenzione |
+| `DEVICEHUB_ALERT_TO` / `ALERT_TO` | vuoto | email per geofence, velocita', furto, SOS e manutenzione; in `local_preview` senza destinatari usa il mittente come casella demo |
 | `DEVICEHUB_SOS_IO_ID` | `251` | AVL ID del pulsante SOS, da confermare sul dispositivo |
 | `DEVICEHUB_FUEL_PRICE_EUR` | `1.75` | prezzo al litro per il report costi |
 | `DEVICEHUB_IDLE_L_PER_HOUR` | `2.0` | litri al minimo per ora |
@@ -212,12 +217,24 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_UNPLUG_ENABLED` | `1` | rileva il taglio dell'alimentazione esterna (AVL 66) |
 | `DEVICEHUB_UNPLUG_MIN_VOLTAGE` | `8.0` | tensione esterna sotto la quale apre `UNPLUG` |
 | `DEVICEHUB_UNPLUG_DROP_VOLTAGE` | `3.0` | calo minimo rispetto al record precedente |
-| `DEVICEHUB_SMS_URL` | vuoto | gateway HTTP che accetta `POST` JSON `{to, text}` |
-| `DEVICEHUB_SMS_TOKEN` | vuoto | bearer token per il gateway |
-| `DEVICEHUB_SMS_TO` | vuoto | numeri separati da virgola |
-| `DEVICEHUB_SMS_FROM` | vuoto | mittente opzionale |
-| `DEVICEHUB_SMS_RETRIES` | `2` | tentativi aggiuntivi sugli errori di rete o 5xx |
-| `DEVICEHUB_SMS_RECEIPT_TOKEN` | vuoto | token per il webhook delle ricevute |
+| `DEVICEHUB_SMS_ENABLED` / `SMS_ENABLED` | URL presente o modalità simulata | abilita il canale SMS |
+| `DEVICEHUB_SMS_MODE` / `SMS_MODE` | `live` | `simulated` registra nell'outbox senza chiamare il gateway |
+| `DEVICEHUB_SMS_PROVIDER` / `SMS_PROVIDER` | vuoto | etichetta del fornitore mostrata nell'outbox (`twilio`, `infobip`, ...) |
+| `DEVICEHUB_SMS_URL` / `SMS_URL` | vuoto | gateway HTTP che accetta `POST` JSON `{to, text}`; serve in modalità `live` |
+| `DEVICEHUB_SMS_TOKEN` / `SMS_TOKEN` | vuoto | bearer token per il gateway |
+| `DEVICEHUB_SMS_TO` / `SMS_TO` | vuoto | numeri separati da virgola |
+| `DEVICEHUB_SMS_FROM` / `SMS_FROM` / `SMS_SENDER_ID` | vuoto | mittente opzionale |
+| `DEVICEHUB_SMS_TEMPLATE_CRITICAL` / `SMS_TEMPLATE_CRITICAL` | template integrato | supporta `{{app_name}}`, `{{plate}}`, `{{alarm_type}}`, `{{time}}`, `{{maps_link}}` |
+| `DEVICEHUB_SMS_RETRIES` / `SMS_RETRIES` | `2` | tentativi aggiuntivi sugli errori di rete o 5xx |
+| `DEVICEHUB_SMS_RECEIPT_TOKEN` / `SMS_RECEIPT_TOKEN` | vuoto | token per il webhook delle ricevute |
+| `DEVICEHUB_VOICE_ENABLED` / `VOICE_ENABLED` | `0` | abilita il canale vocale per le emergenze massime |
+| `DEVICEHUB_VOICE_MODE` / `VOICE_MODE` | `simulated` | `simulated` registra la chiamata nell'outbox; il provider live non è incluso |
+| `DEVICEHUB_VOICE_PROVIDER` / `VOICE_PROVIDER` | vuoto | etichetta del provider (`twilio_voice`, ...) |
+| `DEVICEHUB_VOICE_CALLER_ID` / `VOICE_CALLER_ID` | vuoto | numero chiamante previsto dal provider |
+| `DEVICEHUB_VOICE_LANGUAGE` / `VOICE_LANGUAGE` | `it-IT` | lingua del messaggio TTS |
+| `DEVICEHUB_VOICE_TTS_TEMPLATE` / `VOICE_TTS_TEMPLATE` | template integrato | stessi segnaposto del template SMS |
+| `ENVIRONMENT` | `production` | ambiente dichiarato in `/health` |
+| `DEMO_MODE` | `false` (vero se `ENVIRONMENT=demo`) | in demo consente il sink SMS/voce senza destinatari reali |
 | `DEVICEHUB_ALERT_COOLDOWN_MINUTES` | `10` | intervallo minimo tra due messaggi dello stesso allarme |
 | `DEVICEHUB_DRIVER_IO_ID` | `0` | IO del badge iButton/RFID (0 = disattivo) |
 | `DEVICEHUB_HARSH_ACCEL_KMH_S` | `8` | soglia accelerazione brusca in km/h al secondo |
@@ -226,6 +243,50 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_WEBHOOK_SECRET` | vuoto | segreto HMAC per la firma dei webhook |
 | `DEVICEHUB_WEBHOOK_RETRIES` | `2` | tentativi aggiuntivi sui webhook 5xx/rete |
 
+### Configurazione demo dei canali
+
+Il file `.env` nella directory di avvio viene caricato automaticamente, senza
+sovrascrivere le variabili già presenti nella shell. I test lo ignorano per
+restare isolati; per disattivarlo esplicitamente usare
+`DEVICEHUB_SKIP_DOTENV=1`. In demo:
+
+```dotenv
+APP_NAME="FreeBuff Fleet & Security"
+ENVIRONMENT=demo
+DEMO_MODE=true
+
+SMTP_ENABLED=true
+SMTP_MODE=local_preview
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_FROM="FreeBuff Alert Center <alert@freebuff.it>"
+
+SMS_ENABLED=true
+SMS_MODE=simulated
+SMS_PROVIDER=twilio
+SMS_SENDER_ID=FreeBuff
+
+VOICE_ENABLED=true
+VOICE_MODE=simulated
+VOICE_PROVIDER=twilio_voice
+VOICE_CALLER_ID="+390000000000"
+VOICE_LANGUAGE=it-IT
+```
+
+Non inserire token o password reali nel repository: `.env` è già ignorato da
+Git. Con `SMTP_MODE=local_preview` il servizio prova il server su
+`SMTP_HOST:SMTP_PORT` (Mailpit/MailHog); se non è in ascolto, il messaggio
+resta come `preview` nell'outbox e viene comunque mostrato nel SOC. In
+`SMS_MODE=simulated` e `VOICE_MODE=simulated` non parte nessun traffico
+esterno: la notifica viene registrata nell'outbox. Il provider vocale live non
+è incluso: per una chiamata reale serve un adattatore al fornitore.
+
+Per far partire la demo con il file `.env`:
+
+```bash
+./scripts/demo.sh
+```
+
 ## Struttura
 
 ```
@@ -233,6 +294,7 @@ devicehub/teltonika.py     Codec 8 / 8E: parser, encoder, CRC-16
 devicehub/profiles.py      AVL ID -> campi di dominio, per modello
 devicehub/store.py         SQLite (tenants, users, devices, positions, alerts) + ponte su vehicles
 devicehub/ingest.py        server TCP asyncio (handshake IMEI, ACK, allarmi)
+devicehub/notifications.py composizione email/SMS/voce e outbox dei canali
 devicehub/api.py           API HTTP: dispositivi, comandi, SOC, accesso
 devicehub/auth.py          password PBKDF2 e cookie di sessione firmati
 devicehub/dashboard.py     dashboard VisionOS

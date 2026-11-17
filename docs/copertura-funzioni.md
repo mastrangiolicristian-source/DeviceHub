@@ -47,7 +47,12 @@ nella parte disponibile.
   (`DEVICEHUB_SMS_URL`), con retry su errori di rete/5xx e webhook delle
   ricevute (`POST /sms/receipts`). Non è incluso un fornitore né un credito.
   I destinatari sono per cliente (fallback globale) e l'invio è limitato da un
-  intervallo per mezzo, allarme e canale.
+  intervallo per mezzo, allarme e canale. Con `SMS_MODE=simulated` il messaggio
+  viene registrato nell'outbox senza traffico esterno.
+- **Voce**: il canale è predisposto per le emergenze massime (SOS, jamming,
+  taglio alimentazione, furto) con `VOICE_ENABLED=true`. In demo
+  `VOICE_MODE=simulated` registra testo e destinatari nell'outbox; non è
+  incluso un adattatore vocale live verso Twilio o altri provider.
 
 ## Dettaglio delle voci mancanti
 
@@ -64,8 +69,9 @@ nella parte disponibile.
   sagoma, un'app autista e l'invio. Oggi non c'è nulla oltre la scheda.
 - **Notifiche (3)**: geofence (cerchi, poligoni, linee, fasce orarie), velocità,
   furto e taglio alimentazione sono attivi e possono partire
-  via email e SMS verso i destinatari del cliente, con un intervallo minimo per
-  canale; non c'è push né invio per singolo destinatario oltre alla lista del
+  via email, SMS e voce verso i destinatari del cliente, con un intervallo
+  minimo per canale; l'outbox in SOC mostra stato e testo di ogni invio, anche
+  simulato. Non c'è push né invio per singolo destinatario oltre alla lista del
   cliente. L'allarme vive anche nella dashboard finché non viene preso in
   carico. Il furto è un'euristica: movimento sopra soglia con accensione spenta.
 - **Report (5)**: il PDF è completo per l'ESG mensile, ma non è un builder:

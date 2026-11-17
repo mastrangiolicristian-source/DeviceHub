@@ -308,6 +308,25 @@ CREATE TABLE IF NOT EXISTS webhook_outbox (
     created_at    TEXT NOT NULL
 );
 
+-- Outbox delle notifiche: email, SMS e voce, anche simulate.
+CREATE TABLE IF NOT EXISTS notification_outbox (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_key  TEXT NOT NULL DEFAULT '',
+    imei        TEXT,
+    channel     TEXT NOT NULL,
+    provider    TEXT,
+    mode        TEXT,
+    recipients  TEXT NOT NULL DEFAULT '',
+    subject     TEXT,
+    body        TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    detail      TEXT,
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_notification_outbox_tenant
+    ON notification_outbox (tenant_key, id DESC);
+
 -- Ricevute dei gateway SMS (webhook del fornitore).
 CREATE TABLE IF NOT EXISTS sms_receipts (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1763,6 +1782,63 @@ class TelemetryStore:
             emails = emails or (fallback["emails"] or "")
             phones = phones or (fallback["phones"] or "")
         return {"tenant_key": tenant_key, "emails": emails, "phones": phones}
+
+    def record_notification_outbox(
+        self,
+        *,
+        imei: str | None,
+        channel: str,
+        provider: str | None,
+        mode: str | None,
+        recipients: str,
+        subject: str | None,
+        body: str,
+        status: str,
+        detail: str | None = None,
+    ) -> int:
+        """Registra una notifica; il tenant e' ricavato dal mezzo."""
+        tenant_key = ""
+        if imei:
+            with self._session() as conn:
+                row = conn.execute(
+                    "SELECT tenant_id FROM devices WHERE imei = ?", (imei,)
+                ).fetchone()
+            if row and row["tenant_id"] is not None:
+                tenant_key = str(row["tenant_id"])
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO notification_outbox (tenant_key, imei, channel,"
+                " provider, mode, recipients, subject, body, status, detail,"
+                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    tenant_key,
+                    imei,
+                    channel,
+                    provider,
+                    mode,
+                    recipients[:1000],
+                    subject[:500] if subject else None,
+                    body[:4000],
+                    status,
+                    detail[:1000] if detail else None,
+                    _utcnow(),
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def notification_outbox(
+        self, tenant_id: int | None = None, limit: int = 200
+    ) -> list[dict]:
+        query = "SELECT * FROM notification_outbox"
+        params: tuple[object, ...] = ()
+        if tenant_id is not None:
+            query += " WHERE tenant_key = ?"
+            params = (str(tenant_id),)
+        query += " ORDER BY id DESC LIMIT ?"
+        params += (max(1, min(1000, int(limit))),)
+        with self._session() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
 
     def tenant_notification_settings(self, tenant_key: str) -> dict:
         with self._session() as conn:

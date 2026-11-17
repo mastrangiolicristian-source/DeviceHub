@@ -3,9 +3,50 @@
 from __future__ import annotations
 
 import os
+import shlex
 from dataclasses import dataclass, field
+from email.utils import parseaddr
+from pathlib import Path
 
 from .auth import random_secret
+
+
+def _load_dotenv() -> None:
+    """Carica un `.env` opzionale senza sovrascrivere l'ambiente.
+
+    Il servizio in produzione riceve le variabili dal supervisor; in demo un
+    `.env` nella directory di avvio evita di ripetere ogni volta la riga di
+    comando. I valori restano in memoria e non vengono mai scritti nei log.
+    """
+    if os.getenv("DEVICEHUB_SKIP_DOTENV") or os.getenv("PYTEST_CURRENT_TEST"):
+        # I test devono partire dall'ambiente isolato, non dal `.env` della demo.
+        return
+    path = Path(os.getenv("DEVICEHUB_ENV_FILE", ".env"))
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not key or key in os.environ:
+            continue
+        try:
+            parts = shlex.split(value, comments=True, posix=True)
+        except ValueError:
+            parts = [value.strip().strip('"').strip("'")]
+        os.environ[key] = " ".join(parts) if parts else ""
+
+
+def _env(*names: str, default: str = "") -> str:
+    """Prima variabile presente, inclusi i valori vuoti espliciti."""
+    for name in names:
+        if name in os.environ:
+            return os.environ[name]
+    return default
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -13,6 +54,13 @@ def _bool(name: str, default: bool) -> bool:
     if raw is None:
         return default
     return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _bool_env(*names: str, default: bool) -> bool:
+    for name in names:
+        if name in os.environ:
+            return os.environ[name].strip().lower() in ("1", "true", "yes", "on")
+    return default
 
 
 @dataclass(frozen=True)
@@ -34,6 +82,9 @@ class Settings:
     codec: int
     douts: int
     company: str
+    app_name: str = ""
+    environment: str = "production"
+    demo_mode: bool = False
     admin_password: str = ""
     admin_tenant: str = "Default"
     session_secret: str = field(default_factory=random_secret)
@@ -43,12 +94,15 @@ class Settings:
     co2_kg_per_liter: float = 2.65
     fuel_l_per_100km: float = 8.0
     signing_key_path: str = ""
+    smtp_enabled: bool = True
+    smtp_mode: str = "live"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_starttls: bool = True
     report_from: str = ""
+    mail_from_name: str = ""
     report_recipients: str = ""
     public_base_url: str = ""
     monthly_auto: bool = False
@@ -66,12 +120,22 @@ class Settings:
     unplug_min_voltage: float = 8.0
     unplug_drop_voltage: float = 3.0
     sos_io_id: int = 251
+    sms_enabled: bool = False
+    sms_mode: str = "live"
+    sms_provider: str = ""
     sms_url: str = ""
     sms_token: str = ""
     sms_to: str = ""
     sms_from: str = ""
+    sms_template_critical: str = ""
     sms_retries: int = 2
     sms_receipt_token: str = ""
+    voice_enabled: bool = False
+    voice_mode: str = "simulated"
+    voice_provider: str = ""
+    voice_caller_id: str = ""
+    voice_language: str = "it-IT"
+    voice_tts_template: str = ""
     alert_cooldown_minutes: int = 10
     webhook_url: str = ""
     webhook_secret: str = ""
@@ -84,6 +148,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        _load_dotenv()
         api_token = os.getenv("DEVICEHUB_API_TOKEN", "")
         codec = int(os.getenv("DEVICEHUB_CODEC", "142"), 0)
         # Un solo interruttore: rifiutare gli IMEI non abilitati implica non
@@ -93,6 +158,36 @@ class Settings:
         # Senza token l'API resta in ascolto solo su loopback.
         api_host = os.getenv("DEVICEHUB_API_HOST", "127.0.0.1" if not api_token else "0.0.0.0")
         public_host = os.getenv("DEVICEHUB_PUBLIC_HOST", "127.0.0.1")
+        app_name = _env("APP_NAME", default="")
+        company = _env(
+            "DEVICEHUB_COMPANY", "APP_NAME", default="CM FleetHUD VisionOS"
+        )
+        environment = _env("ENVIRONMENT", default="production")
+        demo_mode = _bool_env(
+            "DEVICEHUB_DEMO_MODE", "DEMO_MODE", default=environment == "demo"
+        )
+        smtp_mode = _env("DEVICEHUB_SMTP_MODE", "SMTP_MODE", default="live").lower()
+        smtp_host = _env("DEVICEHUB_SMTP_HOST", "SMTP_HOST", default="")
+        smtp_enabled = _bool_env(
+            "DEVICEHUB_SMTP_ENABLED", "SMTP_ENABLED", default=bool(smtp_host)
+        )
+        if not smtp_enabled:
+            smtp_host = ""
+        smtp_starttls = _bool_env(
+            "DEVICEHUB_SMTP_STARTTLS",
+            "SMTP_STARTTLS",
+            default=smtp_mode != "local_preview",
+        )
+        smtp_from = _env("DEVICEHUB_REPORT_FROM", "SMTP_FROM", default="")
+        smtp_from_name, smtp_from_address = parseaddr(smtp_from)
+        sms_mode = _env("DEVICEHUB_SMS_MODE", "SMS_MODE", default="live").lower()
+        sms_url = _env("DEVICEHUB_SMS_URL", "SMS_URL", default="")
+        sms_enabled = _bool_env(
+            "DEVICEHUB_SMS_ENABLED",
+            "SMS_ENABLED",
+            default=bool(sms_url) or sms_mode == "simulated",
+        )
+        voice_enabled = _bool_env("DEVICEHUB_VOICE_ENABLED", "VOICE_ENABLED", default=False)
         return cls(
             db_path=os.getenv("DEVICEHUB_DB", "devicehub.db"),
             tcp_host=os.getenv("DEVICEHUB_TCP_HOST", "0.0.0.0"),
@@ -111,7 +206,10 @@ class Settings:
             codec=codec,
             # FMC150 QKIB0: 3 uscite (2 relè + sirena). QJIB0: 2.
             douts=int(os.getenv("DEVICEHUB_DOUTS", "3")),
-            company=os.getenv("DEVICEHUB_COMPANY", "CM FleetHUD VisionOS"),
+            company=company,
+            app_name=app_name or company,
+            environment=environment,
+            demo_mode=demo_mode,
             # Solo per il primo avvio: crea l'amministratore. Mai in un file.
             admin_password=os.getenv("DEVICEHUB_ADMIN_PASSWORD", ""),
             admin_tenant=os.getenv("DEVICEHUB_ADMIN_TENANT", "Default"),
@@ -124,13 +222,20 @@ class Settings:
             fuel_l_per_100km=float(os.getenv("DEVICEHUB_FUEL_L_PER_100KM", "8.0")),
             # Chiave privata Ed25519 per firmare gli snapshot ESG.
             signing_key_path=os.getenv("DEVICEHUB_SIGNING_KEY", ""),
-            # Invio del report mensile: SMTP del cliente, spento se assente.
-            smtp_host=os.getenv("DEVICEHUB_SMTP_HOST", ""),
-            smtp_port=int(os.getenv("DEVICEHUB_SMTP_PORT", "587")),
-            smtp_user=os.getenv("DEVICEHUB_SMTP_USER", ""),
-            smtp_password=os.getenv("DEVICEHUB_SMTP_PASSWORD", ""),
-            smtp_starttls=_bool("DEVICEHUB_SMTP_STARTTLS", True),
-            report_from=os.getenv("DEVICEHUB_REPORT_FROM", ""),
+            # Invio del report mensile e degli allarmi: SMTP del cliente.
+            smtp_enabled=smtp_enabled,
+            smtp_mode=smtp_mode,
+            smtp_host=smtp_host,
+            smtp_port=int(_env("DEVICEHUB_SMTP_PORT", "SMTP_PORT", default="587")),
+            smtp_user=_env("DEVICEHUB_SMTP_USER", "SMTP_USER", default=""),
+            smtp_password=_env(
+                "DEVICEHUB_SMTP_PASSWORD", "SMTP_PASSWORD", "SMTP_PASS", default=""
+            ),
+            smtp_starttls=smtp_starttls,
+            report_from=smtp_from_address,
+            mail_from_name=_env(
+                "DEVICEHUB_MAIL_FROM_NAME", "SMTP_FROM_NAME", default=smtp_from_name
+            ),
             report_recipients=os.getenv("DEVICEHUB_REPORT_TO", ""),
             # Indirizzo pubblico per i link nelle email (es. https://api.esempio.it).
             public_base_url=os.getenv("DEVICEHUB_PUBLIC_URL", ""),
@@ -147,7 +252,7 @@ class Settings:
                 os.getenv("DEVICEHUB_LINK_BLOCK_MINUTES", "15")
             ),
             # Destinatari degli allarmi (geofence, velocita', furto, SOS).
-            alert_emails=os.getenv("DEVICEHUB_ALERT_TO", ""),
+            alert_emails=_env("DEVICEHUB_ALERT_TO", "ALERT_TO", default=""),
             fuel_price_eur=float(os.getenv("DEVICEHUB_FUEL_PRICE_EUR", "1.75")),
             idle_l_per_hour=float(os.getenv("DEVICEHUB_IDLE_L_PER_HOUR", "2.0")),
             fuel_theft_liters=float(
@@ -163,15 +268,45 @@ class Settings:
             ),
             # AVL ID del pulsante SOS: va confermato sul dispositivo.
             sos_io_id=int(os.getenv("DEVICEHUB_SOS_IO_ID", "251")),
-            # Gateway SMS HTTP generico: URL che accetta POST JSON.
-            sms_url=os.getenv("DEVICEHUB_SMS_URL", ""),
-            sms_token=os.getenv("DEVICEHUB_SMS_TOKEN", ""),
-            sms_to=os.getenv("DEVICEHUB_SMS_TO", ""),
-            sms_from=os.getenv("DEVICEHUB_SMS_FROM", ""),
-            sms_retries=int(os.getenv("DEVICEHUB_SMS_RETRIES", "2")),
-            sms_receipt_token=os.getenv("DEVICEHUB_SMS_RECEIPT_TOKEN", ""),
+            # SMS: simulated registra in outbox, live usa il gateway HTTP.
+            sms_enabled=sms_enabled,
+            sms_mode=sms_mode,
+            sms_provider=_env("DEVICEHUB_SMS_PROVIDER", "SMS_PROVIDER", default=""),
+            sms_url=sms_url,
+            sms_token=_env("DEVICEHUB_SMS_TOKEN", "SMS_TOKEN", default=""),
+            sms_to=_env("DEVICEHUB_SMS_TO", "SMS_TO", default=""),
+            sms_from=_env(
+                "DEVICEHUB_SMS_FROM", "SMS_FROM", "SMS_SENDER_ID", default=""
+            ),
+            sms_template_critical=_env(
+                "DEVICEHUB_SMS_TEMPLATE_CRITICAL", "SMS_TEMPLATE_CRITICAL", default=""
+            ),
+            sms_retries=int(_env("DEVICEHUB_SMS_RETRIES", "SMS_RETRIES", default="2")),
+            sms_receipt_token=_env(
+                "DEVICEHUB_SMS_RECEIPT_TOKEN", "SMS_RECEIPT_TOKEN", default=""
+            ),
+            voice_enabled=voice_enabled,
+            voice_mode=_env(
+                "DEVICEHUB_VOICE_MODE", "VOICE_MODE", default="simulated"
+            ).lower(),
+            voice_provider=_env(
+                "DEVICEHUB_VOICE_PROVIDER", "VOICE_PROVIDER", default=""
+            ),
+            voice_caller_id=_env(
+                "DEVICEHUB_VOICE_CALLER_ID", "VOICE_CALLER_ID", default=""
+            ),
+            voice_language=_env(
+                "DEVICEHUB_VOICE_LANGUAGE", "VOICE_LANGUAGE", default="it-IT"
+            ),
+            voice_tts_template=_env(
+                "DEVICEHUB_VOICE_TTS_TEMPLATE", "VOICE_TTS_TEMPLATE", default=""
+            ),
             alert_cooldown_minutes=int(
-                os.getenv("DEVICEHUB_ALERT_COOLDOWN_MINUTES", "10")
+                _env(
+                    "DEVICEHUB_ALERT_COOLDOWN_MINUTES",
+                    "ALERT_COOLDOWN_MINUTES",
+                    default="10",
+                )
             ),
             webhook_url=os.getenv("DEVICEHUB_WEBHOOK_URL", ""),
             webhook_secret=os.getenv("DEVICEHUB_WEBHOOK_SECRET", ""),

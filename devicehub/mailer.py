@@ -43,16 +43,26 @@ def recipients_from(settings: Settings) -> list[str]:
 
 def alert_recipients_from(settings: Settings) -> list[str]:
     raw = settings.alert_emails or settings.report_recipients
-    return [part.strip() for part in (raw or "").split(",") if part.strip()]
+    targets = [part.strip() for part in (raw or "").split(",") if part.strip()]
+    # In anteprima locale l'indirizzo del mittente e' anche la casella demo:
+    # Mailpit/MailHog accettano qualsiasi destinatario e l'operatore vede il
+    # messaggio senza dover configurare una casella reale.
+    if not targets and settings.smtp_mode == "local_preview" and settings.report_from:
+        targets = [settings.report_from]
+    return targets
+
+
+def sender_name(settings: Settings) -> str:
+    return settings.mail_from_name or settings.company
 
 
 def send_alert(
     settings: Settings, subject: str, body: str, recipients: list[str] | None = None
 ) -> list[str]:
     """Invia un allarme via email; solleva se SMTP o destinatari mancano."""
-    if not settings.smtp_host or not settings.report_from:
+    if not settings.smtp_enabled or not settings.smtp_host or not settings.report_from:
         raise MailNotConfigured(
-            "invio non configurato: impostare DEVICEHUB_SMTP_HOST e"
+            "invio non configurato: impostare SMTP_ENABLED, DEVICEHUB_SMTP_HOST e"
             " DEVICEHUB_REPORT_FROM"
         )
     targets = recipients or alert_recipients_from(settings)
@@ -64,7 +74,7 @@ def send_alert(
 
     message = EmailMessage()
     message["Subject"] = subject
-    message["From"] = formataddr((settings.company, settings.report_from))
+    message["From"] = formataddr((sender_name(settings), settings.report_from))
     message["To"] = ", ".join(targets)
     message.set_content(body)
     try:
@@ -92,7 +102,7 @@ def build_report_message(
     display_name: str | None = None,
 ) -> EmailMessage:
     url = url or report_url(settings, snapshot["id"])
-    sender = display_name or settings.company
+    sender = display_name or sender_name(settings)
     fingerprint = snapshot.get("fingerprint") or "non firmato"
     digest = snapshot.get("digest") or "-"
     message = EmailMessage()
@@ -116,7 +126,7 @@ La pagina si apre con le credenziali della piattaforma e si puo' stampare o
 salvare in PDF. La firma Ed25519 si puo' verificare anche senza accesso alla
 pagina /verify, caricando il file esportato.
 
-{display_name or settings.company}
+{sender_name(settings)}
 """
     )
     message.add_alternative(
@@ -135,7 +145,7 @@ La pagina si apre con le credenziali della piattaforma e si puo' stampare o
 salvare in PDF. La firma si puo' verificare anche senza accesso, dalla pagina
 /verify.
 </p>
-<p style="font-size:13px;color:#5b6b7c">{display_name or settings.company}</p>
+<p style="font-size:13px;color:#5b6b7c">{sender_name(settings)}</p>
 </body></html>""",
         subtype="html",
     )
@@ -156,9 +166,9 @@ def send_report(
     display_name: str | None = None,
 ) -> list[str]:
     """Invia il report e restituisce i destinatari effettivi."""
-    if not settings.smtp_host or not settings.report_from:
+    if not settings.smtp_enabled or not settings.smtp_host or not settings.report_from:
         raise MailNotConfigured(
-            "invio non configurato: impostare DEVICEHUB_SMTP_HOST e"
+            "invio non configurato: impostare SMTP_ENABLED, DEVICEHUB_SMTP_HOST e"
             " DEVICEHUB_REPORT_FROM"
         )
     targets = [address for address in (recipients or recipients_from(settings))]

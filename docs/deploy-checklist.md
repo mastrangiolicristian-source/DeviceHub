@@ -223,6 +223,16 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 - [ ] Riga `esg_report_sent` nell'audit amministrativo, con i destinatari.
 - [ ] Senza configurazione, l'endpoint risponde 503 con il nome delle variabili mancanti: e' il comportamento atteso, non un errore da aggirare.
 
+## 11.1.1 Canali di allarme
+
+- [ ] `APP_NAME`, `ENVIRONMENT=demo` e `DEMO_MODE=true` presenti nel `.env` della demo.
+- [ ] `GET /health` mostra `app_name`, `environment` e `demo_mode` attesi.
+- [ ] `GET /notifications` mostra i canali senza token: email `local_preview` o `live`, SMS `simulated` o `live`, voce `simulated` o spenta.
+- [ ] Con Mailpit/MailHog su `127.0.0.1:1025`, un allarme di prova compare nella casella; senza server, la riga email resta `preview` nell'outbox SOC.
+- [ ] Con `SMS_MODE=simulated` e `VOICE_MODE=simulated`, l'outbox SOC mostra una riga per canale, con testo e destinatari demo, senza traffico esterno.
+- [ ] Con `SMS_MODE=live`, `DEVICEHUB_SMS_URL` e i destinatari sono configurati; un errore del gateway produce una riga `failed`, non un crash del servizio.
+- [ ] Il provider vocale live non è configurato: la voce resta `simulated` finché non si integra un adattatore.
+
 ## 11.2 Chiusura automatica e link
 
 - [ ] `DEVICEHUB_MONTHLY_AUTO=1` e `DEVICEHUB_MONTHLY_HOUR=3` nel `.env`.

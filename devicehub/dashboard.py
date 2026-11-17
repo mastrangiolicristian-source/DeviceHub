@@ -1815,10 +1815,12 @@ PAGE = """<!DOCTYPE html>
           <input id="notify-phones" placeholder="+39333..., +39334..."
                  style="width:330px">
         </div>
+        <div class="sub" id="notify-channels" style="margin-top:8px"></div>
         <div class="sub" style="margin-top:8px">
           Se vuoti valgono i destinatari globali. Valgono solo per gli allarmi
           del cliente dell'utente; ogni canale ha un intervallo minimo tra due
-          messaggi per lo stesso allarme.
+          messaggi per lo stesso allarme. In demo l'email usa l'anteprima
+          locale e SMS/voce restano nell'outbox senza traffico esterno.
         </div>
       </div>
     </div>
@@ -1850,6 +1852,26 @@ PAGE = """<!DOCTYPE html>
           <th>Esito</th><th>Operatore</th></tr></thead>
           <tbody id="audit-body"></tbody>
         </table></div>
+      </div>
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Outbox notifiche</h2>
+          <button onclick="loadNotificationOutbox()">Aggiorna</button>
+        </div>
+        <div class="sub" id="outbox-channels" style="margin-top:8px"></div>
+        <div class="scroll" style="margin-top:10px"><table>
+          <thead><tr><th>Ora</th><th>Canale</th><th>Stato</th><th>Destinatari</th>
+          <th>Messaggio</th></tr></thead>
+          <tbody id="outbox-body"></tbody>
+        </table></div>
+        <div class="empty" id="outbox-empty" style="display:none">
+          Nessuna notifica: l'outbox si popola al primo allarme.
+        </div>
+        <div class="sub" style="margin-top:8px">
+          In demo l'email viene inviata a Mailpit/MailHog se disponibile, oppure
+          resta in anteprima; SMS e voce simulati restano qui senza consumare
+          credito e senza chiamare numeri reali.
+        </div>
       </div>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
@@ -1916,7 +1938,8 @@ PAGE = """<!DOCTYPE html>
         </div>
         <div class="sub" style="margin-top:8px">
           Il furto e' un'euristica: movimento con accensione spenta oltre la
-          soglia. Le regole valgono per il cliente e non inviano SMS o push.
+          soglia. Le regole valgono per il cliente e aprono un allarme; i canali
+          configurati (email, SMS, voce) lo notificano secondo l'outbox.
         </div>
       </div>
     </div>
@@ -2177,7 +2200,7 @@ function showTab(id, button) {
     }
   }
   if (id === 'tab-fleet') { loadFuel(); }
-  if (id === 'tab-soc') { loadAlerts(); loadAudit(); loadGeofences(); loadAlertRules(); }
+  if (id === 'tab-soc') { loadAlerts(); loadAudit(); loadNotificationOutbox(); loadGeofences(); loadAlertRules(); }
   if (id === 'tab-maintenance') { loadMaintenance(); }
   if (id === 'tab-safety') { loadSafety(); }
   if (id === 'tab-guida') { loadDriving(); }
@@ -3192,6 +3215,60 @@ async function loadAudit() {
   }
 }
 
+function channelSummary(channels) {
+  channels = channels || {};
+  const email = channels.email || {};
+  const sms = channels.sms || {};
+  const voice = channels.voice || {};
+  function state(item, label, extra) {
+    if (!item.enabled) return label + ': spento';
+    return label + ': ' + (item.mode || 'live') +
+      (item.configured === false ? ' (da configurare)' : '') +
+      (extra ? ' · ' + extra : '');
+  }
+  return [
+    state(email, 'Email', email.from || ''),
+    state(sms, 'SMS', sms.provider || ''),
+    state(voice, 'Voce', voice.provider || '')
+  ].join(' · ');
+}
+
+async function loadNotificationOutbox() {
+  const body = document.getElementById('outbox-body');
+  if (!body) return;
+  try {
+    const response = await api('/notifications/outbox?limit=100');
+    const payload = await response.json();
+    const summary = document.getElementById('outbox-channels');
+    if (summary) summary.textContent = channelSummary(payload.channels);
+    body.textContent = '';
+    payload.items.forEach(function (item) {
+      const status = item.status || 'unknown';
+      const badge = status === 'sent' || status === 'simulated' ? 'on'
+        : status === 'preview' ? 'warn' : 'off';
+      const channel = item.channel === 'email' ? 'Email'
+        : item.channel === 'voice' ? 'Voce' : 'SMS';
+      const message = item.subject
+        ? item.subject + ' — ' + item.body
+        : item.body;
+      body.appendChild(el('tr', {}, [
+        el('td', { class: 'muted', text: String(item.created_at || '').replace('T', ' ') }),
+        el('td', { text: channel + (item.provider ? ' / ' + item.provider : '') }),
+        el('td', {}, [el('span', { class: 'badge ' + badge, text: status })]),
+        el('td', { text: item.recipients || '' }),
+        el('td', { style: 'white-space:pre-wrap;max-width:420px',
+                   title: (item.detail || '') + ' — ' + (message || ''),
+                   text: String(message || '').slice(0, 220) +
+                         (String(message || '').length > 220 ? '…' : '') })
+      ]));
+    });
+    const empty = document.getElementById('outbox-empty');
+    if (empty) empty.style.display = payload.count ? 'none' : 'block';
+  } catch (error) {
+    log('outbox: ' + error.message, 'err');
+  }
+}
+
 async function changePassword() {
   const current = await askText('Cambio password', 'Password attuale', '', 'Avanti');
   if (!current) return;
@@ -3611,6 +3688,8 @@ async function loadNotificationSettings() {
     const data = await response.json();
     document.getElementById('notify-emails').value = data.emails || '';
     document.getElementById('notify-phones').value = data.phones || '';
+    const channels = document.getElementById('notify-channels');
+    if (channels) channels.textContent = channelSummary(data.channels);
   } catch (error) {
     toast('Destinatari: ' + error.message, 'bad');
   }

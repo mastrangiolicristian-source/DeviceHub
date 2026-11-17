@@ -100,6 +100,56 @@ def test_dispatch_throttling(tmp_path):
     assert store.can_dispatch(IMEI, "THEFT", "email", 10) is True
 
 
+def test_outbox_is_tenant_scoped_and_does_not_expose_tokens(tmp_path):
+    client, store, _ = build(tmp_path, sms_token="token-segreto")
+    store.record_notification_outbox(
+        imei=IMEI,
+        channel="sms",
+        provider="twilio",
+        mode="simulated",
+        recipients="+39333",
+        subject=None,
+        body="Allarme SOS",
+        status="simulated",
+    )
+    admin = client.get("/notifications/outbox")
+    assert admin.status_code == 200
+    assert admin.json()["items"][0]["body"] == "Allarme SOS"
+    assert "token-segreto" not in admin.text
+    channels = client.get("/notifications").json()["channels"]
+    assert "token-segreto" not in str(channels)
+
+    tenant_id = store.ensure_tenant("Cliente Outbox")
+    store.set_device_tenant(IMEI, tenant_id)
+    store.record_notification_outbox(
+        imei=IMEI,
+        channel="voice",
+        provider="twilio_voice",
+        mode="simulated",
+        recipients="+39333",
+        subject=None,
+        body="Chiamata simulata",
+        status="simulated",
+    )
+    store.create_user("outbox.manager", "password-manager-1", "manager", tenant_id)
+    manager = TestClient(client.app)
+    assert manager.post(
+        "/auth/login",
+        json={"username": "outbox.manager", "password": "password-manager-1"},
+    ).status_code == 200
+    visible = manager.get("/notifications/outbox").json()["items"]
+    assert len(visible) == 1
+    assert visible[0]["channel"] == "voice"
+
+    store.create_user("outbox.viewer", "password-viewer-1", "viewer", tenant_id)
+    viewer = TestClient(client.app)
+    assert viewer.post(
+        "/auth/login",
+        json={"username": "outbox.viewer", "password": "password-viewer-1"},
+    ).status_code == 200
+    assert viewer.get("/notifications/outbox").status_code == 403
+
+
 def test_sms_receipt_webhook(tmp_path):
     client, _, _ = build(tmp_path)
 

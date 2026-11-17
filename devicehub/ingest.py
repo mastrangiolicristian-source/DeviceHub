@@ -21,9 +21,8 @@ from .codec12 import (
     parse_frame as parse_codec12_frame,
 )
 from .config import Settings
-from .mailer import MailDeliveryError, MailNotConfigured, send_alert
 from .driving import BRAKE, detect
-from .sms import SmsDeliveryError, SmsNotConfigured, send_sms
+from .notifications import dispatch_email, dispatch_sms, dispatch_voice
 from .webhooks import enqueue_webhook
 from .store import TelemetryStore
 from .teltonika import (
@@ -271,86 +270,57 @@ class IngestServer:
             details = await asyncio.to_thread(
                 self.store.alert_details, imei, kinds, record.timestamp_ms
             )
-            targets = await asyncio.to_thread(
-                self.store.notification_targets, imei
-            )
-            emails = [
-                part.strip()
-                for part in (targets["emails"] or self.settings.alert_emails).split(",")
-                if part.strip()
-            ]
-            phones = [
-                part.strip()
-                for part in (targets["phones"] or self.settings.sms_to).split(",")
-                if part.strip()
-            ]
-            email_kinds = []
-            for kind in kinds:
-                allowed = await asyncio.to_thread(
-                    self.store.can_dispatch,
+            deliveries = [
+                await asyncio.to_thread(
+                    dispatch_email,
+                    self.store,
+                    self.settings,
                     imei,
-                    kind,
-                    "email",
-                    self.settings.alert_cooldown_minutes,
-                )
-                if allowed:
-                    email_kinds.append(kind)
-            if emails and email_kinds:
-                subject = f"Allarme {', '.join(email_kinds)} - {imei}"
-                body = (
-                    f"Mezzo: {imei}\n"
-                    f"Allarmi: {', '.join(email_kinds)}\n"
-                    f"Posizione: {record.latitude:.5f}, {record.longitude:.5f}\n"
-                    f"Velocita: {record.speed:.0f} km/h\n"
-                    f"Ora: {record.timestamp_ms}\n"
-                    + "".join(
-                        f"Dettaglio: {item['kind']} - {item['detail']}\n"
-                        for item in details
-                    )
-                )
-                try:
-                    await asyncio.to_thread(
-                        send_alert,
-                        self.settings,
-                        subject,
-                        body,
-                        emails,
-                    )
-                    for kind in email_kinds:
-                        await asyncio.to_thread(
-                            self.store.mark_dispatched, imei, kind, "email"
-                        )
-                except (MailNotConfigured, MailDeliveryError) as exc:
-                    log.warning("notifica email non inviata: %s", exc)
-
-            if self.settings.sms_url and phones:
-                sms_kinds = []
-                for kind in kinds:
-                    allowed = await asyncio.to_thread(
-                        self.store.can_dispatch,
+                    kinds,
+                    details,
+                    record.latitude,
+                    record.longitude,
+                    record.timestamp_ms,
+                ),
+                await asyncio.to_thread(
+                    dispatch_sms,
+                    self.store,
+                    self.settings,
+                    imei,
+                    kinds,
+                    record.latitude,
+                    record.longitude,
+                    record.timestamp_ms,
+                ),
+                await asyncio.to_thread(
+                    dispatch_voice,
+                    self.store,
+                    self.settings,
+                    imei,
+                    kinds,
+                    record.latitude,
+                    record.longitude,
+                    record.timestamp_ms,
+                ),
+            ]
+            for delivery in deliveries:
+                if not delivery:
+                    continue
+                if delivery["status"] == "failed":
+                    log.warning(
+                        "notifica %s non inviata per IMEI %s: %s",
+                        delivery["channel"],
                         imei,
-                        kind,
-                        "sms",
-                        self.settings.alert_cooldown_minutes,
+                        delivery.get("detail") or "errore del canale",
                     )
-                    if allowed:
-                        sms_kinds.append(kind)
-                if sms_kinds:
-                    text = (
-                        f"{', '.join(sms_kinds)} - {imei} - "
-                        f"{record.latitude:.5f},{record.longitude:.5f} - "
-                        f"{record.speed:.0f} km/h"
+                else:
+                    log.info(
+                        "notifica %s %s per IMEI %s (%s)",
+                        delivery["channel"],
+                        delivery["status"],
+                        imei,
+                        ", ".join(delivery["kinds"]),
                     )
-                    try:
-                        await asyncio.to_thread(
-                            send_sms, self.settings, text, phones
-                        )
-                        for kind in sms_kinds:
-                            await asyncio.to_thread(
-                                self.store.mark_dispatched, imei, kind, "sms"
-                            )
-                    except (SmsNotConfigured, SmsDeliveryError) as exc:
-                        log.warning("notifica SMS non inviata: %s", exc)
 
             await asyncio.to_thread(
                 enqueue_webhook,
