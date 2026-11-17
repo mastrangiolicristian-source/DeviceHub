@@ -1,0 +1,37 @@
+"""Branding del report per cliente: nome, colore e logo.
+
+I valori stanno in `tenant_branding`, una riga per cliente. Il tenant vuoto e'
+il branding globale (amministratore senza cliente).
+"""
+
+from __future__ import annotations
+
+import re
+
+DEFAULT_COLOR = "#0e7490"
+MAX_LOGO_BYTES = 512 * 1024
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+LOGO_MAGIC = {
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "image/jpeg": b"\xff\xd8",
+}
+
+
+def normalize_color(value: str | None) -> str | None:
+    if value and COLOR_RE.match(value.strip()):
+        return value.strip().lower()
+    return None
+
+
+def check_logo(data: bytes, mime: str) -> str | None:
+    """Restituisce un messaggio di errore, oppure None se il logo va bene."""
+    if not data:
+        return "logo vuoto"
+    if len(data) > MAX_LOGO_BYTES:
+        return "logo troppo grande: massimo 512 KB"
+    magic = LOGO_MAGIC.get(mime)
+    if magic is None:
+        return "formato non supportato: usare PNG o JPEG"
+    if not data.startswith(magic):
+        return "il contenuto del file non corrisponde al formato dichiarato"
+    return None

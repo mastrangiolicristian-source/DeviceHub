@@ -1,0 +1,312 @@
+# Checklist di deploy
+
+Da seguire in ordine su un VPS Ubuntu 24.04. Ogni passo ha il comando e il
+controllo che deve passare prima di andare avanti. Dettagli e motivazioni:
+[deploy-vps.md](deploy-vps.md).
+
+Segnare le caselle man mano; se un controllo non passa, fermarsi li'.
+
+## 0. Prima di toccare il server
+
+- [ ] Dominio con record A `api.tuodominio.it` che punta all'IP del VPS (gia' propagato: `dig +short api.tuodominio.it`).
+- [ ] Dominio con record A `gps.tuodominio.it` che punta allo stesso IP.
+- [ ] IP statico e console del provider a portata di mano.
+- [ ] Archivio del codice `devicehub-src-*.zip` (dalla cartella `dist/`).
+- [ ] Password e chiavi generate, non scelte a mano:
+
+```bash
+python3 -c "import secrets; print('password:', secrets.token_urlsafe(24))"
+python3 -c "import secrets; print('segreto:  ', secrets.token_urlsafe(32))"
+python3 -c "import secrets; print('token:    ', secrets.token_urlsafe(32))"
+```
+
+- [ ] Valori salvati in un gestore di password, non in chat ne' nel repository.
+
+## 1. Server base
+
+```bash
+sudo adduser --system --group --home /opt/devicehub devicehub
+sudo apt update && sudo apt install -y python3 python3-venv python3-pip nginx sqlite3
+```
+
+- [ ] `python3 --version` mostra 3.10 o superiore.
+- [ ] `systemctl is-active nginx` risponde `active`.
+
+## 2. Codice e dipendenze
+
+```bash
+cd /opt/devicehub
+# copiare qui l'archivio (scp o SFTP), poi:
+sudo -u devicehub unzip -o devicehub-src-*.zip -d /opt/devicehub
+sudo chown -R devicehub:devicehub /opt/devicehub
+sudo -u devicehub python3 -m venv .venv
+sudo -u devicehub ./.venv/bin/pip install -r requirements.txt
+```
+
+- [ ] `./.venv/bin/python -c "import cryptography, fastapi; print('ok')"` stampa `ok`.
+- [ ] `ls profiles/fmc150.json deploy/ nginx` (i file di supporto sono presenti).
+
+## 3. Configurazione
+
+```bash
+sudo -u devicehub tee /opt/devicehub/.env >/dev/null <<'EOF'
+DEVICEHUB_DB=/opt/devicehub/devicehub.db
+DEVICEHUB_TCP_HOST=0.0.0.0
+DEVICEHUB_TCP_PORT=5027
+DEVICEHUB_API_HOST=127.0.0.1
+DEVICEHUB_API_PORT=8010
+DEVICEHUB_API_TOKEN=sostituire-con-il-token-generato
+DEVICEHUB_ADMIN_PASSWORD=sostituire-con-la-password-generata
+DEVICEHUB_ADMIN_TENANT=Cliente Uno
+DEVICEHUB_SESSION_SECRET=sostituire-con-il-segreto-generato
+DEVICEHUB_SESSION_TTL_HOURS=12
+DEVICEHUB_MAX_LOGIN_ATTEMPTS=5
+DEVICEHUB_LOCK_MINUTES=15
+DEVICEHUB_FUEL_L_PER_100KM=8.0
+DEVICEHUB_CO2_KG_PER_LITER=2.65
+DEVICEHUB_SIGNING_KEY=/opt/devicehub/esg-signing-key.pem
+DEVICEHUB_PUBLIC_URL=https://api.tuodominio.it
+DEVICEHUB_REPORT_FROM=report@tuodominio.it
+DEVICEHUB_REPORT_TO=cliente@esempio.it
+DEVICEHUB_SMTP_HOST=smtp.tuodominio.it
+DEVICEHUB_SMTP_PORT=587
+DEVICEHUB_SMTP_USER=report@tuodominio.it
+DEVICEHUB_SMTP_PASSWORD=password-della-casella
+DEVICEHUB_SMTP_STARTTLS=1
+DEVICEHUB_PUBLIC_HOST=gps.tuodominio.it
+DEVICEHUB_PUBLIC_PORT=5027
+DEVICEHUB_APN=inserire.apn
+DEVICEHUB_CODEC=142
+DEVICEHUB_PROFILE=/opt/devicehub/profiles/fmc150.json
+DEVICEHUB_REJECT_UNKNOWN=1
+DEVICEHUB_LOG_IO=0
+EOF
+sudo chmod 600 /opt/devicehub/.env
+sudo chown devicehub:devicehub /opt/devicehub/.env
+```
+
+- [ ] `sudo -u devicehub stat -c '%a %U' /opt/devicehub/.env` mostra `600 devicehub`.
+- [ ] Le tre stringhe `sostituire-...` non compaiono piu': `grep -c sostituire /opt/devicehub/.env` risponde `0`.
+
+## 4. Primo avvio e accesso
+
+```bash
+cd /opt/devicehub
+sudo -u devicehub env $(grep -v '^#' .env | xargs) ./.venv/bin/python -m devicehub
+```
+
+In un secondo terminale:
+
+```bash
+curl -s http://127.0.0.1:8010/health
+```
+
+- [ ] Risponde `"auth": "required"` e `"users": 1` (se risponde `"open"`, `.env` non e' stato caricato).
+- [ ] `sqlite3 /opt/devicehub/devicehub.db "select username, role from users"` mostra `admin|admin`.
+- [ ] Login dal browser (dopo il passo 6): utente `admin`, password del `.env`, cambio password obbligatorio al primo accesso.
+- [ ] Dopo il cambio password, `DEVICEHUB_ADMIN_PASSWORD` puo' restare nel `.env` senza effetto (l'utente esiste gia').
+
+Fermare il processo manuale con `Ctrl+C` prima del passo 5.
+
+## 5. Servizio systemd
+
+```bash
+sudo cp /opt/devicehub/deploy/devicehub.service /etc/systemd/system/devicehub.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now devicehub
+```
+
+- [ ] `systemctl status devicehub` mostra `active (running)`.
+- [ ] `journalctl -u devicehub -n 20 --no-pager` non mostra traceback.
+- [ ] `curl -s http://127.0.0.1:8010/health` risponde `ok`.
+
+## 6. HTTPS con nginx
+
+```bash
+sudo cp /opt/devicehub/deploy/nginx-devicehub.conf /etc/nginx/sites-available/devicehub
+sudo ln -sf /etc/nginx/sites-available/devicehub /etc/nginx/sites-enabled/devicehub
+sudo sed -i 's/api.example.com/api.tuodominio.it/g' /etc/nginx/sites-available/devicehub
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d api.tuodominio.it
+```
+
+- [ ] `curl -sI https://api.tuodominio.it/health | head -1` risponde `HTTP/2 200`.
+- [ ] `curl -s https://api.tuodominio.it/health` dichiara `"auth": "required"`.
+- [ ] Nel browser: `https://api.tuodominio.it/login` mostra la pagina di accesso, senza avvisi di certificato.
+- [ ] Login riuscito e dashboard visibile.
+- [ ] `curl -s https://api.tuodominio.it/verify` risponde 200 (pagina pubblica di verifica).
+
+## 7. Firewall e porta dei GPS
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw allow 5027/tcp comment 'tracker Teltonika'
+sudo ufw enable
+sudo ufw status numbered
+```
+
+Da un'altra macchina (non dal server):
+
+```bash
+nc -vz gps.tuodominio.it 5027
+```
+
+- [ ] La connessione si apre.
+- [ ] `curl https://api.tuodominio.it:5027` **non** risponde HTTP: e' normale, la 5027 e' binaria.
+- [ ] `sudo ufw status` non mostra la 8010 aperta.
+
+## 8. Collaudo della catena
+
+```bash
+cd /opt/devicehub
+sudo -u devicehub env $(grep -v '^#' .env | xargs) \
+  ./.venv/bin/python -m devicehub.simulator --host 127.0.0.1 --port 5027 --packets 2
+curl -s -H "X-Api-Key: <token>" https://api.tuodominio.it/devices
+```
+
+- [ ] Il simulatore riceve l'handshake e gli ACK.
+- [ ] `/devices` elenca l'IMEI simulato con `"connected": true`.
+- [ ] Nel browser la dashboard mostra il mezzo nella scheda Flotta.
+
+## 9. Primo GPS reale
+
+- [ ] Comandi SMS generati da `/provisioning/<IMEI>/sms.txt?apn=<APN>` e inviati al tracker.
+- [ ] Il GPS compare in `/devices` come `pending`.
+- [ ] Abilitazione con targa e modello:
+
+```bash
+curl -s -X POST -H "X-Api-Key: <token>" \
+  "https://api.tuodominio.it/devices/<IMEI>/activate?plate=AB123CD&model=FMC150"
+```
+
+- [ ] Posizione e odometro visibili nella scheda Flotta.
+- [ ] Blocco e sblocco motore provati a mezzo fermo, con voce nell'audit comandi.
+
+## 10. Chiave di firma
+
+- [ ] `ls -l /opt/devicehub/esg-signing-key.pem` mostra `-rw-------`.
+- [ ] Chiave privata inclusa nel backup (vedi passo 11).
+- [ ] Chiave pubblica esportata e consegnata al cliente:
+
+```bash
+curl -s -H "X-Api-Key: <token>" https://api.tuodominio.it/esg/public-key
+```
+
+- [ ] Impronta annotata nel contratto o nell'ordine di servizio.
+
+## 11. Snapshot, report e verifica
+
+- [ ] Dalla scheda ESG: mese precedente, "Chiudi mese", snapshot creato con firma.
+- [ ] Pulsante Report: pagina stampabile con i totali e la scritta "firma valida".
+- [ ] Export del documento:
+
+```bash
+curl -s -H "X-Api-Key: <token>" \
+  https://api.tuodominio.it/esg/snapshots/<id>/export > snapshot.json
+python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
+```
+
+- [ ] Esito `VERIFICATO`, uscita `0`.
+- [ ] Con un file modificato a mano: `NON VERIFICATO`, uscita `1`.
+- [ ] Pagina `https://api.tuodominio.it/verify`: caricando lo stesso file, esito `VERIFICATO`.
+
+## 11.1 Invio del report per email
+
+- [ ] Casella mittente esistente e autorizzata a inviare (`DEVICEHUB_REPORT_FROM`).
+- [ ] Credenziali SMTP nel `.env`, con `DEVICEHUB_SMTP_STARTTLS=1` sulla 587.
+- [ ] `DEVICEHUB_PUBLIC_URL` punta all'indirizzo HTTPS pubblico, non a `localhost`.
+- [ ] Invio di prova dalla scheda ESG, pulsante Invia, con il proprio indirizzo come destinatario.
+- [ ] Email ricevuta: oggetto con il mese, link che apre il report, impronta e chiave.
+- [ ] Il link apre il report solo dopo il login (i dati non sono pubblici).
+- [ ] Riga `esg_report_sent` nell'audit amministrativo, con i destinatari.
+- [ ] Senza configurazione, l'endpoint risponde 503 con il nome delle variabili mancanti: e' il comportamento atteso, non un errore da aggirare.
+
+## 11.2 Chiusura automatica e link
+
+- [ ] `DEVICEHUB_MONTHLY_AUTO=1` e `DEVICEHUB_MONTHLY_HOUR=3` nel `.env`.
+- [ ] Riavvio del servizio e riga nel log: `chiusura mensile all'avvio: {...}`.
+- [ ] Secondo avvio: lo snapshot esiste, l'esito e' `exists` e non parte una seconda email.
+- [ ] Link creato dalla scheda ESG (pulsante Link): si apre da un browser senza accesso.
+- [ ] Il link scade all'ora indicata e si puo' revocare: dopo la revoca risponde 404.
+- [ ] `DEVICEHUB_LINK_HOURS` allineato alla policy commerciale (default 72 ore).
+- [ ] Pannello "Link dei report": link attivo con apertura contata, revoca singola che porta a 404.
+- [ ] Pulsante PDF: file valido, con totali, tabella per mezzo e riquadro integrita.
+- [ ] Email con allegato `report-<mese>.pdf` ricevuta e aperta.
+- [ ] PDF apribile anche dal link con token, senza accesso.
+
+## 11.3 Branding e protezione dei link
+
+- [ ] Nome e colore salvati dal pannello Branding: il PDF cambia intestazione e accenti.
+- [ ] Logo PNG/JPEG caricato (max 512 KB): compare nel PDF; "Rimuovi logo" lo toglie.
+- [ ] Un cliente diverso ha branding proprio e non vede quello degli altri.
+- [ ] Link creato con 1 apertura: il secondo accesso risponde 410 e la pagina dice "link esaurito".
+- [ ] Con `DEVICEHUB_LINK_ATTEMPT_LIMIT=3`: tre token inventati dallo stesso indirizzo portano al blocco 429, che dura `DEVICEHUB_LINK_BLOCK_MINUTES`.
+- [ ] Dopo un accesso valido il contatore dei tentativi falliti riparte da zero.
+- [ ] "Anteprima PDF" apre il report con nome e colore non ancora salvati; il PDF salvato resta invariato.
+- [ ] Un indirizzo bloccato compare nella scheda Utenti e "Sblocca" lo riammette subito.
+
+## 11.4 Zone, notifiche, manutenzione, export
+
+- [ ] Zona creata con raggio: uscita e ingresso generano un allarme nella scheda SOC.
+- [ ] Regole velocità e furto salvate; un superamento apre un solo allarme finché resta aperto.
+- [ ] Intervento con data passata risulta "scaduto"; "Completa" lo chiude e resta nello storico.
+- [ ] CSV e XLSX scaricati per flotta, posizioni, manutenzione e allarmi; il CSV si apre in Excel con gli accenti corretti.
+- [ ] Un manager di un altro cliente non vede zone, interventi o righe di export del cliente estraneo.
+
+## 11.5 SMS, sicurezza e interfaccia
+
+- [ ] Con `DEVICEHUB_SMS_URL` e `DEVICEHUB_SMS_TO` un allarme arriva al gateway; senza configurazione resta in dashboard senza errori bloccanti.
+- [ ] Un controllo non conforme apre `SAFETY` nella scheda SOC e compare nel riepilogo.
+- [ ] La scheda Sicurezza elenca i controlli del solo cliente dell'utente.
+- [ ] Google Maps in embed e i link 3D/Street View si aprono dal mezzo selezionato.
+- [ ] Tema chiaro su desktop e telefono: tabelle leggibili, dock scorrevole, nessun testo chiaro su fondo chiaro.
+
+## 12. Backup e ripristino
+
+```bash
+sudo -u devicehub mkdir -p /opt/devicehub/backup
+sudo -u devicehub tee /opt/devicehub/backup.sh >/dev/null <<'EOF'
+#!/bin/sh
+set -eu
+cd /opt/devicehub
+sqlite3 devicehub.db ".backup '/opt/devicehub/backup/devicehub-$(date +%F).db'"
+cp esg-signing-key.pem /opt/devicehub/backup/
+find /opt/devicehub/backup -name 'devicehub-*.db' -mtime +14 -delete
+EOF
+sudo -u devicehub chmod +x /opt/devicehub/backup.sh
+( crontab -u devicehub -l 2>/dev/null; echo "15 3 * * * /opt/devicehub/backup.sh" ) | sudo crontab -u devicehub -
+sudo -u devicehub /opt/devicehub/backup.sh
+```
+
+- [ ] `ls /opt/devicehub/backup` mostra un `.db` e `esg-signing-key.pem`.
+- [ ] Prova di ripristino su una copia: aprire il backup con `sqlite3` e contare le posizioni, senza toccare il database in uso.
+- [ ] Prova di verifica di uno snapshot usando la chiave pubblica del backup.
+
+## 13. Monitoraggio
+
+- [ ] `systemctl is-enabled devicehub` risponde `enabled`.
+- [ ] Controllo periodico di `/health` (uptime robot o cron con curl) e allarme se non risponde 200.
+- [ ] `df -h /opt` sotto il 70%: il database cresce con le posizioni.
+- [ ] Rotazione dei log di systemd configurata dal sistema (`journalctl --disk-usage`).
+
+## 14. Aggiornamento e ripristino
+
+```bash
+cd /opt/devicehub
+sudo -u devicehub ./.venv/bin/pip install -r requirements.txt
+sudo systemctl restart devicehub
+```
+
+- [ ] `/health` di nuovo 200 e login funzionante.
+- [ ] Se qualcosa non torna: `sudo systemctl stop devicehub`, ripristinare il `.db` dal backup, riavviare, verificare `/health` e almeno uno snapshot.
+
+## 15. Igiene finale
+
+- [ ] `.env` mai nel repository ne' in chat.
+- [ ] Chiave `X-Api-Key` solo negli script, mai nel browser di un cliente.
+- [ ] Ruoli minimi: `viewer` per chi guarda, `manager` per chi comanda, `admin` solo dove serve.
+- [ ] Clienti diversi con tenant diversi.
+- [ ] Utente demo o di prova rimosso o disattivato.
+- [ ] Password dell'amministratore cambiata e salvata nel gestore.

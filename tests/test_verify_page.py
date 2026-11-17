@@ -1,0 +1,47 @@
+"""Pagina pubblica di verifica di uno snapshot esportato."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from fastapi.testclient import TestClient
+
+from devicehub.api import create_app
+from devicehub.config import Settings
+from devicehub.store import TelemetryStore
+
+
+def client_for(tmp_path) -> TestClient:
+    settings = replace(
+        Settings.from_env(), db_path=str(tmp_path / "verify.db"), session_secret="k"
+    )
+    return TestClient(create_app(settings, TelemetryStore(settings.db_path)))
+
+
+def test_verify_page_is_public(tmp_path):
+    page = client_for(tmp_path).get("/verify")
+
+    assert page.status_code == 200
+    assert "Verifica di uno snapshot" in page.text
+    assert "__COMPANY__" not in page.text
+    for element in ("file", "trusted", "digest-line", "signature-line", "key-line", "verdict"):
+        assert f'id="{element}"' in page.text
+
+
+def test_verify_page_works_without_session(tmp_path):
+    client = client_for(tmp_path)
+    assert client.post("/auth/logout").status_code in (200, 204, 401)
+    assert client.get("/verify").status_code == 200
+
+
+def test_login_page_links_the_verifier(tmp_path):
+    page = client_for(tmp_path).get("/login").text
+
+    assert 'href="/verify"' in page
+
+
+def test_verify_script_exposes_checker(tmp_path):
+    page = client_for(tmp_path).get("/verify").text
+
+    assert "window.__verifySnapshot" in page
+    assert "devicehub-esg-snapshot/1" in page

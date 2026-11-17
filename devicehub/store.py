@@ -1,0 +1,2213 @@
+"""Persistenza su SQLite dell'ingestione, con ponte verso la dashboard esistente.
+
+Tabelle proprie (devices, positions) + aggiornamento best-effort della tabella
+`vehicles` dell'applicazione FastAPI, se il database la contiene: cosi' i mezzi
+gia' censiti iniziano a muoversi sulla mappa senza modificare l'app.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .profiles import VEHICLE_FIELD_MAP, DeviceProfile
+from .teltonika import AvlRecord
+
+
+def _utcnow() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS devices (
+    imei        TEXT PRIMARY KEY,
+    model       TEXT,
+    plate       TEXT,
+    tenant      TEXT,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT,
+    last_ip     TEXT,
+    note        TEXT,
+    driver_badge  TEXT,
+    trailer_plate TEXT,
+    trailer_type  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS positions (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    imei                 TEXT NOT NULL,
+    ts_ms                INTEGER NOT NULL,
+    received_at          TEXT NOT NULL,
+    latitude             REAL,
+    longitude            REAL,
+    speed                REAL,
+    altitude             INTEGER,
+    angle                INTEGER,
+    satellites           INTEGER,
+    ignition             INTEGER,
+    odometer_m           INTEGER,
+    battery_voltage      REAL,
+    can_fuel_liters      REAL,
+    can_fuel_pct         REAL,
+    engine_temp          REAL,
+    can_rpm              INTEGER,
+    engine_hours         REAL,
+    codec_id             INTEGER,
+    io_json              TEXT,
+    UNIQUE(imei, ts_ms)
+);
+
+CREATE INDEX IF NOT EXISTS idx_positions_imei_ts
+    ON positions (imei, ts_ms DESC);
+
+CREATE TABLE IF NOT EXISTS command_audit (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    imei         TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    command      TEXT NOT NULL,
+    requested_by TEXT,
+    accepted     INTEGER NOT NULL,
+    detail       TEXT,
+    created_at   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_command_audit_imei
+    ON command_audit (imei, id DESC);
+
+CREATE TABLE IF NOT EXISTS tenants (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    active     INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    username      TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'manager',
+    tenant_id     INTEGER,
+    full_name     TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    imei            TEXT NOT NULL,
+    kind            TEXT NOT NULL,
+    severity        TEXT NOT NULL DEFAULT 'HIGH',
+    detail          TEXT,
+    ts_ms           INTEGER,
+    created_at      TEXT NOT NULL,
+    acknowledged_at TEXT,
+    acknowledged_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_imei ON alerts (imei, id DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_open ON alerts (acknowledged_at);
+
+-- Storia dei parametri ESG: un cambio vale dalla sua decorrenza in avanti,
+-- cosi' un report gia' calcolato non cambia retroattivamente.
+CREATE TABLE IF NOT EXISTS vehicle_esg_params (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    imei            TEXT NOT NULL,
+    fuel_l_per_100km REAL,
+    co2_kg_per_liter REAL,
+    valid_from_ms   INTEGER NOT NULL,
+    created_at      TEXT NOT NULL,
+    created_by      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_esg_params_imei
+    ON vehicle_esg_params (imei, valid_from_ms DESC);
+
+-- Azioni amministrative: chi ha fatto cosa e quando.
+CREATE TABLE IF NOT EXISTS admin_audit (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor      TEXT,
+    action     TEXT NOT NULL,
+    target     TEXT,
+    detail     TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_id ON admin_audit (id DESC);
+
+-- Registro delle chiavi di firma: le ritirate restano per verificare gli
+-- snapshot firmati prima della rotazione.
+CREATE TABLE IF NOT EXISTS signing_keys (
+    fingerprint  TEXT PRIMARY KEY,
+    public_key   TEXT NOT NULL,
+    private_path TEXT,
+    created_at   TEXT NOT NULL,
+    created_by   TEXT,
+    retired_at   TEXT,
+    active       INTEGER NOT NULL DEFAULT 1
+);
+
+-- Link con token per i report: si conserva solo l'impronta del token.
+CREATE TABLE IF NOT EXISTS report_tokens (
+    token_hash   TEXT PRIMARY KEY,
+    snapshot_id  INTEGER NOT NULL,
+    created_at   TEXT NOT NULL,
+    expires_at   TEXT NOT NULL,
+    created_by   TEXT,
+    revoked      INTEGER NOT NULL DEFAULT 0,
+    used_count   INTEGER NOT NULL DEFAULT 0,
+    last_used_at TEXT,
+    max_uses     INTEGER NOT NULL DEFAULT 25
+);
+
+-- Branding del report per cliente (tenant vuoto = globale).
+CREATE TABLE IF NOT EXISTS tenant_branding (
+    tenant_key    TEXT PRIMARY KEY,
+    display_name  TEXT,
+    primary_color TEXT,
+    logo          BLOB,
+    logo_mime     TEXT,
+    updated_at    TEXT,
+    updated_by    TEXT
+);
+
+-- Tentativi falliti sui link, per indirizzo: serve al blocco temporaneo.
+CREATE TABLE IF NOT EXISTS link_attempts (
+    ip            TEXT PRIMARY KEY,
+    failures      INTEGER NOT NULL DEFAULT 0,
+    first_at      TEXT NOT NULL,
+    blocked_until TEXT
+);
+
+-- Snapshot mensili ESG: payload congelato + impronta per verifica.
+CREATE TABLE IF NOT EXISTS esg_snapshots (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    period          TEXT NOT NULL,
+    tenant_key      TEXT NOT NULL DEFAULT '',
+    payload         TEXT NOT NULL,
+    digest          TEXT NOT NULL,
+    signature       TEXT,
+    public_key      TEXT,
+    key_fingerprint TEXT,
+    created_at TEXT NOT NULL,
+    created_by TEXT,
+    UNIQUE (period, tenant_key)
+);
+
+-- Zone geografiche per cliente ('' = valgono per tutti i mezzi).
+CREATE TABLE IF NOT EXISTS geofences (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_key  TEXT NOT NULL DEFAULT '',
+    name        TEXT NOT NULL,
+    latitude    REAL NOT NULL,
+    longitude   REAL NOT NULL,
+    radius_m    INTEGER NOT NULL,
+    created_at  TEXT NOT NULL,
+    created_by  TEXT
+);
+
+-- Ultimo stato dentro/fuori per mezzo e zona: serve a rilevare i passaggi.
+CREATE TABLE IF NOT EXISTS geofence_states (
+    imei        TEXT NOT NULL,
+    geofence_id INTEGER NOT NULL,
+    inside      INTEGER NOT NULL DEFAULT 0,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (imei, geofence_id)
+);
+
+-- Regole di notifica per cliente: velocita' e furto (movimento a motore spento).
+CREATE TABLE IF NOT EXISTS alert_rules (
+    tenant_key  TEXT NOT NULL DEFAULT '',
+    kind        TEXT NOT NULL,
+    threshold   REAL NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1,
+    updated_at  TEXT NOT NULL,
+    updated_by  TEXT,
+    PRIMARY KEY (tenant_key, kind)
+);
+
+-- Interventi di manutenzione con scadenza a data o chilometraggio.
+CREATE TABLE IF NOT EXISTS maintenance (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    imei             TEXT NOT NULL,
+    kind             TEXT NOT NULL,
+    due_date         TEXT,
+    due_odometer_km  REAL,
+    note             TEXT,
+    repeat_km        REAL,
+    repeat_months    INTEGER,
+    created_at       TEXT NOT NULL,
+    created_by       TEXT,
+    completed_at     TEXT,
+    completed_by     TEXT
+);
+
+-- Destinatari degli allarmi per cliente ('' = globale).
+CREATE TABLE IF NOT EXISTS tenant_notifications (
+    tenant_key TEXT PRIMARY KEY,
+    emails     TEXT NOT NULL DEFAULT '',
+    phones     TEXT NOT NULL DEFAULT '',
+    updated_at TEXT,
+    updated_by TEXT
+);
+
+-- Ultimo invio per mezzo/allarme/canale: evita raffiche di email e SMS.
+CREATE TABLE IF NOT EXISTS alert_dispatches (
+    imei         TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    channel      TEXT NOT NULL,
+    last_sent_at TEXT NOT NULL,
+    PRIMARY KEY (imei, kind, channel)
+);
+
+-- Pacchetto, verticale e mappe scelti dal cliente (metadata di servizio).
+CREATE TABLE IF NOT EXISTS tenant_solutions (
+    tenant_key   TEXT PRIMARY KEY,
+    vertical     TEXT NOT NULL DEFAULT 'trasporti_pesanti',
+    connectivity TEXT NOT NULL DEFAULT '4g',
+    maps         TEXT NOT NULL DEFAULT 'osm',
+    updated_at   TEXT,
+    updated_by   TEXT
+);
+
+-- Autisti identificati dal badge iButton/RFID del dispositivo.
+CREATE TABLE IF NOT EXISTS drivers (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id  INTEGER,
+    name       TEXT NOT NULL,
+    badge      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(tenant_id, badge)
+);
+
+-- Coda persistente dei webhook in uscita (sopravvive al riavvio).
+CREATE TABLE IF NOT EXISTS webhook_outbox (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    event         TEXT NOT NULL,
+    payload       TEXT NOT NULL,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    next_attempt  TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending',
+    last_error    TEXT,
+    created_at    TEXT NOT NULL
+);
+
+-- Ricevute dei gateway SMS (webhook del fornitore).
+CREATE TABLE IF NOT EXISTS sms_receipts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id TEXT,
+    recipient   TEXT,
+    status      TEXT,
+    raw         TEXT,
+    received_at TEXT NOT NULL
+);
+
+-- Controlli di sicurezza sul lavoro: procedure e non conformita'.
+CREATE TABLE IF NOT EXISTS safety_checks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    imei        TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    compliant   INTEGER NOT NULL,
+    note        TEXT,
+    checked_at  TEXT NOT NULL,
+    checked_by  TEXT
+);
+"""
+
+
+def _haversine_m(
+    lat1: float, lon1: float, lat2: float, lon2: float
+) -> float:
+    """Distanza in metri tra due punti (formula dell'emisenoverso)."""
+    radius = 6_371_000.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = (
+        math.sin(dphi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    )
+    return 2 * radius * math.asin(math.sqrt(a))
+
+
+class TelemetryStore:
+    def __init__(self, db_path: str | Path, profile: DeviceProfile | None = None) -> None:
+        self.db_path = str(db_path)
+        self.profile = profile or DeviceProfile("default")
+        self._ensure_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, timeout=10)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        return conn
+
+    @contextmanager
+    def _session(self):
+        """Connessione con commit/rollback e chiusura garantita.
+
+        `with sqlite3.connect(...)` esegue il commit ma non chiude la
+        connessione: in un server sempre attivo sarebbe un leak per ogni frame.
+        """
+        conn = self._connect()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _ensure_schema(self) -> None:
+        with self._session() as conn:
+            conn.executescript(SCHEMA)
+            self._add_missing_columns(conn)
+            conn.execute(
+                "UPDATE tenant_solutions SET vertical = 'trasporti_pesanti'"
+                " WHERE vertical = 'trasporti'"
+            )
+
+    def _add_missing_columns(self, conn: sqlite3.Connection) -> None:
+        """Migrazioni idempotenti per i database creati da versioni precedenti."""
+        migrations = {
+            "positions": {
+                "can_fuel_liters": "REAL",
+                "can_fuel_pct": "REAL",
+                "engine_temp": "REAL",
+                "can_rpm": "INTEGER",
+                "engine_hours": "REAL",
+            },
+            "devices": {
+                "tenant_id": "INTEGER",
+                "fuel_l_per_100km": "REAL",
+                "co2_kg_per_liter": "REAL",
+                "driver_badge": "TEXT",
+                "trailer_plate": "TEXT",
+                "trailer_type": "TEXT",
+            },
+            "esg_snapshots": {
+                "signature": "TEXT",
+                "public_key": "TEXT",
+                "key_fingerprint": "TEXT",
+            },
+            "report_tokens": {
+                "used_count": "INTEGER NOT NULL DEFAULT 0",
+                "last_used_at": "TEXT",
+                "max_uses": "INTEGER NOT NULL DEFAULT 25",
+            },
+            "maintenance": {
+                "repeat_km": "REAL",
+                "repeat_months": "INTEGER",
+            },
+            "users": {
+                "must_change": "INTEGER NOT NULL DEFAULT 0",
+                "failed_attempts": "INTEGER NOT NULL DEFAULT 0",
+                "locked_until": "TEXT",
+                "password_changed_at": "TEXT",
+                "password_version": "INTEGER NOT NULL DEFAULT 0",
+                "last_login_at": "TEXT",
+            },
+        }
+        for table, columns in migrations.items():
+            existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+            for column, kind in columns.items():
+                if column not in existing:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
+    # --- ingestione -------------------------------------------------------
+
+    def register_device(self, imei: str, ip: str | None = None) -> bool:
+        """Registra l'IMEI al primo contatto. Ritorna True se e' nuovo."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT imei FROM devices WHERE imei = ?", (imei,)
+            ).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE devices SET last_seen = ?, last_ip = ? WHERE imei = ?",
+                    (now, ip, imei),
+                )
+                return False
+            conn.execute(
+                "INSERT INTO devices (imei, status, first_seen, last_seen, last_ip)"
+                " VALUES (?, 'pending', ?, ?, ?)",
+                (imei, now, now, ip),
+            )
+            return True
+
+    def save_records(self, imei: str, records: list[AvlRecord], codec_id: int) -> int:
+        """Salva i record non ancora visti. Ritorna quanti ne ha inseriti."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        inserted = 0
+        with self._session() as conn:
+            # Un dispositivo che invia dati esiste, anche se l'handshake non e'
+            # stato registrato (import, migrazioni, DB ricostruito).
+            conn.execute(
+                "INSERT OR IGNORE INTO devices (imei, status, first_seen)"
+                " VALUES (?, 'pending', ?)",
+                (imei, now),
+            )
+            for record in records:
+                normalized = self.profile.normalize(record)
+                cursor = conn.execute(
+                    "INSERT OR IGNORE INTO positions ("
+                    " imei, ts_ms, received_at, latitude, longitude, speed, altitude,"
+                    " angle, satellites, ignition, odometer_m, battery_voltage,"
+                    " can_fuel_liters, can_fuel_pct, engine_temp, can_rpm, engine_hours,"
+                    " codec_id, io_json"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        imei,
+                        record.timestamp_ms,
+                        now,
+                        normalized["latitude"],
+                        normalized["longitude"],
+                        normalized["speed"],
+                        record.altitude,
+                        record.angle,
+                        record.satellites,
+                        normalized["ignition"],
+                        normalized["odometer_m"],
+                        normalized["battery_voltage"],
+                        normalized["can_fuel_liters"],
+                        normalized["fuel_level_pct"],
+                        normalized["engine_temp"],
+                        normalized["can_rpm"],
+                        normalized["engine_hours"],
+                        codec_id,
+                        json.dumps(record.io, sort_keys=True),
+                    ),
+                )
+                inserted += cursor.rowcount
+            conn.execute(
+                "UPDATE devices SET last_seen = ? WHERE imei = ?", (now, imei)
+            )
+            self._push_to_vehicles(conn, imei, records)
+        return inserted
+
+    def _push_to_vehicles(
+        self, conn: sqlite3.Connection, imei: str, records: list[AvlRecord]
+    ) -> None:
+        """Aggiorna la riga del mezzo nella tabella usata dalla dashboard."""
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(vehicles)").fetchall()
+        }
+        if not columns or "device_imei" not in columns:
+            return
+
+        latest = max(records, key=lambda item: item.timestamp_ms)
+        normalized = self.profile.normalize(latest)
+
+        updates: dict[str, object] = {"latitude": normalized["latitude"]}
+        updates["longitude"] = normalized["longitude"]
+        if normalized["battery_voltage"] is not None:
+            updates["battery_voltage"] = normalized["battery_voltage"]
+        if normalized["odometer_m"] is not None:
+            updates["total_km"] = round(normalized["odometer_m"] / 1000, 1)
+        for field_name, column in VEHICLE_FIELD_MAP.items():
+            value = normalized.get(field_name)
+            if value is not None and column in columns:
+                updates[column] = value
+
+        if "health_status" in columns:
+            updates["health_status"] = "Telemetria GPS ricevuta"
+        if "status" in columns:
+            updates["status"] = "active"
+
+        assignments = [f"{column} = ?" for column in updates]
+        conn.execute(
+            f"UPDATE vehicles SET {', '.join(assignments)} WHERE device_imei = ?",
+            (*updates.values(), imei),
+        )
+
+    # --- lettura ----------------------------------------------------------
+
+    def devices(self, tenant_id: int | None = None) -> list[dict]:
+        query = (
+            "SELECT d.*, t.name AS tenant_name, p.latitude, p.longitude, p.speed,"
+            " p.ignition, p.angle, p.ts_ms, p.odometer_m, p.battery_voltage, p.can_fuel_liters,"
+            " p.can_fuel_pct, p.engine_temp, p.can_rpm, p.engine_hours,"
+            " d.driver_badge, d.trailer_plate, d.trailer_type,"
+            " dr.name AS driver_name"
+            " FROM devices d"
+            " LEFT JOIN tenants t ON t.id = d.tenant_id"
+            " LEFT JOIN drivers dr ON dr.tenant_id = d.tenant_id"
+            " AND dr.badge = d.driver_badge"
+            " LEFT JOIN positions p ON p.imei = d.imei"
+            " AND p.ts_ms = (SELECT MAX(ts_ms) FROM positions WHERE imei = d.imei)"
+        )
+        params: tuple = ()
+        if tenant_id is not None:
+            query += " WHERE d.tenant_id = ?"
+            params = (tenant_id,)
+        query += " ORDER BY d.imei"
+        with self._session() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+    # --- tenant, utenti, allarmi -----------------------------------------
+
+    def count_users(self) -> int:
+        with self._session() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+
+    def ensure_tenant(self, name: str) -> int:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO tenants (name, created_at) VALUES (?, ?)",
+                (name, now),
+            )
+            row = conn.execute("SELECT id FROM tenants WHERE name = ?", (name,)).fetchone()
+        return int(row["id"])
+
+    def tenants(self) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute("SELECT * FROM tenants ORDER BY name").fetchall()
+        return [dict(row) for row in rows]
+
+    def create_user(
+        self,
+        username: str,
+        password: str,
+        role: str = "manager",
+        tenant_id: int | None = None,
+        full_name: str | None = None,
+        must_change: bool = False,
+    ) -> bool:
+        from .auth import hash_password
+
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        try:
+            with self._session() as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role, tenant_id,"
+                    " full_name, created_at, password_changed_at, must_change,"
+                    " password_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                    (
+                        username,
+                        hash_password(password),
+                        role,
+                        tenant_id,
+                        full_name,
+                        now,
+                        now,
+                        1 if must_change else 0,
+                    ),
+                )
+        except sqlite3.IntegrityError:
+            return False
+        return True
+
+    def get_user(self, username: str) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT u.*, t.name AS tenant_name FROM users u"
+                " LEFT JOIN tenants t ON t.id = u.tenant_id WHERE u.username = ?",
+                (username,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def device(self, imei: str) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT imei, status, model, plate, tenant_id, driver_badge,"
+                " trailer_plate, trailer_type FROM devices WHERE imei = ?",
+                (imei,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def set_vehicle_esg(
+        self,
+        imei: str,
+        fuel_l_per_100km: float | None,
+        co2_kg_per_liter: float | None,
+        valid_from_ms: int | None = None,
+        created_by: str | None = None,
+    ) -> bool:
+        """Parametri ESG del mezzo, con decorrenza (None = valore di flotta).
+
+        Oltre allo stato corrente si registra la storia: il calcolo dei
+        periodi passati usa i parametri in vigore allora, non quelli di oggi.
+        """
+        start = valid_from_ms if valid_from_ms is not None else int(time.time() * 1000)
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE devices SET fuel_l_per_100km = ?, co2_kg_per_liter = ?"
+                " WHERE imei = ?",
+                (fuel_l_per_100km, co2_kg_per_liter, imei),
+            )
+            if cursor.rowcount == 0:
+                return False
+            conn.execute(
+                "INSERT INTO vehicle_esg_params (imei, fuel_l_per_100km,"
+                " co2_kg_per_liter, valid_from_ms, created_at, created_by)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    imei,
+                    fuel_l_per_100km,
+                    co2_kg_per_liter,
+                    start,
+                    _utcnow(),
+                    created_by,
+                ),
+            )
+        return True
+
+    def esg_param_history(self) -> dict[str, list[dict]]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT imei, fuel_l_per_100km, co2_kg_per_liter, valid_from_ms"
+                " FROM vehicle_esg_params ORDER BY imei, valid_from_ms"
+            ).fetchall()
+        history: dict[str, list[dict]] = {}
+        for row in rows:
+            history.setdefault(row["imei"], []).append(dict(row))
+        return history
+
+    def record_admin_action(
+        self,
+        actor: str | None,
+        action: str,
+        target: str | None = None,
+        detail: str | None = None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO admin_audit (actor, action, target, detail, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (actor, action, target, detail, _utcnow()),
+            )
+
+    def admin_actions(self, limit: int = 100) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM admin_audit ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def save_esg_snapshot(
+        self,
+        period: str,
+        tenant_key: str,
+        payload: str,
+        digest: str,
+        signature: str | None,
+        public_key: str | None,
+        key_fingerprint: str | None,
+        created_by: str | None,
+    ) -> int | None:
+        """Salva lo snapshot del mese. None se esiste gia' per quel periodo."""
+        try:
+            with self._session() as conn:
+                cursor = conn.execute(
+                    "INSERT INTO esg_snapshots (period, tenant_key, payload, digest,"
+                    " signature, public_key, key_fingerprint, created_at, created_by)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        period,
+                        tenant_key,
+                        payload,
+                        digest,
+                        signature,
+                        public_key,
+                        key_fingerprint,
+                        _utcnow(),
+                        created_by,
+                    ),
+                )
+                return int(cursor.lastrowid)
+        except sqlite3.IntegrityError:
+            return None
+
+    def register_signing_key(
+        self,
+        fingerprint: str,
+        public_key: str,
+        private_path: str | None,
+        created_by: str | None = None,
+        active: bool = True,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO signing_keys (fingerprint, public_key,"
+                " private_path, created_at, created_by, retired_at, active)"
+                " VALUES (?, ?, ?, ?, ?, NULL, ?)",
+                (
+                    fingerprint,
+                    public_key,
+                    private_path,
+                    _utcnow(),
+                    created_by,
+                    1 if active else 0,
+                ),
+            )
+
+    def retire_signing_key(self, fingerprint: str) -> bool:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE signing_keys SET active = 0, retired_at = ?"
+                " WHERE fingerprint = ? AND active = 1",
+                (_utcnow(), fingerprint),
+            )
+        return cursor.rowcount > 0
+
+    def signing_keys(self) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT k.*, (SELECT COUNT(*) FROM esg_snapshots s"
+                " WHERE s.key_fingerprint = k.fingerprint) AS snapshots"
+                " FROM signing_keys k ORDER BY k.created_at DESC, k.fingerprint"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def snapshots_without_key_fingerprint(self) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT id, public_key FROM esg_snapshots"
+                " WHERE key_fingerprint IS NULL AND public_key IS NOT NULL"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_snapshot_key_fingerprint(self, snapshot_id: int, fingerprint: str) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE esg_snapshots SET key_fingerprint = ? WHERE id = ?",
+                (fingerprint, snapshot_id),
+            )
+
+    def active_signing_key(self) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM signing_keys WHERE active = 1"
+                " ORDER BY created_at DESC LIMIT 1"
+            ).fetchone()
+        return dict(row) if row else None
+
+    def create_report_token(
+        self,
+        token_hash: str,
+        snapshot_id: int,
+        expires_at: str,
+        created_by: str | None,
+        max_uses: int = 25,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO report_tokens (token_hash, snapshot_id, created_at,"
+                " expires_at, created_by, revoked, max_uses)"
+                " VALUES (?, ?, ?, ?, ?, 0, ?)",
+                (
+                    token_hash,
+                    snapshot_id,
+                    _utcnow(),
+                    expires_at,
+                    created_by,
+                    max(1, int(max_uses)),
+                ),
+            )
+
+    def report_token(self, token_hash: str) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM report_tokens WHERE token_hash = ? AND revoked = 0",
+                (token_hash,),
+            ).fetchone()
+        if row is None or row["expires_at"] <= _utcnow():
+            return None
+        return dict(row)
+
+    def report_tokens(self, snapshot_id: int) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT token_hash, created_at, expires_at, created_by, revoked,"
+                " used_count, last_used_at, max_uses FROM report_tokens"
+                " WHERE snapshot_id = ? ORDER BY created_at DESC, token_hash",
+                (snapshot_id,),
+            ).fetchall()
+        now = _utcnow()
+        items = []
+        for row in rows:
+            item = dict(row)
+            item["expired"] = item["expires_at"] <= now
+            items.append(item)
+        return items
+
+    def revoke_report_token(self, token_hash: str) -> bool:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE report_tokens SET revoked = 1"
+                " WHERE token_hash = ? AND revoked = 0",
+                (token_hash,),
+            )
+        return cursor.rowcount > 0
+
+    def link_blocked(self, ip: str) -> str | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT blocked_until FROM link_attempts WHERE ip = ?", (ip,)
+            ).fetchone()
+        if row is None or not row["blocked_until"]:
+            return None
+        return row["blocked_until"] if row["blocked_until"] > _utcnow() else None
+
+    def register_link_failure(
+        self, ip: str, limit: int, block_minutes: int
+    ) -> bool:
+        """Registra un tentativo fallito; True se l'indirizzo va bloccato."""
+        now = _utcnow()
+        blocked_until = (
+            datetime.now(timezone.utc) + timedelta(minutes=block_minutes)
+        ).isoformat(timespec="seconds")
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT failures, first_at FROM link_attempts WHERE ip = ?", (ip,)
+            ).fetchone()
+            if row is None:
+                conn.execute(
+                    "INSERT INTO link_attempts (ip, failures, first_at, blocked_until)"
+                    " VALUES (?, 1, ?, NULL)",
+                    (ip, now),
+                )
+                return False
+            window_start = datetime.fromisoformat(row["first_at"])
+            if datetime.now(timezone.utc) - window_start > timedelta(
+                minutes=block_minutes
+            ):
+                conn.execute(
+                    "UPDATE link_attempts SET failures = 1, first_at = ?,"
+                    " blocked_until = NULL WHERE ip = ?",
+                    (now, ip),
+                )
+                return False
+            failures = row["failures"] + 1
+            if failures >= max(1, limit):
+                conn.execute(
+                    "UPDATE link_attempts SET failures = ?, blocked_until = ?"
+                    " WHERE ip = ?",
+                    (failures, blocked_until, ip),
+                )
+                return True
+            conn.execute(
+                "UPDATE link_attempts SET failures = ? WHERE ip = ?", (failures, ip)
+            )
+            return False
+
+    def clear_link_failures(self, ip: str) -> None:
+        with self._session() as conn:
+            conn.execute("DELETE FROM link_attempts WHERE ip = ?", (ip,))
+
+    def link_blocks(self) -> list[dict]:
+        """Indirizzi con tentativi registrati, bloccati o in osservazione."""
+        now = _utcnow()
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT ip, failures, first_at, blocked_until FROM link_attempts"
+                " ORDER BY blocked_until DESC, ip"
+            ).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            item["blocked"] = bool(
+                item["blocked_until"] and item["blocked_until"] > now
+            )
+            items.append(item)
+        return items
+
+    def tenant_branding(self, tenant_key: str) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM tenant_branding WHERE tenant_key = ?", (tenant_key,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def save_tenant_branding(
+        self,
+        tenant_key: str,
+        display_name: str | None,
+        primary_color: str | None,
+        updated_by: str | None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_branding (tenant_key, display_name,"
+                " primary_color, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " display_name = COALESCE(excluded.display_name,"
+                " tenant_branding.display_name),"
+                " primary_color = COALESCE(excluded.primary_color,"
+                " tenant_branding.primary_color),"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (
+                    tenant_key,
+                    display_name,
+                    primary_color,
+                    _utcnow(),
+                    updated_by,
+                ),
+            )
+
+    def save_tenant_logo(
+        self,
+        tenant_key: str,
+        logo: bytes | None,
+        mime: str | None,
+        updated_by: str | None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_branding (tenant_key, logo, logo_mime,"
+                " updated_at, updated_by) VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " logo = excluded.logo, logo_mime = excluded.logo_mime,"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (tenant_key, logo, mime, _utcnow(), updated_by),
+            )
+
+    def touch_report_token(self, token_hash: str) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE report_tokens SET used_count = used_count + 1,"
+                " last_used_at = ? WHERE token_hash = ?",
+                (_utcnow(), token_hash),
+            )
+
+    def revoke_report_tokens(self, snapshot_id: int) -> int:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE report_tokens SET revoked = 1"
+                " WHERE snapshot_id = ? AND revoked = 0",
+                (snapshot_id,),
+            )
+        return cursor.rowcount
+
+    def esg_snapshots(
+        self, limit: int = 24, tenant_key: str | None = None
+    ) -> list[dict]:
+        query = (
+            "SELECT id, period, tenant_key, digest, created_at, created_by"
+            " FROM esg_snapshots"
+        )
+        params: tuple = ()
+        if tenant_key is not None:
+            query += " WHERE tenant_key = ?"
+            params = (tenant_key,)
+        query += " ORDER BY period DESC LIMIT ?"
+        params += (limit,)
+        with self._session() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def esg_snapshot(self, snapshot_id: int) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM esg_snapshots WHERE id = ?", (snapshot_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def set_user_active(self, username: str, active: bool) -> bool:
+        """Attiva o disattiva un utente. La disattivazione chiude la sessione."""
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE users SET active = ? WHERE username = ?",
+                (1 if active else 0, username),
+            )
+        return cursor.rowcount > 0
+
+    def count_active_admins(self) -> int:
+        with self._session() as conn:
+            return int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1"
+                ).fetchone()[0]
+            )
+
+    def set_device_tenant(self, imei: str, tenant_id: int) -> None:
+        with self._session() as conn:
+            conn.execute("UPDATE devices SET tenant_id = ? WHERE imei = ?", (tenant_id, imei))
+
+    def set_device_driver(self, imei: str, badge: str | None) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE devices SET driver_badge = ? WHERE imei = ?",
+                (badge or None, imei),
+            )
+
+    def set_device_trailer(
+        self, imei: str, plate: str | None, kind: str | None = None
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE devices SET trailer_plate = ?, trailer_type = ?"
+                " WHERE imei = ?",
+                (plate or None, kind or None, imei),
+            )
+
+    def geofences(self, tenant_key: str) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM geofences WHERE tenant_key = ? ORDER BY name",
+                (tenant_key,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_geofence(
+        self,
+        tenant_key: str,
+        name: str,
+        latitude: float,
+        longitude: float,
+        radius_m: int,
+        created_by: str | None = None,
+    ) -> int:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO geofences (tenant_key, name, latitude, longitude,"
+                " radius_m, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    tenant_key,
+                    name,
+                    latitude,
+                    longitude,
+                    int(radius_m),
+                    _utcnow(),
+                    created_by,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def delete_geofence(self, geofence_id: int, tenant_key: str) -> bool:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "DELETE FROM geofences WHERE id = ? AND tenant_key = ?",
+                (geofence_id, tenant_key),
+            )
+            conn.execute(
+                "DELETE FROM geofence_states WHERE geofence_id = ?", (geofence_id,)
+            )
+        return cursor.rowcount > 0
+
+    def alert_rules(self, tenant_key: str) -> dict[str, dict]:
+        """Regole effettive: prima i valori globali, poi quelli del cliente."""
+        rules: dict[str, dict] = {
+            "speed": {"threshold": 90.0, "enabled": 1},
+            "theft": {"threshold": 5.0, "enabled": 1},
+        }
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT tenant_key, kind, threshold, enabled FROM alert_rules"
+                " WHERE tenant_key = ? OR tenant_key = ''",
+                (tenant_key,),
+            ).fetchall()
+        for row in sorted(rows, key=lambda item: item["tenant_key"] != ""):
+            rules[row["kind"]] = {
+                "threshold": float(row["threshold"]),
+                "enabled": int(row["enabled"]),
+            }
+        return rules
+
+    def save_alert_rule(
+        self,
+        tenant_key: str,
+        kind: str,
+        threshold: float,
+        enabled: bool,
+        updated_by: str | None = None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO alert_rules (tenant_key, kind, threshold, enabled,"
+                " updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key, kind) DO UPDATE SET"
+                " threshold = excluded.threshold, enabled = excluded.enabled,"
+                " updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+                (
+                    tenant_key,
+                    kind,
+                    float(threshold),
+                    1 if enabled else 0,
+                    _utcnow(),
+                    updated_by,
+                ),
+            )
+
+    def evaluate_notifications(
+        self,
+        imei: str,
+        latitude: float,
+        longitude: float,
+        speed: float,
+        ignition: int,
+        ts_ms: int,
+        fuel_theft_liters: float = 15.0,
+    ) -> list[str]:
+        """Valuta regole e zone su un record; ritorna i tipi di allarme aperti."""
+        created: list[str] = []
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT tenant_id FROM devices WHERE imei = ?", (imei,)
+            ).fetchone()
+        tenant_key = str(row["tenant_id"]) if row and row["tenant_id"] else ""
+        rules = self.alert_rules(tenant_key)
+
+        speed_rule = rules.get("speed", {})
+        if speed_rule.get("enabled") and speed >= float(speed_rule["threshold"]):
+            if self.raise_alert(
+                imei,
+                "SPEED",
+                "HIGH",
+                f"Velocita {speed:.0f} km/h oltre la soglia di "
+                f"{float(speed_rule['threshold']):.0f} km/h",
+                ts_ms,
+            ):
+                created.append("SPEED")
+
+        theft_rule = rules.get("theft", {})
+        if (
+            theft_rule.get("enabled")
+            and not int(ignition or 0)
+            and speed >= float(theft_rule["threshold"])
+        ):
+            if self.raise_alert(
+                imei,
+                "THEFT",
+                "CRITICAL",
+                f"Movimento a motore spento: {speed:.0f} km/h "
+                f"(soglia {float(theft_rule['threshold']):.0f} km/h)",
+                ts_ms,
+            ):
+                created.append("THEFT")
+
+        with self._session() as conn:
+            fuel_rows = conn.execute(
+                "SELECT can_fuel_liters, ignition FROM positions"
+                " WHERE imei = ? AND can_fuel_liters IS NOT NULL"
+                " ORDER BY ts_ms DESC LIMIT 2",
+                (imei,),
+            ).fetchall()
+        if len(fuel_rows) == 2:
+            latest_fuel = fuel_rows[0]["can_fuel_liters"]
+            older_fuel = fuel_rows[1]["can_fuel_liters"]
+            if (
+                not int(fuel_rows[0]["ignition"] or 0)
+                and older_fuel - latest_fuel >= fuel_theft_liters
+            ):
+                if self.raise_alert(
+                    imei,
+                    "FUEL_THEFT",
+                    "HIGH",
+                    f"Calo di carburante a motore spento: "
+                    f"{older_fuel - latest_fuel:.0f} L",
+                    ts_ms,
+                ):
+                    created.append("FUEL_THEFT")
+
+        zones = self.geofences(tenant_key)
+        if tenant_key:
+            known = {zone["id"] for zone in zones}
+            zones += [zone for zone in self.geofences("") if zone["id"] not in known]
+        for zone in zones:
+            distance = _haversine_m(
+                latitude, longitude, zone["latitude"], zone["longitude"]
+            )
+            inside = distance <= zone["radius_m"]
+            with self._session() as conn:
+                state = conn.execute(
+                    "SELECT inside FROM geofence_states"
+                    " WHERE imei = ? AND geofence_id = ?",
+                    (imei, zone["id"]),
+                ).fetchone()
+                previous = None if state is None else bool(state["inside"])
+                conn.execute(
+                    "INSERT INTO geofence_states (imei, geofence_id, inside,"
+                    " updated_at) VALUES (?, ?, ?, ?)"
+                    " ON CONFLICT(imei, geofence_id) DO UPDATE SET"
+                    " inside = excluded.inside, updated_at = excluded.updated_at",
+                    (imei, zone["id"], 1 if inside else 0, _utcnow()),
+                )
+            if previous is None or previous == inside:
+                continue
+            kind = "GEOFENCE_ENTER" if inside else "GEOFENCE_EXIT"
+            if self.raise_alert(
+                imei,
+                kind,
+                "HIGH" if inside else "INFO",
+                f"{'Ingresso in' if inside else 'Uscita da'} {zone['name']}",
+                ts_ms,
+                dedupe=False,
+            ):
+                created.append(kind)
+
+        return created
+
+    def create_maintenance(
+        self,
+        imei: str,
+        kind: str,
+        due_date: str | None = None,
+        due_odometer_km: float | None = None,
+        note: str | None = None,
+        created_by: str | None = None,
+        repeat_km: float | None = None,
+        repeat_months: int | None = None,
+    ) -> int:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO maintenance (imei, kind, due_date, due_odometer_km,"
+                " note, repeat_km, repeat_months, created_at, created_by)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    imei,
+                    kind,
+                    due_date,
+                    due_odometer_km,
+                    note,
+                    repeat_km,
+                    repeat_months,
+                    _utcnow(),
+                    created_by,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def maintenance(
+        self,
+        tenant_id: int | None = None,
+        imei: str | None = None,
+        open_only: bool = False,
+    ) -> list[dict]:
+        clauses: list[str] = []
+        params: list = []
+        if tenant_id is not None:
+            clauses.append("d.tenant_id = ?")
+            params.append(tenant_id)
+        if imei:
+            clauses.append("m.imei = ?")
+            params.append(imei)
+        if open_only:
+            clauses.append("m.completed_at IS NULL")
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT m.*, d.plate, d.model, d.tenant_id,"
+                " (SELECT MAX(odometer_m) FROM positions p WHERE p.imei = m.imei)"
+                " AS odometer_m FROM maintenance m"
+                " LEFT JOIN devices d ON d.imei = m.imei"
+                f"{where} ORDER BY m.completed_at IS NOT NULL, m.due_date, m.id DESC",
+                tuple(params),
+            ).fetchall()
+        today = datetime.now(timezone.utc).date().isoformat()
+        items: list[dict] = []
+        for row in rows:
+            item = dict(row)
+            odo = item.get("odometer_m")
+            item["odometer_km"] = round(odo / 1000, 1) if odo is not None else None
+            if item.get("completed_at"):
+                item["status"] = "completed"
+            elif (item.get("due_date") and item["due_date"] < today) or (
+                item.get("due_odometer_km") is not None
+                and item["odometer_km"] is not None
+                and item["odometer_km"] >= item["due_odometer_km"]
+            ):
+                item["status"] = "overdue"
+            else:
+                item["status"] = "planned"
+            items.append(item)
+        return items
+
+    def complete_maintenance(
+        self,
+        maintenance_id: int,
+        completed_by: str | None = None,
+        tenant_id: int | None = None,
+    ) -> dict | None:
+        """Chiude un intervento; se ricorrente ne pianifica il successivo."""
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT m.* FROM maintenance m WHERE m.id = ?", (maintenance_id,)
+            ).fetchone()
+            if row is None or row["completed_at"]:
+                return None
+            if tenant_id is not None:
+                owner = conn.execute(
+                    "SELECT tenant_id FROM devices WHERE imei = ?", (row["imei"],)
+                ).fetchone()
+                if owner is None or owner["tenant_id"] != tenant_id:
+                    return None
+            cursor = conn.execute(
+                "UPDATE maintenance SET completed_at = ?, completed_by = ?"
+                " WHERE id = ? AND completed_at IS NULL",
+                (_utcnow(), completed_by, maintenance_id),
+            )
+            if cursor.rowcount == 0:
+                return None
+            next_id = None
+            repeat_km = row["repeat_km"]
+            repeat_months = row["repeat_months"]
+            if repeat_km or repeat_months:
+                next_date = None
+                if repeat_months and row["due_date"]:
+                    base = datetime.fromisoformat(row["due_date"])
+                    next_date = (base + timedelta(days=30 * int(repeat_months))).date().isoformat()
+                elif repeat_months:
+                    next_date = (
+                        datetime.now(timezone.utc)
+                        + timedelta(days=30 * int(repeat_months))
+                    ).date().isoformat()
+                next_km = None
+                if repeat_km:
+                    if row["due_odometer_km"] is not None:
+                        next_km = float(row["due_odometer_km"]) + float(repeat_km)
+                    else:
+                        latest = conn.execute(
+                            "SELECT MAX(odometer_m) FROM positions WHERE imei = ?",
+                            (row["imei"],),
+                        ).fetchone()[0]
+                        if latest is not None:
+                            next_km = round(latest / 1000 + float(repeat_km), 1)
+                if next_date or next_km:
+                    next_id = conn.execute(
+                        "INSERT INTO maintenance (imei, kind, due_date,"
+                        " due_odometer_km, note, repeat_km, repeat_months,"
+                        " created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            row["imei"],
+                            row["kind"],
+                            next_date,
+                            next_km,
+                            row["note"],
+                            repeat_km,
+                            repeat_months,
+                            _utcnow(),
+                            completed_by,
+                        ),
+                    ).lastrowid
+        return {"id": maintenance_id, "next_id": next_id}
+
+    def maintenance_due(self, tenant_id: int | None = None) -> list[dict]:
+        return [
+            item
+            for item in self.maintenance(tenant_id, open_only=True)
+            if item["status"] == "overdue"
+        ]
+
+    def positions_window(
+        self, imei: str, start_ms: int, end_ms: int
+    ) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM positions WHERE imei = ? AND ts_ms BETWEEN ? AND ?"
+                " ORDER BY ts_ms ASC LIMIT 50000",
+                (imei, start_ms, end_ms),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def activity(
+        self, imei: str, since_ms: int, stop_minutes: int = 5
+    ) -> dict:
+        """Tragitti e soste ricavati dalle posizioni (soglia 3 km/h)."""
+        points = self.positions_range(imei, since_ms)
+        trips: list[dict] = []
+        stops: list[dict] = []
+        trip: dict | None = None
+        stop: dict | None = None
+        previous: dict | None = None
+
+        for point in points:
+            moving = (point.get("speed") or 0) > 3
+            stamp = point["ts_ms"]
+            if moving:
+                if stop is not None:
+                    minutes = (stamp - stop["start_ms"]) / 60000
+                    if minutes >= stop_minutes:
+                        stops.append(
+                            {
+                                **stop,
+                                "end_ms": stop["end_ms"],
+                                "duration_min": round(minutes, 1),
+                            }
+                        )
+                    stop = None
+                if trip is None:
+                    trip = {
+                        "start_ms": stamp,
+                        "start_latitude": point["latitude"],
+                        "start_longitude": point["longitude"],
+                        "end_ms": stamp,
+                        "end_latitude": point["latitude"],
+                        "end_longitude": point["longitude"],
+                        "max_speed": point.get("speed") or 0,
+                        "distance_m": 0.0,
+                        "odometer_start": point.get("odometer_m"),
+                        "_last": point,
+                    }
+                else:
+                    trip["end_ms"] = stamp
+                    trip["end_latitude"] = point["latitude"]
+                    trip["end_longitude"] = point["longitude"]
+                    trip["max_speed"] = max(
+                        trip["max_speed"], point.get("speed") or 0
+                    )
+                    last = trip["_last"]
+                    trip["distance_m"] += _haversine_m(
+                        last["latitude"],
+                        last["longitude"],
+                        point["latitude"],
+                        point["longitude"],
+                    )
+                    trip["_last"] = point
+            else:
+                if trip is not None:
+                    start_odo = trip.get("odometer_start")
+                    end_odo = point.get("odometer_m")
+                    if start_odo is not None and end_odo is not None:
+                        trip["distance_m"] = max(0, end_odo - start_odo)
+                    trip["duration_min"] = round(
+                        (stamp - trip["start_ms"]) / 60000, 1
+                    )
+                    trip.pop("_last", None)
+                    trips.append(trip)
+                    trip = None
+                if stop is None:
+                    stop = {
+                        "start_ms": stamp,
+                        "end_ms": stamp,
+                        "latitude": point["latitude"],
+                        "longitude": point["longitude"],
+                    }
+                else:
+                    stop["end_ms"] = stamp
+            previous = point
+
+        if trip is not None:
+            start_odo = trip.get("odometer_start")
+            end_odo = previous.get("odometer_m") if previous else None
+            if start_odo is not None and end_odo is not None:
+                trip["distance_m"] = max(0, end_odo - start_odo)
+            trip["duration_min"] = round(
+                (trip["end_ms"] - trip["start_ms"]) / 60000, 1
+            )
+            trip.pop("_last", None)
+            trips.append(trip)
+        if stop is not None:
+            minutes = (stop["end_ms"] - stop["start_ms"]) / 60000
+            if minutes >= stop_minutes:
+                stops.append({**stop, "duration_min": round(minutes, 1)})
+
+        return {
+            "imei": imei,
+            "trips": trips,
+            "stops": stops,
+            "counts": {"trips": len(trips), "stops": len(stops)},
+        }
+
+    def fuel_report(
+        self,
+        start_ms: int,
+        end_ms: int,
+        tenant_id: int | None = None,
+        price_eur: float = 1.75,
+        idle_l_per_hour: float = 2.0,
+        default_consumption: float = 8.0,
+        theft_liters: float = 15.0,
+    ) -> dict:
+        """Costi stimati: km, consumo, ore di minimo e cali anomali a motore spento."""
+        items: list[dict] = []
+        for device in self.devices(tenant_id):
+            points = self.positions_window(device["imei"], start_ms, end_ms)
+            if not points:
+                continue
+            odometers = [
+                point["odometer_m"]
+                for point in points
+                if point.get("odometer_m") is not None
+            ]
+            km = round((max(odometers) - min(odometers)) / 1000, 1) if len(odometers) > 1 else 0.0
+            idle_hours = 0.0
+            dropped = 0.0
+            previous = None
+            previous_fuel = None
+            for point in points:
+                if previous is not None:
+                    delta_h = (point["ts_ms"] - previous["ts_ms"]) / 3_600_000
+                    if (
+                        0 < delta_h <= 0.5
+                        and int(previous.get("ignition") or 0)
+                        and (previous.get("speed") or 0) < 1
+                    ):
+                        idle_hours += delta_h
+                fuel = point.get("can_fuel_liters")
+                if previous_fuel is not None and fuel is not None:
+                    delta = previous_fuel - fuel
+                    if delta >= theft_liters and not int(point.get("ignition") or 0):
+                        dropped += delta
+                if fuel is not None:
+                    previous_fuel = fuel
+                previous = point
+            consumption = device.get("fuel_l_per_100km") or default_consumption
+            liters = km * consumption / 100 + idle_hours * idle_l_per_hour
+            items.append(
+                {
+                    "imei": device["imei"],
+                    "plate": device.get("plate"),
+                    "km": km,
+                    "consumption_l_per_100km": consumption,
+                    "idle_hours": round(idle_hours, 2),
+                    "idle_liters": round(idle_hours * idle_l_per_hour, 1),
+                    "fuel_drop_liters": round(dropped, 1),
+                    "theft_suspected": dropped > 0,
+                    "liters": round(liters, 1),
+                    "cost_eur": round(liters * price_eur, 2),
+                }
+            )
+        totals = {
+            "km": round(sum(item["km"] for item in items), 1),
+            "liters": round(sum(item["liters"] for item in items), 1),
+            "cost_eur": round(sum(item["cost_eur"] for item in items), 2),
+            "idle_hours": round(sum(item["idle_hours"] for item in items), 2),
+            "fuel_drop_liters": round(
+                sum(item["fuel_drop_liters"] for item in items), 1
+            ),
+        }
+        return {"items": items, "totals": totals, "price_eur": price_eur}
+
+    def notification_targets(self, imei: str) -> dict:
+        """Destinatari del cliente, con i valori globali come riserva."""
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT d.tenant_id FROM devices d WHERE d.imei = ?", (imei,)
+            ).fetchone()
+            tenant_key = (
+                str(row["tenant_id"])
+                if row and row["tenant_id"] is not None
+                else ""
+            )
+            own = conn.execute(
+                "SELECT emails, phones FROM tenant_notifications"
+                " WHERE tenant_key = ?",
+                (tenant_key,),
+            ).fetchone()
+            fallback = None
+            if tenant_key:
+                fallback = conn.execute(
+                    "SELECT emails, phones FROM tenant_notifications"
+                    " WHERE tenant_key = ''"
+                ).fetchone()
+        emails = (own["emails"] if own else "") or ""
+        phones = (own["phones"] if own else "") or ""
+        if fallback is not None:
+            emails = emails or (fallback["emails"] or "")
+            phones = phones or (fallback["phones"] or "")
+        return {"tenant_key": tenant_key, "emails": emails, "phones": phones}
+
+    def tenant_notification_settings(self, tenant_key: str) -> dict:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM tenant_notifications WHERE tenant_key = ?",
+                (tenant_key,),
+            ).fetchone()
+        return dict(row) if row else {
+            "tenant_key": tenant_key,
+            "emails": "",
+            "phones": "",
+        }
+
+    def save_tenant_notification_settings(
+        self,
+        tenant_key: str,
+        emails: str,
+        phones: str,
+        updated_by: str | None = None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_notifications (tenant_key, emails, phones,"
+                " updated_at, updated_by) VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " emails = excluded.emails, phones = excluded.phones,"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (tenant_key, emails, phones, _utcnow(), updated_by),
+            )
+
+    def tenant_solution(self, tenant_key: str) -> dict:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM tenant_solutions WHERE tenant_key = ?",
+                (tenant_key,),
+            ).fetchone()
+        if row:
+            return dict(row)
+        return {
+            "tenant_key": tenant_key,
+            "vertical": "trasporti_pesanti",
+            "connectivity": "4g",
+            "maps": "osm",
+        }
+
+    def save_tenant_solution(
+        self, tenant_key: str, vertical: str, connectivity: str, maps: str,
+        updated_by: str | None = None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_solutions (tenant_key, vertical, connectivity,"
+                " maps, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " vertical = excluded.vertical,"
+                " connectivity = excluded.connectivity, maps = excluded.maps,"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (tenant_key, vertical, connectivity, maps, _utcnow(), updated_by),
+            )
+
+    def add_driver(self, name: str, badge: str, tenant_id: int | None) -> dict:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO drivers (tenant_id, name, badge, created_at)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT(tenant_id, badge)"
+                " DO UPDATE SET name = excluded.name",
+                (tenant_id, name, badge, _utcnow()),
+            )
+            row = conn.execute(
+                "SELECT * FROM drivers WHERE tenant_id IS ? AND badge = ?",
+                (tenant_id, badge),
+            ).fetchone()
+        return dict(row) if row else {}
+
+    def drivers(self, tenant_id: int | None = None) -> list[dict]:
+        with self._session() as conn:
+            if tenant_id is None:
+                rows = conn.execute("SELECT * FROM drivers ORDER BY name").fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM drivers WHERE tenant_id = ? ORDER BY name",
+                    (tenant_id,),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def tenants(self) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT id, name, active FROM tenants ORDER BY name"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def driving_positions(
+        self, hours: int, tenant_id: int | None = None, limit: int = 5000
+    ) -> list[dict]:
+        cutoff = int((time.time() - max(1, hours) * 3600) * 1000)
+        with self._session() as conn:
+            if tenant_id is None:
+                rows = conn.execute(
+                    "SELECT p.imei, p.ts_ms, p.speed, p.io_json, d.plate"
+                    " FROM positions p JOIN devices d ON d.imei = p.imei"
+                    " WHERE p.ts_ms >= ? ORDER BY p.ts_ms DESC LIMIT ?",
+                    (cutoff, max(1, limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT p.imei, p.ts_ms, p.speed, p.io_json, d.plate"
+                    " FROM positions p JOIN devices d ON d.imei = p.imei"
+                    " WHERE p.ts_ms >= ? AND d.tenant_id = ?"
+                    " ORDER BY p.ts_ms DESC LIMIT ?",
+                    (cutoff, tenant_id, max(1, limit)),
+                ).fetchall()
+        # La query limita prendendo le piu' recenti; il calcolo vuole l'ordine
+        # cronologico per confrontare ogni posizione con la precedente.
+        rows = list(reversed(rows))
+        result = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["io"] = json.loads(item.get("io_json") or "{}")
+            except ValueError:
+                item["io"] = {}
+            result.append(item)
+        return result
+
+    def can_dispatch(
+        self, imei: str, kind: str, channel: str, cooldown_minutes: int
+    ) -> bool:
+        """True se il canale e' libero; non registra nulla."""
+        now = datetime.now(timezone.utc)
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT last_sent_at FROM alert_dispatches"
+                " WHERE imei = ? AND kind = ? AND channel = ?",
+                (imei, kind, channel),
+            ).fetchone()
+        if not row:
+            return True
+        last = datetime.fromisoformat(row["last_sent_at"])
+        return now - last >= timedelta(minutes=max(0, cooldown_minutes))
+
+    def mark_dispatched(self, imei: str, kind: str, channel: str) -> None:
+        """Registra l'invio riuscito: solo dopo il successo del canale."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO alert_dispatches (imei, kind, channel, last_sent_at)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT(imei, kind, channel) DO UPDATE"
+                " SET last_sent_at = excluded.last_sent_at",
+                (imei, kind, channel, now),
+            )
+
+    def enqueue_webhook(
+        self, event: str, payload: str, max_pending: int = 1000
+    ) -> int:
+        now = _utcnow()
+        with self._session() as conn:
+            pending = conn.execute(
+                "SELECT COUNT(*) FROM webhook_outbox WHERE status = 'pending'"
+            ).fetchone()[0]
+            # Coda piena: l'evento va in overflow, non viene perso.
+            status = (
+                "overflow"
+                if int(pending) >= max(1, max_pending)
+                else "pending"
+            )
+            cursor = conn.execute(
+                "INSERT INTO webhook_outbox (event, payload, attempts,"
+                " next_attempt, status, created_at) VALUES (?, ?, 0, ?, ?, ?)",
+                (event, payload, now, status, now),
+            )
+            return int(cursor.lastrowid)
+
+    def promote_overflow(self, max_pending: int = 1000) -> int:
+        """Riporta in consegna gli eventi in overflow, senza perderli."""
+        with self._session() as conn:
+            pending = conn.execute(
+                "SELECT COUNT(*) FROM webhook_outbox WHERE status = 'pending'"
+            ).fetchone()[0]
+            free = max(0, max(1, max_pending) - int(pending))
+            if not free:
+                return 0
+            cursor = conn.execute(
+                "UPDATE webhook_outbox SET status = 'pending' WHERE id IN ("
+                "SELECT id FROM webhook_outbox WHERE status = 'overflow'"
+                " ORDER BY id LIMIT ?)",
+                (free,),
+            )
+            return int(cursor.rowcount or 0)
+
+    def due_webhooks(self, limit: int = 20) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM webhook_outbox WHERE status = 'pending'"
+                " AND next_attempt <= ? ORDER BY id LIMIT ?",
+                (_utcnow(), limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def webhook_delivered(self, webhook_id: int) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE webhook_outbox SET status = 'delivered', last_error = NULL"
+                " WHERE id = ?",
+                (webhook_id,),
+            )
+
+    def webhook_failed(
+        self, webhook_id: int, error: str, max_attempts: int,
+        permanent: bool = False,
+    ) -> None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT attempts FROM webhook_outbox WHERE id = ?", (webhook_id,)
+            ).fetchone()
+            attempts = int(row["attempts"]) + 1 if row else 1
+            status = (
+                "failed" if permanent or attempts >= max_attempts else "pending"
+            )
+            delay = min(300, 5 * (2 ** min(attempts, 6)))
+            next_attempt = (
+                datetime.now(timezone.utc) + timedelta(seconds=delay)
+            ).isoformat(timespec="seconds")
+            conn.execute(
+                "UPDATE webhook_outbox SET attempts = ?, status = ?, last_error = ?,"
+                " next_attempt = ? WHERE id = ?",
+                (attempts, status, error[:500], next_attempt, webhook_id),
+            )
+
+    def prune_webhooks(self, days: int = 7) -> int:
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(days=max(1, days))
+        ).isoformat(timespec="seconds")
+        with self._session() as conn:
+            cursor = conn.execute(
+                "DELETE FROM webhook_outbox WHERE status IN ('delivered','failed')"
+                " AND created_at < ?",
+                (cutoff,),
+            )
+            return int(cursor.rowcount or 0)
+
+    def webhook_stats(self) -> dict:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS total FROM webhook_outbox GROUP BY status"
+            ).fetchall()
+        stats = {
+            "pending": 0, "overflow": 0, "delivered": 0, "failed": 0
+        }
+        for row in rows:
+            stats[row["status"]] = row["total"]
+        return stats
+
+    def record_sms_receipt(
+        self,
+        provider_id: str | None,
+        recipient: str | None,
+        status: str | None,
+        raw: str,
+    ) -> int:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO sms_receipts (provider_id, recipient, status, raw,"
+                " received_at) VALUES (?, ?, ?, ?, ?)",
+                (provider_id, recipient, status, raw, _utcnow()),
+            )
+            return int(cursor.lastrowid)
+
+    def sms_receipts(self, limit: int = 200) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM sms_receipts ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_safety_check(
+        self,
+        imei: str,
+        kind: str,
+        compliant: bool,
+        note: str | None,
+        checked_by: str | None,
+    ) -> int:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO safety_checks (imei, kind, compliant, note,"
+                " checked_at, checked_by) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    imei,
+                    kind,
+                    1 if compliant else 0,
+                    note,
+                    _utcnow(),
+                    checked_by,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def safety_checks(
+        self, tenant_id: int | None = None, limit: int = 200
+    ) -> list[dict]:
+        where = ""
+        params: list = []
+        if tenant_id is not None:
+            where = " WHERE d.tenant_id = ?"
+            params.append(tenant_id)
+        params.append(limit)
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT s.*, d.plate, d.tenant_id FROM safety_checks s"
+                " LEFT JOIN devices d ON d.imei = s.imei"
+                f"{where} ORDER BY s.id DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def safety_summary(self, tenant_id: int | None = None) -> dict:
+        checks = self.safety_checks(tenant_id, 5000)
+        compliant = sum(1 for item in checks if item["compliant"])
+        return {
+            "total": len(checks),
+            "compliant": compliant,
+            "non_compliant": len(checks) - compliant,
+        }
+
+    def raise_alert(
+        self,
+        imei: str,
+        kind: str,
+        severity: str,
+        detail: str,
+        ts_ms: int | None = None,
+        dedupe: bool = True,
+    ) -> bool:
+        """Apre un allarme; con dedupe evita doppioni finche' quello resta aperto."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._session() as conn:
+            if dedupe:
+                existing = conn.execute(
+                    "SELECT id FROM alerts WHERE imei = ? AND kind = ?"
+                    " AND acknowledged_at IS NULL LIMIT 1",
+                    (imei, kind),
+                ).fetchone()
+                if existing:
+                    return False
+            conn.execute(
+                "INSERT INTO alerts (imei, kind, severity, detail, ts_ms, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (imei, kind, severity, detail, ts_ms, now),
+            )
+        return True
+
+    def alerts(
+        self,
+        limit: int = 100,
+        open_only: bool = False,
+        tenant_id: int | None = None,
+    ) -> list[dict]:
+        clauses: list[str] = []
+        params: list = []
+        if open_only:
+            clauses.append("a.acknowledged_at IS NULL")
+        if tenant_id is not None:
+            clauses.append("d.tenant_id = ?")
+            params.append(tenant_id)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT a.*, d.plate, d.tenant_id FROM alerts a"
+                " LEFT JOIN devices d ON d.imei = a.imei"
+                f"{where} ORDER BY a.id DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def alert(self, alert_id: int) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT a.*, d.tenant_id, d.plate FROM alerts a"
+                " LEFT JOIN devices d ON d.imei = a.imei WHERE a.id = ?",
+                (alert_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def acknowledge_alert(self, alert_id: int, acknowledged_by: str) -> bool:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE alerts SET acknowledged_at = ?, acknowledged_by = ?"
+                " WHERE id = ? AND acknowledged_at IS NULL",
+                (now, acknowledged_by, alert_id),
+            )
+        return cursor.rowcount > 0
+
+    def list_users(self) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT u.username, u.role, u.tenant_id, u.full_name, u.active,"
+                " u.created_at, u.must_change, u.locked_until, u.last_login_at,"
+                " t.name AS tenant_name FROM users u"
+                " LEFT JOIN tenants t ON t.id = u.tenant_id ORDER BY u.username"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def register_success(self, username: str) -> None:
+        now = _utcnow()
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE users SET failed_attempts = 0, locked_until = NULL,"
+                " last_login_at = ? WHERE username = ?",
+                (now, username),
+            )
+
+    def register_failure(
+        self, username: str, max_attempts: int, lock_minutes: int
+    ) -> dict:
+        """Conta il tentativo fallito e blocca l'account al limite."""
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT failed_attempts FROM users WHERE username = ?", (username,)
+            ).fetchone()
+            if row is None:
+                return {"attempts": 0, "remaining": max_attempts, "locked_until": None}
+            attempts = int(row["failed_attempts"] or 0) + 1
+            locked_until = None
+            if attempts >= max_attempts:
+                locked_until = (
+                    datetime.now(timezone.utc) + timedelta(minutes=lock_minutes)
+                ).isoformat(timespec="seconds")
+                attempts = 0
+            conn.execute(
+                "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE username = ?",
+                (attempts, locked_until, username),
+            )
+        return {
+            "attempts": attempts,
+            "remaining": max(0, max_attempts - attempts),
+            "locked_until": locked_until,
+        }
+
+    def set_password(
+        self, username: str, password: str, must_change: bool = False
+    ) -> bool:
+        """Imposta una nuova password e invalida le sessioni esistenti."""
+        from .auth import hash_password
+
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE users SET password_hash = ?, password_changed_at = ?,"
+                " must_change = ?, failed_attempts = 0, locked_until = NULL,"
+                " password_version = COALESCE(password_version, 0) + 1"
+                " WHERE username = ?",
+                (hash_password(password), _utcnow(), 1 if must_change else 0, username),
+            )
+        return cursor.rowcount > 0
+
+    def unlock(self, username: str) -> bool:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE users SET failed_attempts = 0, locked_until = NULL"
+                " WHERE username = ?",
+                (username,),
+            )
+        return cursor.rowcount > 0
+
+    def last_command(self, imei: str) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT action, command, accepted, created_at FROM command_audit"
+                " WHERE imei = ? ORDER BY id DESC LIMIT 1",
+                (imei,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def esg_daily(
+        self,
+        since_ms: int,
+        tenant_id: int | None = None,
+        until_ms: int | None = None,
+    ) -> list[dict]:
+        """Chilometri al giorno per mezzo, dall'odometro CAN."""
+        clauses = ["p.odometer_m IS NOT NULL", "p.ts_ms >= ?"]
+        params: list = [since_ms]
+        if until_ms is not None:
+            clauses.append("p.ts_ms <= ?")
+            params.append(until_ms)
+        if tenant_id is not None:
+            clauses.append("d.tenant_id = ?")
+            params.append(tenant_id)
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT p.imei, d.plate, d.fuel_l_per_100km, d.co2_kg_per_liter,"
+                " date(p.ts_ms / 1000, 'unixepoch') AS day,"
+                " MAX(p.odometer_m) - MIN(p.odometer_m) AS meters, COUNT(*) AS samples"
+                " FROM positions p LEFT JOIN devices d ON d.imei = p.imei"
+                f" WHERE {' AND '.join(clauses)}"
+                " GROUP BY p.imei, day ORDER BY day, p.imei",
+                tuple(params),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def recent_commands(
+        self, limit: int = 100, tenant_id: int | None = None
+    ) -> list[dict]:
+        params: list = []
+        where = ""
+        if tenant_id is not None:
+            where = " WHERE d.tenant_id = ?"
+            params.append(tenant_id)
+        params.append(limit)
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT c.*, d.plate FROM command_audit c"
+                " LEFT JOIN devices d ON d.imei = c.imei"
+                f"{where} ORDER BY c.id DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def positions(self, imei: str, limit: int = 100) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM positions WHERE imei = ? ORDER BY ts_ms DESC LIMIT ?",
+                (imei, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def positions_day(self, imei: str, start_ms: int, end_ms: int) -> list[dict]:
+        """Posizioni di una giornata, dalla piu' vecchia alla piu' nuova."""
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT imei, ts_ms, latitude, longitude, speed, angle, ignition"
+                " FROM positions WHERE imei = ? AND ts_ms >= ? AND ts_ms < ?"
+                " ORDER BY ts_ms ASC LIMIT 20000",
+                (imei, start_ms, end_ms),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def positions_range(self, imei: str, since_ms: int) -> list[dict]:
+        """Posizioni dall'istante indicato, dalla piu' vecchia alla piu' nuova."""
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM positions WHERE imei = ? AND ts_ms >= ?"
+                " ORDER BY ts_ms ASC LIMIT 50000",
+                (imei, since_ms),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def last_position(self, imei: str) -> dict | None:
+        """Ultima posizione nota: serve alla guardia sul blocco motore."""
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT imei, ts_ms, latitude, longitude, speed, ignition"
+                " FROM positions WHERE imei = ? ORDER BY ts_ms DESC LIMIT 1",
+                (imei,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def record_command(
+        self,
+        imei: str,
+        action: str,
+        command: str,
+        requested_by: str | None,
+        accepted: bool,
+        detail: str = "",
+    ) -> None:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO command_audit"
+                " (imei, action, command, requested_by, accepted, detail, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (imei, action, command, requested_by, int(accepted), detail, now),
+            )
+
+    def commands(self, imei: str, limit: int = 50) -> list[dict]:
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM command_audit WHERE imei = ? ORDER BY id DESC LIMIT ?",
+                (imei, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def is_active(self, imei: str) -> bool:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT status FROM devices WHERE imei = ?", (imei,)
+            ).fetchone()
+        return bool(row and row["status"] == "active")
+
+    def activate(self, imei: str, plate: str | None, model: str | None) -> bool:
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE devices SET status = 'active',"
+                " plate = COALESCE(?, plate), model = COALESCE(?, model)"
+                " WHERE imei = ?",
+                (plate, model, imei),
+            )
+        return cursor.rowcount > 0

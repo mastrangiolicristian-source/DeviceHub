@@ -1,0 +1,126 @@
+"""Test di persistenza e del ponte verso la tabella vehicles della dashboard."""
+
+from __future__ import annotations
+
+import sqlite3
+
+from devicehub.profiles import DeviceProfile
+from devicehub.store import TelemetryStore
+from devicehub.teltonika import AvlRecord
+
+VEHICLES_DDL = """
+CREATE TABLE vehicles (
+    device_imei     TEXT PRIMARY KEY,
+    plate           TEXT,
+    tenant_company  TEXT,
+    latitude        REAL DEFAULT 0,
+    longitude       REAL DEFAULT 0,
+    battery_voltage REAL DEFAULT 0,
+    total_km        REAL DEFAULT 0,
+    can_rpm         INTEGER DEFAULT 0,
+    engine_temp     REAL DEFAULT 0,
+    can_fuel_liters REAL DEFAULT 0,
+    engine_hours    REAL DEFAULT 0,
+    health_status   TEXT DEFAULT 'In Attesa Dati GPS',
+    status          TEXT DEFAULT 'active'
+)
+"""
+
+
+def make_record(ts_ms: int = 1_700_000_000_000) -> AvlRecord:
+    return AvlRecord(
+        timestamp_ms=ts_ms,
+        priority=1,
+        longitude=14.080997,
+        latitude=42.316909,
+        altitude=250,
+        angle=0,
+        satellites=9,
+        speed=50.0,
+        event_id=1,
+        io={1: 1, 239: 1, 16: 50_000, 66: 12_100, 80: 1_450, 81: 63.5},
+    )
+
+
+def test_store_persists_and_dedupes(tmp_path):
+    store = TelemetryStore(tmp_path / "telemetry.db")
+    record = make_record()
+
+    assert store.save_records("352093086403655", [record], 8) == 1
+    assert store.save_records("352093086403655", [record], 8) == 0  # (imei, ts_ms) unico
+
+    rows = store.positions("352093086403655")
+    assert len(rows) == 1
+    assert rows[0]["latitude"] == 42.316909
+    assert rows[0]["ignition"] == 1
+    assert rows[0]["odometer_m"] == 50_000
+
+
+def test_store_bridges_into_vehicles_table(tmp_path):
+    db_path = tmp_path / "fleet.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(VEHICLES_DDL)
+        conn.execute(
+            "INSERT INTO vehicles (device_imei, plate) VALUES (?, ?)",
+            ("352093086403655", "AB123CD"),
+        )
+
+    profile = DeviceProfile(
+        "test",
+        io_map={1: "ignition", 16: "odometer_m", 66: "external_voltage_mv",
+                80: "can_rpm", 81: "can_fuel_liters"},
+    )
+    store = TelemetryStore(db_path, profile)
+    store.save_records("352093086403655", [make_record()], 8)
+
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM vehicles WHERE device_imei = ?", ("352093086403655",)
+        ).fetchone()
+
+    assert row["plate"] == "AB123CD"
+    assert row["latitude"] == 42.316909
+    assert row["longitude"] == 14.080997
+    assert row["battery_voltage"] == 12.1
+    assert row["total_km"] == 50.0
+    assert row["can_rpm"] == 1450
+    assert row["can_fuel_liters"] == 63.5
+    assert row["health_status"] == "Telemetria GPS ricevuta"
+
+
+def test_can_values_are_persisted_and_exposed(tmp_path):
+    from pathlib import Path
+
+    store = TelemetryStore(
+        tmp_path / "can.db",
+        DeviceProfile.from_file(Path(__file__).resolve().parents[1] / "profiles" / "fmc150.json"),
+    )
+    record = make_record()
+    record.io.update({84: 845, 89: 54, 115: 890, 102: 123_456})
+
+    store.save_records("352093086403655", [record], 0x8E)
+
+    device = store.devices()[0]
+    assert device["can_fuel_liters"] == 84.5
+    assert device["can_fuel_pct"] == 54.0
+    assert device["engine_temp"] == 89.0
+    assert device["engine_hours"] == 2057.6
+    assert store.positions("352093086403655")[0]["can_fuel_pct"] == 54.0
+
+
+def test_store_without_vehicles_table_does_not_fail(tmp_path):
+    store = TelemetryStore(tmp_path / "standalone.db")
+    assert store.save_records("352093086403655", [make_record()], 8) == 1
+
+
+def test_activate_device(tmp_path):
+    store = TelemetryStore(tmp_path / "devices.db")
+    assert store.register_device("352093086403655", "10.0.0.5") is True
+    assert store.register_device("352093086403655", "10.0.0.5") is False
+    assert store.activate("352093086403655", plate="AB123CD", model="FMB920") is True
+
+    device = store.devices()[0]
+    assert device["status"] == "active"
+    assert device["plate"] == "AB123CD"
+    assert device["model"] == "FMB920"
