@@ -37,6 +37,7 @@ from .dashboard import render_dashboard
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window
 from .ingest import DeviceOffline, IngestServer
+from .notifications import dispatch_email, dispatch_sms, dispatch_voice
 from .provisioning import teltonika_plan
 from .monthly import close_month, run_monthly
 from .pdf import render_report_pdf
@@ -338,6 +339,149 @@ def create_app(
             "db": settings.db_path,
             "auth": "open" if open_mode() else "required",
             "users": users,
+        }
+
+    @app.post("/api/v1/demo/trigger-alarm")
+    async def trigger_demo_alarm(payload: dict) -> dict:
+        """Simula un allarme commerciale su un mezzo della flotta demo.
+
+        Endpoint volutamente senza sessione: lo script di demo non ha cookie.
+        Resta spento fuori da `DEMO_MODE` e non crea posizioni o mezzi nuovi.
+        """
+        if not settings.demo_mode:
+            raise HTTPException(status_code=404, detail="demo non attiva")
+        plate = str(payload.get("plate") or "").strip()
+        if not plate:
+            raise HTTPException(status_code=400, detail="plate obbligatoria")
+        device = next(
+            (
+                item
+                for item in store.devices()
+                if str(item.get("plate") or "").lower() == plate.lower()
+            ),
+            None,
+        )
+        if device is None:
+            available = sorted(
+                str(item.get("plate"))
+                for item in store.devices()
+                if item.get("plate")
+            )
+            raise HTTPException(
+                status_code=404,
+                detail=f"mezzo non trovato; targhe demo: {', '.join(available)}",
+            )
+        raw_type = str(payload.get("alarm_type") or "SOS_PANIC_BUTTON").strip()
+        kind = {
+            "SOS_PANIC_BUTTON": "SOS",
+            "PANIC_BUTTON": "SOS",
+            "SOS": "SOS",
+            "JAMMING": "JAMMING",
+            "UNPLUG": "UNPLUG",
+            "THEFT": "THEFT",
+            "FUEL_THEFT": "FUEL_THEFT",
+        }.get(raw_type.upper(), raw_type.upper())
+        if kind not in {"SOS", "JAMMING", "UNPLUG", "THEFT", "FUEL_THEFT"}:
+            raise HTTPException(
+                status_code=400,
+                detail="alarm_type non supportato dalla demo",
+            )
+        severity = str(payload.get("severity") or "CRITICAL").upper()
+        if severity not in {"CRITICAL", "HIGH", "MEDIUM", "LOW"}:
+            raise HTTPException(status_code=400, detail="severity non valida")
+        try:
+            latitude = float(payload.get("lat", 42.3169))
+            longitude = float(payload.get("lng", 14.0810))
+            speed = float(payload.get("speed_kmh", 0) or 0)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail="lat, lng e speed_kmh devono essere numerici"
+            ) from exc
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            raise HTTPException(status_code=400, detail="coordinate fuori intervallo")
+        raw_channels = payload.get("channels") or ["email", "sms", "voice_tts"]
+        if isinstance(raw_channels, str):
+            raw_channels = [part.strip() for part in raw_channels.split(",")]
+        channels = {
+            "voice" if str(item).lower() == "voice_tts" else str(item).lower()
+            for item in raw_channels
+        }
+        unknown = channels - {"email", "sms", "voice"}
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"canali non supportati: {', '.join(sorted(unknown))}",
+            )
+        if not channels:
+            raise HTTPException(status_code=400, detail="nessun canale richiesto")
+        ts_ms = int(time.time() * 1000)
+        detail = (
+            f"Demo trigger {raw_type} a {latitude:.5f}, {longitude:.5f}"
+            f" · {speed:.0f} km/h"
+        )
+        store.raise_alert(
+            device["imei"], kind, severity, detail, ts_ms, dedupe=False
+        )
+        details = store.alert_details(device["imei"], [kind], ts_ms)
+        results: list[dict] = []
+        for channel in ("email", "sms", "voice"):
+            if channel not in channels:
+                results.append({"channel": channel, "status": "skipped"})
+                continue
+            if channel == "email":
+                result = await asyncio.to_thread(
+                    dispatch_email,
+                    store,
+                    settings,
+                    device["imei"],
+                    [kind],
+                    details,
+                    latitude,
+                    longitude,
+                    ts_ms,
+                )
+            elif channel == "sms":
+                result = await asyncio.to_thread(
+                    dispatch_sms,
+                    store,
+                    settings,
+                    device["imei"],
+                    [kind],
+                    latitude,
+                    longitude,
+                    ts_ms,
+                )
+            else:
+                result = await asyncio.to_thread(
+                    dispatch_voice,
+                    store,
+                    settings,
+                    device["imei"],
+                    [kind],
+                    latitude,
+                    longitude,
+                    ts_ms,
+                )
+            results.append(result or {"channel": channel, "status": "skipped"})
+        latest = store.alerts(limit=1)
+        alert_id = latest[0]["id"] if latest else None
+        store.record_admin_action(
+            "demo-trigger",
+            "demo_alarm",
+            device["imei"],
+            f"{kind} channels={','.join(sorted(channels))}",
+        )
+        return {
+            "status": "success",
+            "alert_id": alert_id,
+            "imei": device["imei"],
+            "plate": device["plate"],
+            "alarm_type": kind,
+            "severity": severity,
+            "latitude": latitude,
+            "longitude": longitude,
+            "channels": sorted(channels),
+            "outbox": results,
         }
 
     # --- accesso ----------------------------------------------------------

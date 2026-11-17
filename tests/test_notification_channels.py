@@ -6,6 +6,9 @@ import asyncio
 import time
 from dataclasses import replace
 
+from fastapi.testclient import TestClient
+
+from devicehub.api import create_app
 from devicehub.config import Settings
 from devicehub.ingest import IngestServer
 from devicehub.notifications import (
@@ -146,6 +149,63 @@ def test_voice_skips_non_critical_alerts(tmp_path):
 
     assert result is None
     assert store.notification_outbox() == []
+
+
+def test_demo_trigger_endpoint_opens_alert_and_dispatches(tmp_path):
+    settings = demo_settings(tmp_path)
+    store = demo_store(settings)
+    client = TestClient(create_app(settings, store))
+
+    response = client.post(
+        "/api/v1/demo/trigger-alarm",
+        json={
+            "plate": "DEMO-01",
+            "alarm_type": "SOS_PANIC_BUTTON",
+            "severity": "CRITICAL",
+            "lat": 41.9028,
+            "lng": 12.4964,
+            "speed_kmh": 0,
+            "channels": ["email", "sms", "voice_tts"],
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "success"
+    assert payload["alarm_type"] == "SOS"
+    assert payload["plate"] == "DEMO-01"
+    assert {item["channel"] for item in payload["outbox"]} == {
+        "email",
+        "sms",
+        "voice",
+    }
+    assert store.alerts()[0]["kind"] == "SOS"
+    assert len(store.notification_outbox()) == 3
+
+
+def test_demo_trigger_is_disabled_outside_demo(tmp_path):
+    settings = demo_settings(tmp_path, demo_mode=False)
+    store = demo_store(settings)
+    client = TestClient(create_app(settings, store))
+
+    response = client.post(
+        "/api/v1/demo/trigger-alarm", json={"plate": "DEMO-01"}
+    )
+
+    assert response.status_code == 404
+
+
+def test_demo_trigger_rejects_unknown_plate(tmp_path):
+    settings = demo_settings(tmp_path)
+    store = demo_store(settings)
+    client = TestClient(create_app(settings, store))
+
+    response = client.post(
+        "/api/v1/demo/trigger-alarm", json={"plate": "AA-001-BB"}
+    )
+
+    assert response.status_code == 404
+    assert "DEMO-01" in response.json()["detail"]
 
 
 def test_ingest_dispatch_records_outbox(tmp_path):

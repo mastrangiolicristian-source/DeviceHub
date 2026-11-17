@@ -148,6 +148,7 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/notifications` | destinatari email/SMS e stato dei canali (senza credenziali) |
 | GET | `/notifications/outbox` | ultime notifiche email/SMS/voce; admin tutto, manager/SOC il proprio cliente |
 | POST | `/notifications` | salva i destinatari del cliente |
+| POST | `/api/v1/demo/trigger-alarm` | simula un allarme su un mezzo della flotta; attivo solo con `DEMO_MODE=true` |
 | POST | `/sms/receipts` | webhook ricevute del gateway (token condiviso) |
 | GET | `/sms/receipts` | ultime ricevute SMS (admin) |
 | GET | `/devices` | dispositivi visti, con ultima posizione |
@@ -251,7 +252,7 @@ restare isolati; per disattivarlo esplicitamente usare
 `DEVICEHUB_SKIP_DOTENV=1`. In demo:
 
 ```dotenv
-APP_NAME="FreeBuff Fleet & Security"
+APP_NAME="Fleet & Security Platform"
 ENVIRONMENT=demo
 DEMO_MODE=true
 
@@ -259,12 +260,12 @@ SMTP_ENABLED=true
 SMTP_MODE=local_preview
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
-SMTP_FROM="FreeBuff Alert Center <alert@freebuff.it>"
+SMTP_FROM="Fleet Alert Center <alert@localhost>"
 
 SMS_ENABLED=true
 SMS_MODE=simulated
 SMS_PROVIDER=twilio
-SMS_SENDER_ID=FreeBuff
+SMS_SENDER_ID=AlertCenter
 
 VOICE_ENABLED=true
 VOICE_MODE=simulated
@@ -287,6 +288,23 @@ Per far partire la demo con il file `.env`:
 ./scripts/demo.sh
 ```
 
+### Simulazione allarme commerciale
+
+Con la demo attiva, lo script invia un evento all'endpoint senza sessione:
+
+```bash
+./scripts/trigger_demo_alarm.sh
+# targa o evento diversi:
+VEHICLE_PLATE=DEMO-02 ALARM_TYPE=JAMMING ./scripts/trigger_demo_alarm.sh
+```
+
+`POST /api/v1/demo/trigger-alarm` accetta `plate`, `alarm_type`, `severity`,
+`lat`, `lng`, `speed_kmh` e `channels` (`email`, `sms`, `voice_tts`). Crea un
+allarme, lo mostra nel SOC e alimenta l'outbox. L'endpoint risponde `404` fuori
+da `DEMO_MODE=true` e non crea mezzi o posizioni: la targa deve esistere nella
+flotta demo. Non va esposto in produzione: è un attrezzo commerciale senza
+login, protetto solo dal flag demo.
+
 ## Struttura
 
 ```
@@ -295,7 +313,7 @@ devicehub/profiles.py      AVL ID -> campi di dominio, per modello
 devicehub/store.py         SQLite (tenants, users, devices, positions, alerts) + ponte su vehicles
 devicehub/ingest.py        server TCP asyncio (handshake IMEI, ACK, allarmi)
 devicehub/notifications.py composizione email/SMS/voce e outbox dei canali
-devicehub/api.py           API HTTP: dispositivi, comandi, SOC, accesso
+devicehub/api.py           API HTTP: dispositivi, comandi, SOC, accesso, trigger demo
 devicehub/auth.py          password PBKDF2 e cookie di sessione firmati
 devicehub/dashboard.py     dashboard VisionOS
 devicehub/web.py           pagina di controllo e pagina di accesso
