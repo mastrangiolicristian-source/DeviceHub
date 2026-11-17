@@ -139,3 +139,155 @@ def test_geofences_are_per_tenant(tmp_path):
     zone_id = client.get("/geofences").json()["geofences"][0]["id"]
     assert manager.delete(f"/geofences/{zone_id}").status_code == 404
     assert manager.get("/alert-rules").status_code == 200
+
+
+def test_polygon_enter_exit_and_line_crossing(tmp_path):
+    client, store = build(tmp_path)
+    polygon = [
+        [41.99, 13.99], [41.99, 14.01], [42.01, 14.01], [42.01, 13.99]
+    ]
+    created = client.post(
+        "/geofences",
+        json={"name": "Cantiere Nord", "shape": "polygon", "geometry": polygon},
+    )
+    assert created.status_code == 200
+    assert created.json()["shape"] == "polygon"
+    zone = client.get("/geofences").json()["geofences"][0]
+    assert zone["shape"] == "polygon"
+    assert zone["geometry"] == polygon
+
+    now = int(time.time() * 1000)
+    assert store.evaluate_notifications(IMEI, 42.0, 14.0, 0, 1, now) == []
+    assert store.evaluate_notifications(IMEI, 42.02, 14.0, 0, 1, now + 1000) == [
+        "GEOFENCE_EXIT"
+    ]
+    assert store.evaluate_notifications(IMEI, 42.0, 14.0, 0, 1, now + 2000) == [
+        "GEOFENCE_ENTER"
+    ]
+    assert store.evaluate_notifications(IMEI, 42.02, 14.0, 0, 1, now + 2500) == [
+        "GEOFENCE_EXIT"
+    ]
+
+
+def test_line_crossing_creates_geofence_cross(tmp_path):
+    client, store = build(tmp_path)
+    created = client.post(
+        "/geofences",
+        json={
+            "name": "Confine Est",
+            "shape": "line",
+            "geometry": [[41.99, 14.0], [42.01, 14.0]],
+        },
+    )
+    assert created.status_code == 200
+    now = int(time.time() * 1000)
+    assert store.evaluate_notifications(IMEI, 42.0, 13.98, 0, 1, now) == []
+    assert store.evaluate_notifications(IMEI, 42.0, 14.02, 0, 1, now + 1000) == [
+        "GEOFENCE_CROSS"
+    ]
+
+
+def test_schedule_only_alerts_during_closed_hours(tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    client, store = build(tmp_path)
+    monday_noon = int(
+        datetime(2026, 5, 11, 12, 0, tzinfo=ZoneInfo("Europe/Rome")).timestamp()
+        * 1000
+    )
+    client.post(
+        "/geofences",
+        json={
+            "name": "Cantiere notte",
+            "shape": "polygon",
+            "geometry": [[41.99, 13.99], [41.99, 14.01], [42.01, 14.01], [42.01, 13.99]],
+            "timezone": "Europe/Rome",
+            "schedule": [{"days": [0, 1, 2, 3, 4], "start": "18:00", "end": "08:00"}],
+        },
+    )
+
+    # Ingresso a mezzogiorno: lo stato cambia, ma la finestra non e' attiva.
+    assert store.evaluate_notifications(
+        IMEI, 42.0, 14.0, 0, 1, monday_noon
+    ) == []
+    # Uscita alle 19:00: dentro la fascia di chiusura, quindi allarme.
+    assert store.evaluate_notifications(
+        IMEI, 42.02, 14.0, 0, 1, monday_noon + 7 * 3_600_000
+    ) == ["GEOFENCE_EXIT"]
+
+
+def test_bad_polygon_and_schedule_are_rejected(tmp_path):
+    client, _ = build(tmp_path)
+
+    assert client.post(
+        "/geofences",
+        json={"name": "Troppo pochi", "shape": "polygon", "geometry": [[42, 14], [42, 14.1]]},
+    ).status_code == 400
+    assert client.post(
+        "/geofences",
+        json={
+            "name": "Orario errato",
+            "shape": "polygon",
+            "geometry": [[42, 14], [42, 14.1], [42.1, 14.1]],
+            "schedule": [{"days": [0], "start": "25:00", "end": "08:00"}],
+        },
+    ).status_code == 400
+    assert client.post(
+        "/geofences",
+        json={"name": "Fuso errato", "shape": "circle", "latitude": 42, "longitude": 14,
+              "radius_m": 100, "timezone": "Non/Esiste"},
+    ).status_code == 400
+
+
+def test_external_power_cut_is_critical(tmp_path):
+    client, store = build(tmp_path)
+    first = record(1_700_000_000_000)
+    first.io.update({66: 12_400, 67: 4_000})
+    second = record(1_700_000_060_000)
+    second.io.update({66: 0, 67: 3_900})
+    store.save_records(IMEI, [first], 8)
+    store.save_records(IMEI, [second], 8)
+
+    assert store.detect_power_cut(
+        IMEI, second.io, second.timestamp_ms
+    ) is True
+    alerts = client.get("/alerts").json()["alerts"]
+    unplug = [item for item in alerts if item["kind"] == "UNPLUG"]
+    assert len(unplug) == 1
+    assert unplug[0]["severity"] == "CRITICAL"
+    assert "12.4 V" in unplug[0]["detail"]
+    detail = store.alert_details(IMEI, ["UNPLUG"], second.timestamp_ms)
+    assert detail and "0.0 V" in detail[0]["detail"]
+
+
+def test_external_voltage_without_previous_is_ignored(tmp_path):
+    _, store = build(tmp_path)
+    current = record(1_700_000_000_000)
+    current.io.update({66: 0, 67: 3_900})
+    assert store.detect_power_cut(IMEI, current.io, current.timestamp_ms) is False
+
+
+def test_schedule_active_handles_night_and_weekend():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from devicehub.geofence import schedule_active
+
+    schedule = [
+        {"days": [0, 1, 2, 3, 4], "start": "18:00", "end": "08:00"},
+        {"days": [5, 6], "start": "00:00", "end": "24:00"},
+    ]
+    zone = ZoneInfo("Europe/Rome")
+    assert schedule_active(
+        schedule, int(datetime(2026, 5, 11, 12, tzinfo=zone).timestamp() * 1000)
+    ) is False
+    assert schedule_active(
+        schedule, int(datetime(2026, 5, 11, 19, tzinfo=zone).timestamp() * 1000)
+    ) is True
+    assert schedule_active(
+        schedule, int(datetime(2026, 5, 16, 12, tzinfo=zone).timestamp() * 1000)
+    ) is True
+    assert schedule_active(
+        schedule, int(datetime(2026, 5, 17, 7, tzinfo=zone).timestamp() * 1000)
+    ) is True

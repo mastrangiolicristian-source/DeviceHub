@@ -50,7 +50,7 @@ _CORE = [
         "alarm",
         "Antifurto completo",
         PARTIAL,
-        "Blocco motore, SOS e geofence; manca il rilevamento manomissione.",
+        "Blocco motore, SOS, geofence e taglio alimentazione; manca la sirena.",
     ),
     f("maps", "Connessioni e mappe globali", LIVE),
     f(

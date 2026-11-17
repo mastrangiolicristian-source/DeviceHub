@@ -1372,6 +1372,10 @@ PAGE = """<!DOCTYPE html>
         <button onclick="clearTrack()">Pulisci traccia</button>
         <button onclick="openGoogleMap()">Google</button>
         <button id="map-toggle" style="display:none" onclick="toggleMapTracks()">Mostra tracce</button>
+        <span id="map-geofence-actions" style="display:none;gap:6px">
+          <button class="ok" onclick="createGeofence()">Salva area</button>
+          <button onclick="cancelGeofenceDrawing()">Annulla area</button>
+        </span>
         <a id="gmaps-link" target="_blank" rel="noopener" href="#">Apri 3D</a>
         <a id="street-link" target="_blank" rel="noopener" href="#">Street View</a>
         <span id="map-note">Esri Dark Gray · marker GPS animati</span>
@@ -1410,6 +1414,8 @@ PAGE = """<!DOCTYPE html>
             <button data-range="today" class="active" onclick="setHistoryDate('today')">Oggi</button>
             <button data-range="yesterday" onclick="setHistoryDate('yesterday')">Ieri</button>
             <label>Data specifica <input id="pb-date" type="date" onchange="setHistoryDate('custom', this.value)"></label>
+            <button class="tiny" onclick="exportHistory('gpx')">GPX</button>
+            <button class="tiny" onclick="exportHistory('kml')">KML</button>
           </div>
           <span id="pb-points">—</span>
         </div>
@@ -1851,22 +1857,49 @@ PAGE = """<!DOCTYPE html>
           <button onclick="loadGeofences()">Aggiorna</button>
         </div>
         <div class="row" style="margin-top:10px">
+          <select id="g_shape" onchange="updateGeofenceShape()" title="tipo di recinto">
+            <option value="circle">Cerchio</option>
+            <option value="polygon">Poligono area</option>
+            <option value="line">Linea di confine</option>
+          </select>
           <input id="g_name" placeholder="nome zona" style="width:170px">
-          <input id="g_lat" type="number" step="0.000001" placeholder="latitudine" style="width:130px">
-          <input id="g_lon" type="number" step="0.000001" placeholder="longitudine" style="width:130px">
-          <input id="g_radius" type="number" min="25" max="50000" value="500"
-                 style="width:90px" title="raggio in metri">
-          <button class="ok" onclick="createGeofence()">Crea</button>
-          <button onclick="geofenceFromMap()">Dal centro mappa</button>
+          <span id="g_circle_fields" class="row">
+            <input id="g_lat" type="number" step="0.000001" placeholder="latitudine" style="width:130px">
+            <input id="g_lon" type="number" step="0.000001" placeholder="longitudine" style="width:130px">
+            <input id="g_radius" type="number" min="25" max="50000" value="500"
+                   style="width:90px" title="raggio in metri">
+            <button onclick="geofenceFromMap()">Dal centro mappa</button>
+          </span>
           <label class="sub"><input type="checkbox" id="g_click"> clic sulla mappa</label>
         </div>
+        <div class="row" style="margin-top:10px">
+          <button id="g_draw_start" onclick="startGeofenceDrawing()">Disegna sulla mappa</button>
+          <button id="g_draw_finish" onclick="finishGeofenceDrawing()" disabled>Chiudi disegno</button>
+          <button id="g_draw_cancel" onclick="cancelGeofenceDrawing()" disabled>Annulla</button>
+          <span id="g_draw_hint" class="sub">Per il poligono servono almeno 3 punti; per la linea 2.</span>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="sub"><input type="checkbox" id="g_schedule"> fasce orarie</label>
+          <label class="sub"><input type="checkbox" id="g_weekdays" checked> Lun–Ven</label>
+          <label class="sub"><input type="checkbox" id="g_weekend"> weekend intero</label>
+          <label class="sub">dalle <input id="g_from" type="time" value="18:00" style="width:100px"></label>
+          <label class="sub">alle <input id="g_to" type="time" value="08:00" style="width:100px"></label>
+          <select id="g_tz" title="fuso orario del cantiere">
+            <option value="Europe/Rome">Europe/Rome</option>
+            <option value="Europe/Zurich">Europe/Zurich</option>
+            <option value="UTC">UTC</option>
+          </select>
+          <button class="ok" onclick="createGeofence()">Crea</button>
+        </div>
         <div class="scroll" style="margin-top:10px"><table>
-          <thead><tr><th>Nome</th><th>Centro</th><th>Raggio</th><th></th></tr></thead>
+          <thead><tr><th>Nome</th><th>Tipo</th><th>Geometria</th><th>Allarmi attivi</th><th></th></tr></thead>
           <tbody id="geo-body"></tbody>
         </table></div>
         <div class="empty" id="geo-empty" style="display:none">Nessuna zona definita.</div>
         <div class="sub" style="margin-top:8px">
-          Ingresso e uscita generano un allarme in questa scheda. Le zone senza
+          Ingresso, uscita e attraversamento generano un allarme in questa scheda,
+          via email e webhook. Le fasce orarie limitano gli allarmi alla chiusura
+          del cantiere; senza fasce la zona e' sempre attiva. Le zone senza
           cliente valgono per tutti i mezzi; quelle di un cliente solo per i suoi.
         </div>
       </div>
@@ -1998,6 +2031,11 @@ let devices = [];
 let map = null;
 let markers = {};
 let track = null;
+let geofences = [];
+let geofenceLayer = null;
+let geofenceDraftLayer = null;
+let geofenceDraft = [];
+let geofenceDrawing = false;
 let playback = {
   active: false, imei: null, date: null, points: [], stats: null,
   stops: [], playing: false, progress: 0, speed: 1, raf: 0,
@@ -2131,7 +2169,7 @@ function showTab(id, button) {
     button.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   }
   if (id === 'tab-map') {
-    ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts();
+    ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
     if (solutionConfig && solutionConfig.maps === 'google' &&
         typeof devices !== 'undefined' && devices.length) {
@@ -2165,13 +2203,18 @@ function ensureMap() {
   map = L.map('map', { zoomControl: false }).setView([42.5, 12.5], 6);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   map.on('click', function (event) {
+    if (geofenceDrawing) {
+      addGeofencePoint(event.latlng);
+      return;
+    }
     const pick = document.getElementById('g_click');
     if (!pick || !pick.checked) return;
     document.getElementById('g_lat').value = event.latlng.lat.toFixed(6);
     document.getElementById('g_lon').value = event.latlng.lng.toFixed(6);
     toast('Punto preso dalla mappa', 'okv');
   });
-    addBaseLayer();
+  addBaseLayer();
+  renderGeofenceLayers();
 }
 
 function fmt(value, digits) {
@@ -3653,6 +3696,175 @@ function exportPositions(format) {
     encodeURIComponent(imei) + '&hours=' + hours;
 }
 
+function exportHistory(format) {
+  if (!playback.active || !playback.imei) {
+    toast('Apri prima uno storico dalla mappa', 'bad');
+    return;
+  }
+  const dateInput = document.getElementById('pb-date');
+  const date = (dateInput && dateInput.value) || localDay(0);
+  const query = new URLSearchParams({
+    date: date,
+    tz_offset: String(new Date().getTimezoneOffset()),
+    format: format
+  });
+  window.location = '/positions/' + encodeURIComponent(playback.imei) +
+    '/history/export?' + query.toString();
+}
+
+function geofenceShapeLabel(shape) {
+  return shape === 'polygon' ? 'Poligono'
+    : shape === 'line' ? 'Linea di confine' : 'Cerchio';
+}
+
+function geofenceScheduleText(schedule) {
+  if (!Array.isArray(schedule) || !schedule.length) return 'Sempre attivo';
+  const labels = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+  return schedule.map(function (window) {
+    const days = (window.days || []).slice().sort(function (a, b) { return a - b; });
+    let dayText = days.map(function (day) { return labels[day] || '?'; }).join(', ');
+    if (days.length === 7) dayText = 'Tutti i giorni';
+    else if (days.length === 5 && days[0] === 0 && days[4] === 4) dayText = 'Lun–Ven';
+    else if (days.length === 2 && days[0] === 5 && days[1] === 6) dayText = 'Sab–Dom';
+    return dayText + ' ' + window.start + '–' + (window.end === '24:00' ? '24' : window.end);
+  }).join(' · ');
+}
+
+function renderGeofenceLayers() {
+  if (!map) return;
+  if (geofenceLayer) map.removeLayer(geofenceLayer);
+  geofenceLayer = L.layerGroup().addTo(map);
+  geofences.forEach(function (zone) {
+    const shape = zone.shape || 'circle';
+    const style = {
+      color: '#38bdf8', weight: 2, opacity: .9, fillColor: '#38bdf8',
+      fillOpacity: shape === 'line' ? 0 : .10,
+      dashArray: shape === 'line' ? '8 6' : null
+    };
+    let layer = null;
+    if (shape === 'polygon') {
+      layer = L.polygon((zone.geometry || []).map(function (point) {
+        return [Number(point[0]), Number(point[1])];
+      }), style);
+    } else if (shape === 'line') {
+      layer = L.polyline((zone.geometry || []).map(function (point) {
+        return [Number(point[0]), Number(point[1])];
+      }), style);
+    } else {
+      layer = L.circle([Number(zone.latitude), Number(zone.longitude)], {
+        radius: Number(zone.radius_m || 0), color: style.color, weight: style.weight,
+        fillColor: style.fillColor, fillOpacity: style.fillOpacity
+      });
+    }
+    if (layer) layer.bindTooltip(zone.name, { sticky: true }).addTo(geofenceLayer);
+  });
+}
+
+function drawGeofenceDraft() {
+  if (!map) return;
+  if (!geofenceDraftLayer) geofenceDraftLayer = L.layerGroup().addTo(map);
+  geofenceDraftLayer.clearLayers();
+  if (!geofenceDraft.length) return;
+  const shape = document.getElementById('g_shape').value;
+  const points = geofenceDraft.map(function (point) { return [point[0], point[1]]; });
+  const style = { color: '#fbbf24', weight: 3, dashArray: '7 5', fillOpacity: .08 };
+  if (shape === 'polygon' && points.length >= 3) {
+    L.polygon(points, style).addTo(geofenceDraftLayer);
+  } else if (points.length >= 2) {
+    L.polyline(points, style).addTo(geofenceDraftLayer);
+  }
+  geofenceDraft.forEach(function (point, index) {
+    L.circleMarker(point, { radius: 5, color: '#fbbf24', fillColor: '#fbbf24',
+      fillOpacity: 1 }).bindTooltip(String(index + 1)).addTo(geofenceDraftLayer);
+  });
+}
+
+function addGeofencePoint(latlng) {
+  if (!geofenceDrawing) return;
+  geofenceDraft.push([Number(latlng.lat.toFixed(7)), Number(latlng.lng.toFixed(7))]);
+  drawGeofenceDraft();
+  const hint = document.getElementById('g_draw_hint');
+  if (hint) hint.textContent = geofenceDraft.length + ' punti: continua a cliccare la mappa.';
+}
+
+function updateGeofenceDrawingButtons() {
+  const start = document.getElementById('g_draw_start');
+  const finish = document.getElementById('g_draw_finish');
+  const cancel = document.getElementById('g_draw_cancel');
+  if (start) start.disabled = geofenceDrawing;
+  if (finish) finish.disabled = !geofenceDrawing;
+  if (cancel) cancel.disabled = !geofenceDrawing && !geofenceDraft.length;
+  const actions = document.getElementById('map-geofence-actions');
+  if (actions) actions.style.display = (geofenceDrawing || geofenceDraft.length) ? 'inline-flex' : 'none';
+}
+
+function clearGeofenceDraft() {
+  geofenceDraft = [];
+  geofenceDrawing = false;
+  if (geofenceDraftLayer) geofenceDraftLayer.clearLayers();
+  updateGeofenceDrawingButtons();
+  const hint = document.getElementById('g_draw_hint');
+  if (hint) hint.textContent = 'Per il poligono servono almeno 3 punti; per la linea 2.';
+}
+
+function updateGeofenceShape() {
+  const shape = document.getElementById('g_shape').value;
+  const circle = document.getElementById('g_circle_fields');
+  if (circle) circle.style.display = shape === 'circle' ? 'flex' : 'none';
+  clearGeofenceDraft();
+  if (shape !== 'circle') {
+    const hint = document.getElementById('g_draw_hint');
+    if (hint) hint.textContent = 'Scegli “Disegna sulla mappa”, poi clicca i vertici.';
+  }
+}
+
+function startGeofenceDrawing() {
+  const shape = document.getElementById('g_shape').value;
+  if (shape === 'circle') {
+    toast('Per il cerchio usa centro e raggio, oppure scegli poligono/linea', 'bad');
+    return;
+  }
+  ensureMap();
+  geofenceDraft = [];
+  geofenceDrawing = true;
+  showTab('tab-map', document.querySelector('[data-tab="tab-map"]'));
+  drawGeofenceDraft();
+  updateGeofenceDrawingButtons();
+  const hint = document.getElementById('g_draw_hint');
+  if (hint) hint.textContent = 'Clicca sulla mappa per aggiungere i punti.';
+}
+
+function finishGeofenceDrawing() {
+  const shape = document.getElementById('g_shape').value;
+  const minimum = shape === 'polygon' ? 3 : 2;
+  if (geofenceDraft.length < minimum) {
+    toast(shape === 'polygon' ? 'Servono almeno 3 vertici' : 'Servono almeno 2 punti', 'bad');
+    return;
+  }
+  geofenceDrawing = false;
+  updateGeofenceDrawingButtons();
+  const hint = document.getElementById('g_draw_hint');
+  if (hint) hint.textContent = geofenceDraft.length + ' punti pronti: premi Crea per salvare.';
+}
+
+function cancelGeofenceDrawing() {
+  clearGeofenceDraft();
+}
+
+function buildGeofenceSchedule() {
+  if (!document.getElementById('g_schedule').checked) return [];
+  const from = document.getElementById('g_from').value;
+  const to = document.getElementById('g_to').value;
+  const weekdays = document.getElementById('g_weekdays').checked;
+  const weekend = document.getElementById('g_weekend').checked;
+  if (!weekdays && !weekend) throw new Error('Seleziona almeno un giorno');
+  if (!from || !to) throw new Error('Indica ora di inizio e fine');
+  const windows = [];
+  if (weekdays) windows.push({ days: [0, 1, 2, 3, 4], start: from, end: to });
+  if (weekend) windows.push({ days: [5, 6], start: '00:00', end: '24:00' });
+  return windows;
+}
+
 async function loadGeofences() {
   const body = document.getElementById('geo-body');
   const empty = document.getElementById('geo-empty');
@@ -3660,18 +3872,26 @@ async function loadGeofences() {
   try {
     const response = await api('/geofences');
     const payload = await response.json();
+    geofences = payload.geofences || [];
     body.textContent = '';
-    payload.geofences.forEach(function (zone) {
+    geofences.forEach(function (zone) {
+      const shape = zone.shape || 'circle';
+      const count = (zone.geometry || []).length;
+      const geometry = shape === 'circle'
+        ? Number(zone.latitude).toFixed(4) + ', ' + Number(zone.longitude).toFixed(4) +
+          ' · ' + Number(zone.radius_m) + ' m'
+        : count + (shape === 'polygon' ? ' vertici' : ' punti');
       body.appendChild(el('tr', {}, [
         el('td', { text: zone.name }),
-        el('td', { class: 'muted', text: Number(zone.latitude).toFixed(4) + ', ' +
-          Number(zone.longitude).toFixed(4) }),
-        el('td', { text: String(zone.radius_m) + ' m' }),
+        el('td', { text: geofenceShapeLabel(shape) }),
+        el('td', { class: 'muted', text: geometry }),
+        el('td', { class: 'muted', text: geofenceScheduleText(zone.schedule) }),
         el('td', {}, [el('button', { class: 'tiny danger', text: 'Elimina',
           onclick: function () { deleteGeofence(zone.id); } })])
       ]));
     });
-    if (empty) empty.style.display = payload.geofences.length ? 'none' : 'block';
+    if (empty) empty.style.display = geofences.length ? 'none' : 'block';
+    renderGeofenceLayers();
   } catch (error) {
     toast('Zone: ' + error.message, 'bad');
   }
@@ -3679,18 +3899,39 @@ async function loadGeofences() {
 
 async function createGeofence() {
   const name = document.getElementById('g_name').value.trim();
-  const latitude = Number(document.getElementById('g_lat').value);
-  const longitude = Number(document.getElementById('g_lon').value);
-  const radius = Number(document.getElementById('g_radius').value || 500);
+  const shape = document.getElementById('g_shape').value;
   if (!name) { toast('Nome zona mancante', 'bad'); return; }
-  if (!isFinite(latitude) || !isFinite(longitude)) {
-    toast('Coordinate non valide', 'bad'); return;
+  let schedule;
+  try { schedule = buildGeofenceSchedule(); }
+  catch (error) { toast(error.message, 'bad'); return; }
+  const payload = {
+    name: name, shape: shape, schedule: schedule,
+    timezone: document.getElementById('g_tz').value
+  };
+  if (shape === 'circle') {
+    const latitude = Number(document.getElementById('g_lat').value);
+    const longitude = Number(document.getElementById('g_lon').value);
+    const radius = Number(document.getElementById('g_radius').value || 500);
+    if (!isFinite(latitude) || !isFinite(longitude)) {
+      toast('Coordinate non valide', 'bad'); return;
+    }
+    payload.latitude = latitude;
+    payload.longitude = longitude;
+    payload.radius_m = radius;
+  } else {
+    const minimum = shape === 'polygon' ? 3 : 2;
+    if (geofenceDraft.length < minimum) {
+      toast('Disegna prima almeno ' + minimum + ' punti sulla mappa', 'bad');
+      return;
+    }
+    payload.geometry = geofenceDraft.slice();
   }
   try {
-    await api('/geofences', { method: 'POST', body: JSON.stringify({
-      name: name, latitude: latitude, longitude: longitude, radius_m: radius }) });
+    await api('/geofences', { method: 'POST', body: JSON.stringify(payload) });
     toast('Zona creata', 'okv');
-    loadGeofences();
+    clearGeofenceDraft();
+    document.getElementById('g_name').value = '';
+    await loadGeofences();
   } catch (error) {
     toast('Zona: ' + error.message, 'bad');
   }
@@ -3699,14 +3940,14 @@ async function createGeofence() {
 async function deleteGeofence(id) {
   const proceed = await askConfirm(
     'Eliminare la zona?',
-    'Non verranno piu generati allarmi di ingresso o uscita per questa zona.',
+    'Non verranno piu generati allarmi di ingresso, uscita o attraversamento per questa zona.',
     'Elimina'
   );
   if (!proceed) return;
   try {
     await api('/geofences/' + id, { method: 'DELETE' });
     toast('Zona eliminata', 'okv');
-    loadGeofences();
+    await loadGeofences();
   } catch (error) {
     toast('Zona: ' + error.message, 'bad');
   }

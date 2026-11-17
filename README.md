@@ -130,9 +130,11 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/branding/preview.pdf` | anteprima PDF con nome e colore non ancora salvati |
 | GET | `/links/blocked` | indirizzi con tentativi falliti sui link (admin) |
 | POST | `/links/unblock?ip=` | azzera tentativi e blocco di un indirizzo (admin) |
-| GET | `/geofences` | zone del cliente (o globali per l'amministratore) |
-| POST | `/geofences` | crea una zona: nome, latitudine, longitudine, raggio |
+| GET | `/geofences` | zone del cliente (o globali per l'amministratore), con geometria e fasce orarie |
+| POST | `/geofences` | crea cerchio, poligono o linea di confine; `geometry`, `schedule`, `timezone` |
 | DELETE | `/geofences/{id}` | elimina una zona |
+| GET | `/positions/{imei}/history?date=` | percorso del giorno semplificato per il player |
+| GET | `/positions/{imei}/history/export?date=&format=gpx\|kml` | scarica il tracciato grezzo del giorno in GPX o KML |
 | GET | `/alert-rules` | soglie di velocita' e furto effettive |
 | POST | `/alert-rules` | salva soglia e attivazione (`speed`, `theft`) |
 | GET | `/maintenance` | interventi con stato e chilometraggio attuale |
@@ -207,6 +209,9 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_FUEL_PRICE_EUR` | `1.75` | prezzo al litro per il report costi |
 | `DEVICEHUB_IDLE_L_PER_HOUR` | `2.0` | litri al minimo per ora |
 | `DEVICEHUB_FUEL_THEFT_LITERS` | `15` | calo di carburante che apre un allarme |
+| `DEVICEHUB_UNPLUG_ENABLED` | `1` | rileva il taglio dell'alimentazione esterna (AVL 66) |
+| `DEVICEHUB_UNPLUG_MIN_VOLTAGE` | `8.0` | tensione esterna sotto la quale apre `UNPLUG` |
+| `DEVICEHUB_UNPLUG_DROP_VOLTAGE` | `3.0` | calo minimo rispetto al record precedente |
 | `DEVICEHUB_SMS_URL` | vuoto | gateway HTTP che accetta `POST` JSON `{to, text}` |
 | `DEVICEHUB_SMS_TOKEN` | vuoto | bearer token per il gateway |
 | `DEVICEHUB_SMS_TO` | vuoto | numeri separati da virgola |
@@ -304,6 +309,9 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
 - Con `DEVICEHUB_MONTHLY_AUTO=1` il servizio chiude da solo il mese precedente
   all'avvio e ogni giorno all'ora indicata: se lo snapshot esiste gia' non lo
   ricrea e non invia un secondo messaggio.
+- **Taglio alimentazione**: il calo o la scomparsa della tensione esterna
+  (AVL 66) con batteria interna ancora presente apre `UNPLUG`; soglie e
+  attivazione sono configurabili con `DEVICEHUB_UNPLUG_*`.
 - I link con token (`/r/{token}`) aprono un singolo report senza account, con
   scadenza e revoca. Nel database resta solo l'impronta SHA-256 del token:
   chi ha un backup non ottiene link utilizzabili. Il pannello "Link dei report"

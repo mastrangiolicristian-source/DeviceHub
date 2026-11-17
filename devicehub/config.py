@@ -62,6 +62,9 @@ class Settings:
     fuel_price_eur: float = 1.75
     idle_l_per_hour: float = 2.0
     fuel_theft_liters: float = 15.0
+    unplug_enabled: bool = True
+    unplug_min_voltage: float = 8.0
+    unplug_drop_voltage: float = 3.0
     sos_io_id: int = 251
     sms_url: str = ""
     sms_token: str = ""
@@ -149,6 +152,14 @@ class Settings:
             idle_l_per_hour=float(os.getenv("DEVICEHUB_IDLE_L_PER_HOUR", "2.0")),
             fuel_theft_liters=float(
                 os.getenv("DEVICEHUB_FUEL_THEFT_LITERS", "15")
+            ),
+            # Taglio alimentazione esterna: tensione esterna (AVL 66) in calo.
+            unplug_enabled=_bool("DEVICEHUB_UNPLUG_ENABLED", True),
+            unplug_min_voltage=float(
+                os.getenv("DEVICEHUB_UNPLUG_MIN_VOLTAGE", "8.0")
+            ),
+            unplug_drop_voltage=float(
+                os.getenv("DEVICEHUB_UNPLUG_DROP_VOLTAGE", "3.0")
             ),
             # AVL ID del pulsante SOS: va confermato sul dispositivo.
             sos_io_id=int(os.getenv("DEVICEHUB_SOS_IO_ID", "251")),

@@ -11,7 +11,7 @@ funziona, il resto no; **No** = non implementato.
 | # | Funzione richiesta | Stato | Cosa c'è oggi | Cosa manca |
 |---|---|---|---|---|
 | 1 | Controllo mezzi in tempo reale | Fatto (web) | Ingestione TCP Teltonika, ultima posizione per IMEI, mappa con Google Maps/Street View, dashboard ogni 15 s, tragitti e soste recenti | Frequenza dipende dal tracker; nessun websocket/push e nessuna app mobile |
-| 2 | Tracciati storici completi e replay | Fatto | Storico posizioni, Replay su mappa, tragitti e soste con durata/km/velocità massima; export delle posizioni in CSV/XLSX | Il replay è visivo e non include gli allarmi nel tracciato |
+| 2 | Tracciati storici completi e replay | Fatto | Storico posizioni, Replay su mappa, tragitti e soste con durata/km/velocità massima; export delle posizioni in CSV/XLSX e del singolo giorno in GPX/KML | Il replay è visivo e non include gli allarmi nel tracciato |
 | 3 | Notifiche e allarmi geografici | Fatto (software) | Zone con ingresso/uscita, velocità, furto e carburante, SOS, jamming, email e SMS con destinatari per cliente, presa in carico SOC | Serve un gateway SMS del cliente (nessun fornitore incluso); nessuna push; il furto è un'euristica |
 | 4 | Blocco avviamento da remoto | Fatto (web) | Blocco/sblocco motore Codec 12 da dashboard e pagina controllo, guardia velocità > 1 km/h, audit operatore, ruoli | Solo browser, nessuna app mobile |
 | 5 | Indicatori, costi e report | Parziale | Snapshot mensile firmato, PDF con branding, export JSON, verifica indipendente, email e link, CSV/XLSX di flotta, posizioni, manutenzione, allarmi e carburante; report costi per mese | Nessun builder di report personalizzati; consumi e costi sono stime dichiarate |
@@ -62,7 +62,8 @@ nella parte disponibile.
   messaggi; non c'è alcun canale nel servizio.
 - **Percorsi e tablet (13)**: servono un motore di routing con vincoli di
   sagoma, un'app autista e l'invio. Oggi non c'è nulla oltre la scheda.
-- **Notifiche (3)**: geofence, velocità e furto sono attivi e possono partire
+- **Notifiche (3)**: geofence (cerchi, poligoni, linee, fasce orarie), velocità,
+  furto e taglio alimentazione sono attivi e possono partire
   via email e SMS verso i destinatari del cliente, con un intervallo minimo per
   canale; non c'è push né invio per singolo destinatario oltre alla lista del
   cliente. L'allarme vive anche nella dashboard finché non viene preso in

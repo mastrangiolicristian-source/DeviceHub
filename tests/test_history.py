@@ -86,3 +86,54 @@ def test_history_date_timezone_order_rdp_and_empty(tmp_path):
     assert empty_payload["raw_count"] == 0
     assert empty_payload["positions"] == []
     assert empty_payload["total_km"] == 0
+
+
+def test_history_exports_gpx_and_kml_for_the_day(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    client, store = build(tmp_path)
+    base = 1_778_364_000_000
+    store.save_records(
+        IMEI,
+        [
+            record(base, 45.0, 9.0, speed=20),
+            record(base + 60_000, 45.001, 9.001, speed=40),
+            record(base + 120_000, 45.002, 9.002, speed=30),
+        ],
+        8,
+    )
+    params = {"date": "2026-05-10", "tz_offset": -120}
+
+    gpx = client.get(
+        f"/positions/{IMEI}/history/export", params={**params, "format": "gpx"}
+    )
+    assert gpx.status_code == 200
+    assert gpx.headers["content-type"].startswith("application/gpx+xml")
+    assert 'filename="352093086403655-2026-05-10.gpx"' in gpx.headers[
+        "content-disposition"
+    ]
+    gpx_root = ET.fromstring(gpx.content)
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    points = gpx_root.findall(".//g:trkpt", ns)
+    assert len(points) == 3
+    assert points[1].attrib == {"lat": "45.0010000", "lon": "9.0010000"}
+    assert points[1].findtext("g:speed", namespaces=ns) == "11.111"
+
+    kml = client.get(
+        f"/positions/{IMEI}/history/export", params={**params, "format": "kml"}
+    )
+    assert kml.status_code == 200
+    assert kml.headers["content-type"].startswith(
+        "application/vnd.google-earth.kml+xml"
+    )
+    kml_root = ET.fromstring(kml.content)
+    assert kml_root.tag == "{http://www.opengis.net/kml/2.2}kml"
+    coords = kml_root.findall(
+        ".//{http://www.google.com/kml/ext/2.2}coord"
+    )
+    assert coords[1].text == "9.0010000 45.0010000 0"
+
+    assert client.get(
+        f"/positions/{IMEI}/history/export",
+        params={**params, "format": "pdf"},
+    ).status_code == 422

@@ -17,6 +17,12 @@ import threading
 import time
 
 from .driving import analyse
+from .geofence import (
+    SHAPES,
+    normalize_geometry,
+    normalize_schedule,
+    normalize_timezone,
+)
 from .webhooks import WebhookNotConfigured, flush_outbox
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -42,6 +48,7 @@ from .report import (
 from .signing import fingerprint, load_or_create_private_key, public_pem, sign, verify
 from .store import TelemetryStore
 from .tracks import build_history, day_bounds
+from .track_export import gpx_bytes, kml_bytes
 from .verticals import VERTICAL_IDS, vertical_details
 from .branding import (
     DEFAULT_COLOR,
@@ -574,6 +581,42 @@ def create_app(
             "imei": imei, "date": date, "from_ms": start_ms, "to_ms": end_ms,
             **payload,
         }
+
+    @app.get("/positions/{imei}/history/export")
+    def export_positions_history(
+        imei: str,
+        date: str = Query(description="Giorno locale YYYY-MM-DD"),
+        tz_offset: int = Query(default=0, ge=-840, le=840),
+        format: str = Query(default="gpx", pattern="^(gpx|kml)$"),
+        user: dict = Depends(current_user),
+    ) -> Response:
+        """Scarica il tracciato grezzo del giorno in GPX o KML.
+
+        A differenza del playback non applica RDP: il file conserva tutti i
+        punti ricevuti, con orari e velocita' dove disponibili.
+        """
+        require_device(user, imei)
+        try:
+            start_ms, end_ms = day_bounds(date, tz_offset)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        rows = store.positions_day(imei, start_ms, end_ms)
+        body = (
+            gpx_bytes(imei, date, rows)
+            if format == "gpx"
+            else kml_bytes(imei, date, rows)
+        )
+        media = (
+            "application/gpx+xml"
+            if format == "gpx"
+            else "application/vnd.google-earth.kml+xml"
+        )
+        filename = f"{imei}-{date}.{format}"
+        return Response(
+            content=body,
+            media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @app.post("/devices/{imei}/engine_block")
     async def engine_block(
@@ -1270,27 +1313,55 @@ def create_app(
         name = str(payload.get("name") or "").strip()[:60]
         if not name:
             raise HTTPException(status_code=400, detail="nome zona obbligatorio")
+        shape = str(payload.get("shape") or "circle").strip().lower()
+        if shape not in SHAPES:
+            raise HTTPException(status_code=400, detail="tipo area non valido")
         try:
-            latitude = float(payload.get("latitude"))
-            longitude = float(payload.get("longitude"))
-            radius_m = int(payload.get("radius_m") or 500)
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(
-                status_code=400, detail="coordinate o raggio non validi"
-            ) from exc
-        if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
-            raise HTTPException(status_code=400, detail="coordinate fuori intervallo")
-        if not 25 <= radius_m <= 50000:
-            raise HTTPException(
-                status_code=400, detail="raggio tra 25 e 50000 metri"
-            )
+            schedule = normalize_schedule(payload.get("schedule"))
+            timezone_name = normalize_timezone(payload.get("timezone"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if shape == "circle":
+            try:
+                latitude = float(payload.get("latitude"))
+                longitude = float(payload.get("longitude"))
+                radius_m = int(payload.get("radius_m") or 500)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=400, detail="coordinate o raggio non validi"
+                ) from exc
+            if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+                raise HTTPException(
+                    status_code=400, detail="coordinate fuori intervallo"
+                )
+            if not 25 <= radius_m <= 50000:
+                raise HTTPException(
+                    status_code=400, detail="raggio tra 25 e 50000 metri"
+                )
+            geometry = []
+        else:
+            try:
+                geometry = normalize_geometry(shape, payload.get("geometry"))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            latitude, longitude, radius_m = 0.0, 0.0, 0
         zone_id = store.create_geofence(
-            tenant_key(user), name, latitude, longitude, radius_m, user["username"]
+            tenant_key(user),
+            name,
+            latitude,
+            longitude,
+            radius_m,
+            user["username"],
+            shape=shape,
+            geometry=geometry,
+            schedule=schedule,
+            timezone_name=timezone_name,
         )
         store.record_admin_action(
-            user["username"], "geofence_create", str(zone_id), name
+            user["username"], "geofence_create", str(zone_id),
+            f"{name} shape={shape}",
         )
-        return {"status": "success", "id": zone_id}
+        return {"status": "success", "id": zone_id, "shape": shape}
 
     @app.delete("/geofences/{geofence_id}")
     def delete_geofence(

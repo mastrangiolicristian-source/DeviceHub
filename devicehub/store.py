@@ -16,6 +16,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .profiles import VEHICLE_FIELD_MAP, DeviceProfile
+from .geofence import (
+    DEFAULT_TIMEZONE,
+    line_crossed,
+    point_in_polygon,
+    polygon_crossed,
+    schedule_active,
+)
 from .teltonika import AvlRecord
 
 
@@ -199,14 +206,18 @@ CREATE TABLE IF NOT EXISTS esg_snapshots (
 
 -- Zone geografiche per cliente ('' = valgono per tutti i mezzi).
 CREATE TABLE IF NOT EXISTS geofences (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    tenant_key  TEXT NOT NULL DEFAULT '',
-    name        TEXT NOT NULL,
-    latitude    REAL NOT NULL,
-    longitude   REAL NOT NULL,
-    radius_m    INTEGER NOT NULL,
-    created_at  TEXT NOT NULL,
-    created_by  TEXT
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_key    TEXT NOT NULL DEFAULT '',
+    name          TEXT NOT NULL,
+    latitude      REAL NOT NULL,
+    longitude     REAL NOT NULL,
+    radius_m      INTEGER NOT NULL,
+    shape         TEXT NOT NULL DEFAULT 'circle',
+    geometry_json TEXT NOT NULL DEFAULT '[]',
+    schedule_json TEXT NOT NULL DEFAULT '[]',
+    timezone      TEXT NOT NULL DEFAULT 'Europe/Rome',
+    created_at    TEXT NOT NULL,
+    created_by    TEXT
 );
 
 -- Ultimo stato dentro/fuori per mezzo e zona: serve a rilevare i passaggi.
@@ -214,6 +225,8 @@ CREATE TABLE IF NOT EXISTS geofence_states (
     imei        TEXT NOT NULL,
     geofence_id INTEGER NOT NULL,
     inside      INTEGER NOT NULL DEFAULT 0,
+    last_lat    REAL,
+    last_lon    REAL,
     updated_at  TEXT NOT NULL,
     PRIMARY KEY (imei, geofence_id)
 );
@@ -375,6 +388,16 @@ class TelemetryStore:
     def _add_missing_columns(self, conn: sqlite3.Connection) -> None:
         """Migrazioni idempotenti per i database creati da versioni precedenti."""
         migrations = {
+            "geofences": {
+                "shape": "TEXT NOT NULL DEFAULT 'circle'",
+                "geometry_json": "TEXT NOT NULL DEFAULT '[]'",
+                "schedule_json": "TEXT NOT NULL DEFAULT '[]'",
+                "timezone": "TEXT NOT NULL DEFAULT 'Europe/Rome'",
+            },
+            "geofence_states": {
+                "last_lat": "REAL",
+                "last_lon": "REAL",
+            },
             "positions": {
                 "can_fuel_liters": "REAL",
                 "can_fuel_pct": "REAL",
@@ -1058,7 +1081,19 @@ class TelemetryStore:
                 "SELECT * FROM geofences WHERE tenant_key = ? ORDER BY name",
                 (tenant_key,),
             ).fetchall()
-        return [dict(row) for row in rows]
+        zones = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["geometry"] = json.loads(item.pop("geometry_json") or "[]")
+            except ValueError:
+                item["geometry"] = []
+            try:
+                item["schedule"] = json.loads(item.pop("schedule_json") or "[]")
+            except ValueError:
+                item["schedule"] = []
+            zones.append(item)
+        return zones
 
     def create_geofence(
         self,
@@ -1068,17 +1103,31 @@ class TelemetryStore:
         longitude: float,
         radius_m: int,
         created_by: str | None = None,
+        shape: str = "circle",
+        geometry: list | None = None,
+        schedule: list | None = None,
+        timezone_name: str = DEFAULT_TIMEZONE,
     ) -> int:
+        vertices = geometry or []
+        if shape in ("polygon", "line") and vertices:
+            latitude = sum(float(point[0]) for point in vertices) / len(vertices)
+            longitude = sum(float(point[1]) for point in vertices) / len(vertices)
+            radius_m = 0
         with self._session() as conn:
             cursor = conn.execute(
                 "INSERT INTO geofences (tenant_key, name, latitude, longitude,"
-                " radius_m, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " radius_m, shape, geometry_json, schedule_json, timezone,"
+                " created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     tenant_key,
                     name,
                     latitude,
                     longitude,
                     int(radius_m),
+                    shape,
+                    json.dumps(vertices, separators=(",", ":")),
+                    json.dumps(schedule or [], separators=(",", ":")),
+                    timezone_name,
                     _utcnow(),
                     created_by,
                 ),
@@ -1216,38 +1265,144 @@ class TelemetryStore:
             known = {zone["id"] for zone in zones}
             zones += [zone for zone in self.geofences("") if zone["id"] not in known]
         for zone in zones:
-            distance = _haversine_m(
-                latitude, longitude, zone["latitude"], zone["longitude"]
-            )
-            inside = distance <= zone["radius_m"]
+            shape = str(zone.get("shape") or "circle").lower()
+            vertices = zone.get("geometry") or []
             with self._session() as conn:
                 state = conn.execute(
-                    "SELECT inside FROM geofence_states"
+                    "SELECT inside, last_lat, last_lon FROM geofence_states"
                     " WHERE imei = ? AND geofence_id = ?",
                     (imei, zone["id"]),
                 ).fetchone()
-                previous = None if state is None else bool(state["inside"])
+            previous = None if state is None else bool(state["inside"])
+            previous_point = (
+                (state["last_lat"], state["last_lon"])
+                if state is not None
+                and state["last_lat"] is not None
+                and state["last_lon"] is not None
+                else None
+            )
+            boundary_crossed = False
+            if shape == "line":
+                inside = 0
+                boundary_crossed = line_crossed(
+                    previous_point, [latitude, longitude], vertices
+                )
+            elif shape == "polygon":
+                inside = 1 if point_in_polygon(latitude, longitude, vertices) else 0
+                boundary_crossed = polygon_crossed(
+                    previous_point, [latitude, longitude], vertices
+                )
+            else:
+                distance = _haversine_m(
+                    latitude, longitude, zone["latitude"], zone["longitude"]
+                )
+                inside = 1 if distance <= zone["radius_m"] else 0
+            with self._session() as conn:
                 conn.execute(
                     "INSERT INTO geofence_states (imei, geofence_id, inside,"
-                    " updated_at) VALUES (?, ?, ?, ?)"
+                    " last_lat, last_lon, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
                     " ON CONFLICT(imei, geofence_id) DO UPDATE SET"
-                    " inside = excluded.inside, updated_at = excluded.updated_at",
-                    (imei, zone["id"], 1 if inside else 0, _utcnow()),
+                    " inside = excluded.inside, last_lat = excluded.last_lat,"
+                    " last_lon = excluded.last_lon, updated_at = excluded.updated_at",
+                    (imei, zone["id"], inside, latitude, longitude, _utcnow()),
                 )
-            if previous is None or previous == inside:
+            if previous is None:
                 continue
-            kind = "GEOFENCE_ENTER" if inside else "GEOFENCE_EXIT"
+            if shape == "line":
+                if not boundary_crossed:
+                    continue
+                kind = "GEOFENCE_CROSS"
+                detail = f"Attraversamento del confine {zone['name']}"
+                severity = "CRITICAL"
+            elif previous != bool(inside):
+                kind = "GEOFENCE_ENTER" if inside else "GEOFENCE_EXIT"
+                detail = f"{'Ingresso in' if inside else 'Uscita da'} {zone['name']}"
+                severity = "HIGH" if inside else "INFO"
+            elif boundary_crossed:
+                kind = "GEOFENCE_CROSS"
+                detail = f"Attraversamento dell'area {zone['name']}"
+                severity = "CRITICAL"
+            else:
+                continue
+            if not schedule_active(
+                zone.get("schedule") or [],
+                int(ts_ms),
+                zone.get("timezone") or DEFAULT_TIMEZONE,
+            ):
+                continue
             if self.raise_alert(
                 imei,
                 kind,
-                "HIGH" if inside else "INFO",
-                f"{'Ingresso in' if inside else 'Uscita da'} {zone['name']}",
+                severity,
+                detail,
                 ts_ms,
                 dedupe=False,
             ):
                 created.append(kind)
 
         return created
+
+    def detect_power_cut(
+        self,
+        imei: str,
+        io: dict,
+        ts_ms: int,
+        min_voltage: float = 8.0,
+        drop_voltage: float = 3.0,
+    ) -> bool:
+        """Rileva la rimozione dell'alimentazione esterna dall'FMC150.
+
+        AVL 66 e' la tensione esterna in mV, AVL 67 quella della batteria
+        interna. Un valore sotto la soglia, un calo netto o la scomparsa del
+        66 mentre il 67 e' ancora presente aprono un allarme UNPLUG.
+        """
+        current_raw = io.get(66) if 66 in io else None
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT io_json FROM positions WHERE imei = ? AND ts_ms < ?"
+                " ORDER BY ts_ms DESC LIMIT 8",
+                (imei, int(ts_ms)),
+            ).fetchall()
+        previous_raw = None
+        for row in rows:
+            try:
+                previous_io = json.loads(row["io_json"] or "{}")
+            except ValueError:
+                continue
+            if 66 in previous_io or "66" in previous_io:
+                previous_raw = previous_io.get(66, previous_io.get("66"))
+                break
+        if previous_raw is None:
+            return False
+        try:
+            previous_v = float(previous_raw) / 1000
+        except (TypeError, ValueError):
+            return False
+        if previous_v < max(0.0, min_voltage):
+            return False
+        current_v = None
+        if current_raw is not None:
+            try:
+                current_v = float(current_raw) / 1000
+            except (TypeError, ValueError):
+                current_v = None
+        external_missing = current_v is None and 67 in io
+        below_minimum = current_v is not None and current_v <= min_voltage
+        sharp_drop = (
+            current_v is not None
+            and current_v < previous_v
+            and previous_v - current_v >= drop_voltage
+        )
+        if not (external_missing or below_minimum or sharp_drop):
+            return False
+        shown = "assente" if current_v is None else f"{current_v:.1f} V"
+        return self.raise_alert(
+            imei,
+            "UNPLUG",
+            "CRITICAL",
+            f"Alimentazione esterna interrotta: {previous_v:.1f} V -> {shown}",
+            ts_ms,
+        )
 
     def create_maintenance(
         self,
@@ -1961,6 +2116,28 @@ class TelemetryStore:
                 (imei, kind, severity, detail, ts_ms, now),
             )
         return True
+
+    def alert_details(
+        self, imei: str, kinds: list[str], ts_ms: int | None = None
+    ) -> list[dict]:
+        """Dettagli degli allarmi appena aperti, per email e webhook."""
+        if not kinds:
+            return []
+        with self._session() as conn:
+            if ts_ms is None:
+                rows = conn.execute(
+                    "SELECT id, kind, severity, detail FROM alerts"
+                    " WHERE imei = ? ORDER BY id DESC LIMIT 20",
+                    (imei,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, kind, severity, detail FROM alerts"
+                    " WHERE imei = ? AND ts_ms = ? ORDER BY id DESC LIMIT 20",
+                    (imei, int(ts_ms)),
+                ).fetchall()
+        wanted = set(kinds)
+        return [dict(row) for row in rows if row["kind"] in wanted]
 
     def alerts(
         self,

@@ -239,6 +239,19 @@ class IngestServer:
                 kinds.append("SOS")
                 log.warning("IMEI %s: allarme SOS aperto", imei)
 
+        if self.settings.unplug_enabled:
+            unplug = await asyncio.to_thread(
+                self.store.detect_power_cut,
+                imei,
+                record.io,
+                record.timestamp_ms,
+                self.settings.unplug_min_voltage,
+                self.settings.unplug_drop_voltage,
+            )
+            if unplug:
+                kinds.append("UNPLUG")
+                log.warning("IMEI %s: allarme UNPLUG aperto", imei)
+
         ignition = int(record.io.get(239, 0) or 0)
         triggered = await asyncio.to_thread(
             self.store.evaluate_notifications,
@@ -255,6 +268,9 @@ class IngestServer:
         kinds.extend(triggered)
 
         if kinds:
+            details = await asyncio.to_thread(
+                self.store.alert_details, imei, kinds, record.timestamp_ms
+            )
             targets = await asyncio.to_thread(
                 self.store.notification_targets, imei
             )
@@ -287,6 +303,10 @@ class IngestServer:
                     f"Posizione: {record.latitude:.5f}, {record.longitude:.5f}\n"
                     f"Velocita: {record.speed:.0f} km/h\n"
                     f"Ora: {record.timestamp_ms}\n"
+                    + "".join(
+                        f"Dettaglio: {item['kind']} - {item['detail']}\n"
+                        for item in details
+                    )
                 )
                 try:
                     await asyncio.to_thread(
@@ -343,6 +363,7 @@ class IngestServer:
                     "longitude": record.longitude,
                     "speed": record.speed,
                     "timestamp_ms": record.timestamp_ms,
+                    "details": details,
                 },
                 self.settings.webhook_max_pending,
             )
