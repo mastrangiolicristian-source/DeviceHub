@@ -342,14 +342,29 @@ def create_app(
         }
 
     @app.post("/api/v1/demo/trigger-alarm")
-    async def trigger_demo_alarm(payload: dict) -> dict:
+    async def trigger_demo_alarm(payload: dict, request: Request) -> dict:
         """Simula un allarme commerciale su un mezzo della flotta demo.
 
-        Endpoint volutamente senza sessione: lo script di demo non ha cookie.
-        Resta spento fuori da `DEMO_MODE` e non crea posizioni o mezzi nuovi.
+        Endpoint senza sessione: lo script di demo non ha cookie. Se
+        `DEMO_TRIGGER_TOKEN` è configurato, richiede lo stesso valore in
+        `X-Demo-Token` (o come bearer). Resta spento fuori da `DEMO_MODE` e
+        non crea posizioni o mezzi nuovi.
         """
         if not settings.demo_mode:
             raise HTTPException(status_code=404, detail="demo non attiva")
+        if settings.demo_trigger_token:
+            supplied = (request.headers.get("x-demo-token") or "").strip()
+            authorization = (request.headers.get("authorization") or "").strip()
+            if not supplied and authorization.lower().startswith("bearer "):
+                supplied = authorization[7:].strip()
+            if not supplied or not hmac.compare_digest(
+                supplied.encode("utf-8"), settings.demo_trigger_token.encode("utf-8")
+            ):
+                raise HTTPException(
+                    status_code=401,
+                    detail="token demo mancante o non valido",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
         plate = str(payload.get("plate") or "").strip()
         if not plate:
             raise HTTPException(status_code=400, detail="plate obbligatoria")

@@ -148,7 +148,7 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/notifications` | destinatari email/SMS e stato dei canali (senza credenziali) |
 | GET | `/notifications/outbox` | ultime notifiche email/SMS/voce; admin tutto, manager/SOC il proprio cliente |
 | POST | `/notifications` | salva i destinatari del cliente |
-| POST | `/api/v1/demo/trigger-alarm` | simula un allarme su un mezzo della flotta; attivo solo con `DEMO_MODE=true` |
+| POST | `/api/v1/demo/trigger-alarm` | simula un allarme su un mezzo della flotta; attivo solo con `DEMO_MODE=true`, token opzionale |
 | POST | `/sms/receipts` | webhook ricevute del gateway (token condiviso) |
 | GET | `/sms/receipts` | ultime ricevute SMS (admin) |
 | GET | `/devices` | dispositivi visti, con ultima posizione |
@@ -236,6 +236,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_VOICE_TTS_TEMPLATE` / `VOICE_TTS_TEMPLATE` | template integrato | stessi segnaposto del template SMS |
 | `ENVIRONMENT` | `production` | ambiente dichiarato in `/health` |
 | `DEMO_MODE` | `false` (vero se `ENVIRONMENT=demo`) | in demo consente il sink SMS/voce senza destinatari reali |
+| `DEVICEHUB_DEMO_TRIGGER_TOKEN` / `DEMO_TRIGGER_TOKEN` | vuoto | se impostato, il trigger demo richiede `X-Demo-Token` |
 | `DEVICEHUB_ALERT_COOLDOWN_MINUTES` | `10` | intervallo minimo tra due messaggi dello stesso allarme |
 | `DEVICEHUB_DRIVER_IO_ID` | `0` | IO del badge iButton/RFID (0 = disattivo) |
 | `DEVICEHUB_HARSH_ACCEL_KMH_S` | `8` | soglia accelerazione brusca in km/h al secondo |
@@ -255,6 +256,7 @@ restare isolati; per disattivarlo esplicitamente usare
 APP_NAME="Fleet & Security Platform"
 ENVIRONMENT=demo
 DEMO_MODE=true
+DEMO_TRIGGER_TOKEN="sostituire-con-un-token-casuale"
 
 SMTP_ENABLED=true
 SMTP_MODE=local_preview
@@ -298,12 +300,27 @@ Con la demo attiva, lo script invia un evento all'endpoint senza sessione:
 VEHICLE_PLATE=DEMO-02 ALARM_TYPE=JAMMING ./scripts/trigger_demo_alarm.sh
 ```
 
+Lo script legge `DEMO_TRIGGER_TOKEN` dal `.env` (o dall'ambiente) e, se presente,
+lo invia come header `X-Demo-Token`. Per una chiamata manuale:
+
+```bash
+set -a; . ./.env; set +a
+curl -sS -X POST http://127.0.0.1:3000/api/v1/demo/trigger-alarm \
+  -H "Content-Type: application/json" \
+  -H "X-Demo-Token: $DEMO_TRIGGER_TOKEN" \
+  -d '{"plate":"DEMO-01","alarm_type":"SOS_PANIC_BUTTON","channels":["email","sms","voice_tts"]}'
+```
+
+Per ruotare il token basta modificare `DEMO_TRIGGER_TOKEN` nel `.env` e
+riavviare il servizio: non viene scritto nei log né restituito dalle API.
+
 `POST /api/v1/demo/trigger-alarm` accetta `plate`, `alarm_type`, `severity`,
 `lat`, `lng`, `speed_kmh` e `channels` (`email`, `sms`, `voice_tts`). Crea un
 allarme, lo mostra nel SOC e alimenta l'outbox. L'endpoint risponde `404` fuori
-da `DEMO_MODE=true` e non crea mezzi o posizioni: la targa deve esistere nella
-flotta demo. Non va esposto in produzione: è un attrezzo commerciale senza
-login, protetto solo dal flag demo.
+da `DEMO_MODE=true`, `401` se il token è configurato e non coincide, e non crea
+mezzi o posizioni: la targa deve esistere nella flotta demo. Il token è
+facoltativo, ma consigliato se la demo è raggiungibile da altri: senza token
+l'endpoint resta aperto a chiunque conosca l'URL. Non va esposto in produzione.
 
 ## Struttura
 

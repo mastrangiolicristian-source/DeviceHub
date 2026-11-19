@@ -226,6 +226,7 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 ## 11.1.1 Canali di allarme
 
 - [ ] `APP_NAME`, `ENVIRONMENT=demo` e `DEMO_MODE=true` presenti nel `.env` della demo.
+- [ ] `DEMO_TRIGGER_TOKEN` presente nel `.env`: lo script demo lo usa come `X-Demo-Token`; senza header il trigger risponde `401`.
 - [ ] `GET /health` mostra `app_name`, `environment` e `demo_mode` attesi.
 - [ ] `GET /notifications` mostra i canali senza token: email `local_preview` o `live`, SMS `simulated` o `live`, voce `simulated` o spenta.
 - [ ] Con Mailpit/MailHog su `127.0.0.1:1025`, un allarme di prova compare nella casella; senza server, la riga email resta `preview` nell'outbox SOC.

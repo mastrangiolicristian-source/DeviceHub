@@ -61,6 +61,7 @@ def test_configuration_aliases_and_sender_name(monkeypatch):
     monkeypatch.setenv("APP_NAME", "FreeBuff Fleet & Security")
     monkeypatch.setenv("ENVIRONMENT", "demo")
     monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("DEMO_TRIGGER_TOKEN", "demo-segreto")
     monkeypatch.setenv("SMTP_ENABLED", "true")
     monkeypatch.setenv("SMTP_MODE", "local_preview")
     monkeypatch.setenv("SMTP_HOST", "127.0.0.1")
@@ -81,6 +82,7 @@ def test_configuration_aliases_and_sender_name(monkeypatch):
     assert settings.company == "FreeBuff Fleet & Security"
     assert settings.environment == "demo"
     assert settings.demo_mode is True
+    assert settings.demo_trigger_token == "demo-segreto"
     assert settings.smtp_mode == "local_preview"
     assert settings.smtp_starttls is False
     assert settings.report_from == "alert@freebuff.it"
@@ -181,6 +183,35 @@ def test_demo_trigger_endpoint_opens_alert_and_dispatches(tmp_path):
     }
     assert store.alerts()[0]["kind"] == "SOS"
     assert len(store.notification_outbox()) == 3
+
+
+def test_demo_trigger_requires_configured_token(tmp_path):
+    settings = demo_settings(tmp_path, demo_trigger_token="demo-segreto")
+    store = demo_store(settings)
+    client = TestClient(create_app(settings, store))
+    payload = {"plate": "DEMO-01", "channels": ["sms"]}
+
+    missing = client.post("/api/v1/demo/trigger-alarm", json=payload)
+    wrong = client.post(
+        "/api/v1/demo/trigger-alarm",
+        json=payload,
+        headers={"X-Demo-Token": "sbagliato"},
+    )
+    accepted = client.post(
+        "/api/v1/demo/trigger-alarm",
+        json=payload,
+        headers={"X-Demo-Token": "demo-segreto"},
+    )
+    bearer = client.post(
+        "/api/v1/demo/trigger-alarm",
+        json=payload,
+        headers={"Authorization": "Bearer demo-segreto"},
+    )
+
+    assert missing.status_code == 401
+    assert wrong.status_code == 401
+    assert accepted.status_code == 200
+    assert bearer.status_code == 200
 
 
 def test_demo_trigger_is_disabled_outside_demo(tmp_path):

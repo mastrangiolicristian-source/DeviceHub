@@ -85,6 +85,7 @@ class Settings:
     app_name: str = ""
     environment: str = "production"
     demo_mode: bool = False
+    demo_trigger_token: str = ""
     admin_password: str = ""
     admin_tenant: str = "Default"
     session_secret: str = field(default_factory=random_secret)
@@ -210,6 +211,10 @@ class Settings:
             app_name=app_name or company,
             environment=environment,
             demo_mode=demo_mode,
+            # Se impostato, il trigger demo richiede l'header X-Demo-Token.
+            demo_trigger_token=_env(
+                "DEVICEHUB_DEMO_TRIGGER_TOKEN", "DEMO_TRIGGER_TOKEN", default=""
+            ).strip(),
             # Solo per il primo avvio: crea l'amministratore. Mai in un file.
             admin_password=os.getenv("DEVICEHUB_ADMIN_PASSWORD", ""),
             admin_tenant=os.getenv("DEVICEHUB_ADMIN_TENANT", "Default"),
