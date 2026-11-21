@@ -365,6 +365,11 @@ def _haversine_m(
     return 2 * radius * math.asin(math.sqrt(a))
 
 
+# In WAL un solo scrittore alla volta tiene il lock e le connessioni nascono per
+# frame, richieste HTTP e report: l'attesa evita il "database is locked".
+SQLITE_TIMEOUT_SECONDS = 30.0
+
+
 class TelemetryStore:
     def __init__(self, db_path: str | Path, profile: DeviceProfile | None = None) -> None:
         self.db_path = str(db_path)
@@ -372,10 +377,13 @@ class TelemetryStore:
         self._ensure_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=10)
+        # isolation_level resta quello predefinito (transazione implicita per
+        # _session): con None ogni istruzione sarebbe autocommit.
+        conn = sqlite3.connect(self.db_path, timeout=SQLITE_TIMEOUT_SECONDS)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute(f"PRAGMA busy_timeout={int(SQLITE_TIMEOUT_SECONDS * 1000)}")
         return conn
 
     @contextmanager
@@ -2464,3 +2472,51 @@ class TelemetryStore:
                 (plate, model, imei),
             )
         return cursor.rowcount > 0
+
+    def update_device(
+        self,
+        imei: str,
+        plate: str | None,
+        model: str | None,
+        note: str | None = None,
+    ) -> bool:
+        """Aggiorna i dati anagrafici del mezzo. Targa e modello vuoti = assenti."""
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE devices SET plate = ?, model = ?, note = ? WHERE imei = ?",
+                (plate or None, model or None, note or None, imei),
+            )
+        return cursor.rowcount > 0
+
+    # Dati figli del mezzo: senza questi un IMEI eliminato resterebbe presente
+    # in storico, allarmi e coda notifiche.
+    DEVICE_CHILD_TABLES = (
+        "positions",
+        "command_audit",
+        "alerts",
+        "vehicle_esg_params",
+        "geofence_states",
+        "alert_dispatches",
+        "maintenance",
+        "safety_checks",
+        "notification_outbox",
+    )
+
+    def delete_device(self, imei: str) -> dict:
+        """Elimina il mezzo e i dati che gli appartengono, in una transazione."""
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT imei FROM devices WHERE imei = ?", (imei,)
+            ).fetchone()
+            if row is None:
+                return {"removed": 0, "tables": {}}
+            removed = 0
+            tables: dict[str, int] = {}
+            for table in self.DEVICE_CHILD_TABLES:
+                cursor = conn.execute(
+                    f"DELETE FROM {table} WHERE imei = ?", (imei,)
+                )
+                tables[table] = cursor.rowcount
+                removed += cursor.rowcount
+            conn.execute("DELETE FROM devices WHERE imei = ?", (imei,))
+        return {"removed": removed + 1, "tables": tables}

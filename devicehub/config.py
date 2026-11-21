@@ -106,6 +106,9 @@ class Settings:
     mail_from_name: str = ""
     report_recipients: str = ""
     public_base_url: str = ""
+    # Aggiornamenti: manifest JSON del canale di rilascio e cartella da aggiornare.
+    update_url: str = ""
+    update_dir: str = ""
     monthly_auto: bool = False
     monthly_hour: int = 3
     monthly_email: bool = True
@@ -244,6 +247,9 @@ class Settings:
             report_recipients=os.getenv("DEVICEHUB_REPORT_TO", ""),
             # Indirizzo pubblico per i link nelle email (es. https://api.esempio.it).
             public_base_url=os.getenv("DEVICEHUB_PUBLIC_URL", ""),
+            # Manifest del canale di rilascio e cartella dell'installazione.
+            update_url=os.getenv("DEVICEHUB_UPDATE_URL", "").strip(),
+            update_dir=os.getenv("DEVICEHUB_UPDATE_DIR", "").strip(),
             # Chiusura mensile automatica e link per il cliente.
             monthly_auto=_bool("DEVICEHUB_MONTHLY_AUTO", False),
             monthly_hour=int(os.getenv("DEVICEHUB_MONTHLY_HOUR", "3")),

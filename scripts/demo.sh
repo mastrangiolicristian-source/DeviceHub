@@ -13,6 +13,16 @@ if [ -f .env ]; then
   set +a
 fi
 
+# Sessione stabile tra i riavvii: senza un segreto persistente ogni riavvio
+# invalida i cookie e la dashboard mostra "sessione scaduta" al primo salvataggio.
+if [ -z "${DEVICEHUB_SESSION_SECRET:-}" ]; then
+  DEVICEHUB_SESSION_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  export DEVICEHUB_SESSION_SECRET
+  umask 077
+  printf '\nDEVICEHUB_SESSION_SECRET=%s\n' "$DEVICEHUB_SESSION_SECRET" >> .env
+  echo "Aggiunto DEVICEHUB_SESSION_SECRET a .env: le sessioni restano valide dopo il riavvio."
+fi
+
 DB="${DEVICEHUB_DB:-/tmp/devicehub-demo.db}"
 PORT="${DEVICEHUB_API_PORT:-3000}"
 TCP_PORT="${DEVICEHUB_TCP_PORT:-5098}"

@@ -111,7 +111,7 @@ def test_admin_reset_invalidates_old_sessions(tmp_path):
 
     admin = TestClient(client.app)
     assert login(admin, "admin", "password-admin-1").status_code == 200
-    reset = admin.post("/users/mario/password?password=password-reset-9")
+    reset = admin.post("/users/mario/password", json={"password": "password-reset-9"})
 
     assert reset.status_code == 200
     assert reset.json()["must_change"] is True
@@ -124,7 +124,9 @@ def test_only_admin_resets_passwords(tmp_path):
     client, _, _ = build(tmp_path)
     login(client, "mario", "password-mario-1")
 
-    assert client.post("/users/admin/password?password=password-hack-9").status_code == 403
+    assert client.post(
+        "/users/admin/password", json={"password": "password-hack-9"}
+    ).status_code == 403
     assert client.post("/users/admin/unlock").status_code == 403
 
 
@@ -132,8 +134,12 @@ def test_reset_unknown_user_and_short_password(tmp_path):
     client, *_ = build(tmp_path)
     login(client, "admin", "password-admin-1")
 
-    assert client.post("/users/nessuno/password?password=password-lunga-1").status_code == 404
-    assert client.post("/users/mario/password?password=corta").status_code == 400
+    assert client.post(
+        "/users/nessuno/password", json={"password": "password-lunga-1"}
+    ).status_code == 404
+    assert client.post(
+        "/users/mario/password", json={"password": "corta"}
+    ).status_code == 422
 
 
 def test_seeded_admin_must_change_password(tmp_path):

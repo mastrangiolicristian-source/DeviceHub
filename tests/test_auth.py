@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
 
 from devicehub.__main__ import seed_admin
 from devicehub.api import create_app
+from devicehub.auth import read_session, sign_session
 from devicehub.config import Settings
 from devicehub.simulator import make_record
 from devicehub.store import TelemetryStore
@@ -98,6 +100,27 @@ def test_logout_closes_session(tmp_path):
     assert client.get("/devices").status_code == 401
 
 
+def test_session_renews_while_in_use(tmp_path):
+    client, *_ = build(tmp_path)
+    login(client, "admin", "password-admin-1")
+    assert "set-cookie" not in client.get("/auth/me").headers
+
+    # Sessione a meta' durata: la richiesta successiva rinnova il cookie,
+    # cosi' la dashboard aperta non cade con "sessione scaduta".
+    payload = read_session(client.cookies.get("dh_session"), "chiave-di-prova")
+    payload.pop("exp", None)
+    client.cookies.clear()
+    client.cookies.set("dh_session", sign_session(payload, "chiave-di-prova", 30))
+
+    response = client.get("/auth/me")
+
+    assert response.status_code == 200
+    header = response.headers["set-cookie"]
+    token = header.split("dh_session=", 1)[1].split(";", 1)[0]
+    renewed = read_session(token, "chiave-di-prova")
+    assert renewed["exp"] - int(time.time()) > 11 * 3600
+
+
 def test_forged_cookie_is_rejected(tmp_path):
     client, *_ = build(tmp_path)
 
@@ -134,16 +157,31 @@ def test_only_admin_manages_users(tmp_path):
     login(client, "alfa", "password-alfa-2")
 
     assert client.get("/users").status_code == 403
-    assert client.post("/users?username=x&password=password-lunga&role=admin").status_code == 403
+    assert client.post(
+        "/users",
+        json={"username": "beta", "password": "password-lunga", "role": "admin"},
+    ).status_code == 403
 
     client.cookies.clear()
     login(client, "admin", "password-admin-1")
     created = client.post(
-        "/users?username=gamma&password=password-gamma&role=soc&tenant=Gamma"
+        "/users",
+        json={
+            "username": "gamma",
+            "password": "password-gamma",
+            "role": "soc",
+            "tenant": "Gamma",
+        },
     )
-    assert created.status_code == 200
-    assert client.post("/users?username=gamma&password=password-gamma").status_code == 409
-    assert client.post("/users?username=delta&password=corta").status_code == 400
+    assert created.status_code == 201
+    assert client.post(
+        "/users",
+        json={"username": "gamma", "password": "password-gamma", "role": "soc"},
+    ).status_code == 409
+    assert client.post(
+        "/users",
+        json={"username": "delta", "password": "corta", "role": "viewer"},
+    ).status_code == 422
 
     listed = client.get("/users").json()
     assert {row["username"] for row in listed["users"]} >= {"admin", "alfa", "gamma"}

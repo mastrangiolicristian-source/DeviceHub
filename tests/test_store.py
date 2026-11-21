@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 
 from devicehub.profiles import DeviceProfile
 from devicehub.store import TelemetryStore
@@ -40,6 +41,35 @@ def make_record(ts_ms: int = 1_700_000_000_000) -> AvlRecord:
         event_id=1,
         io={1: 1, 239: 1, 16: 50_000, 66: 12_100, 80: 1_450, 81: 63.5},
     )
+
+
+def test_connections_are_configured_for_concurrent_writes(tmp_path):
+    store = TelemetryStore(str(tmp_path / "concorrenza.db"))
+    conn = store._connect()
+    try:
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert conn.execute("PRAGMA synchronous").fetchone()[0] == 1  # NORMAL
+        assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 30_000
+    finally:
+        conn.close()
+
+
+def test_writer_waits_for_the_lock_instead_of_failing(tmp_path):
+    store = TelemetryStore(str(tmp_path / "lock.db"))
+    # check_same_thread=False: il lock va rilasciato dal timer, in un altro
+    # thread rispetto a quello che ha aperto la connessione.
+    first = sqlite3.connect(store.db_path, check_same_thread=False)
+    first.execute("BEGIN IMMEDIATE")
+    first.execute("INSERT INTO tenants (name, created_at) VALUES ('serrato', 'adesso')")
+    # Il lock viene rilasciato dopo mezzo secondo: la seconda scrittura deve
+    # attendere il busy_timeout, non fallire con "database is locked".
+    timer = threading.Timer(0.5, first.commit)
+    timer.start()
+    try:
+        assert store.ensure_tenant("dopo-il-lock") > 0
+    finally:
+        timer.cancel()
+        first.close()
 
 
 def test_store_persists_and_dedupes(tmp_path):

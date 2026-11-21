@@ -10,7 +10,8 @@ if [ -f .env ]; then
   set +a
 fi
 
-API_URL="${DEMO_API_URL:-${API_URL:-http://127.0.0.1:3000/api/v1/demo/trigger-alarm}}"
+# Stessa porta della demo: DEVICEHUB_API_PORT (3000 se non impostata).
+API_URL="${DEMO_API_URL:-${API_URL:-http://127.0.0.1:${DEVICEHUB_API_PORT:-3000}/api/v1/demo/trigger-alarm}}"
 VEHICLE_PLATE="${VEHICLE_PLATE:-DEMO-01}"
 ALARM_TYPE="${ALARM_TYPE:-SOS_PANIC_BUTTON}"
 DEMO_TRIGGER_TOKEN="${DEVICEHUB_DEMO_TRIGGER_TOKEN:-${DEMO_TRIGGER_TOKEN:-}}"

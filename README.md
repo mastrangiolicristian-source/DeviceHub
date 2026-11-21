@@ -85,7 +85,8 @@ lascia la macchina.
 flotta, censimento, SOC funzionanti; le altre dichiarano cosa manca, senza dati
 inventati). `/controllo` resta la pagina operativa essenziale. `/login` apre la
 sessione: cookie `dh_session` HttpOnly, ruoli `admin` / `manager` / `soc` /
-`viewer` e isolamento per cliente (tenant).
+`viewer` e isolamento per cliente (tenant). Il cookie si rinnova mentre la
+dashboard e' in uso; alla scadenza la pagina riporta al login.
 
 Finche' non esiste un utente e non e' impostata una chiave API il servizio
 resta in **primo avvio** (accesso aperto, `/health` risponde `"auth": "open"`):
@@ -98,11 +99,16 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | POST | `/auth/logout` | chiude la sessione |
 | GET | `/auth/me` | utente corrente e modalita' di accesso |
 | GET | `/users` | utenti e clienti (solo amministratore) |
-| POST | `/users?username=&password=&role=&tenant=` | crea utente/cliente (solo amministratore) |
+| POST | `/users` | crea utente/cliente con body JSON (solo amministratore) |
 | POST | `/auth/password` | cambio password dell'utente collegato |
-| POST | `/users/{username}/password?password=` | reset da amministratore, obbliga il cambio |
+| POST | `/users/{username}/password` | reset da amministratore (body JSON), obbliga il cambio |
 | POST | `/users/{username}/unlock` | sblocca un account bloccato |
 | POST | `/users/{username}/active?active=false` | disattiva o riattiva un utente (chiude subito le sessioni) |
+| PATCH | `/devices/{imei}` | modifica targa, modello e nota del mezzo (admin o manager) |
+| DELETE | `/devices/{imei}` | elimina il mezzo e i dati collegati (admin o manager) |
+| GET | `/updates` | versione installata e canale di rilascio (admin) |
+| POST | `/updates/check` | confronta il manifest con la versione installata (admin) |
+| POST | `/updates/apply` | scarica, verifica lo SHA-256 e installa il pacchetto; poi riavvia (admin) |
 | GET | `/esg?days=30` | km, litri e CO2 stimati nel periodo |
 | POST | `/devices/{imei}/esg?fuel_l_per_100km=&co2_kg_per_liter=` | consumo e fattore del singolo mezzo (senza parametri torna ai valori di flotta) |
 | POST | `/esg/snapshot?month=YYYY-MM` | congela e sigilla i numeri di un mese (solo admin) |
@@ -185,13 +191,15 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_REJECT_UNKNOWN` | `0` | `1` = rifiuta IMEI non abilitati |
 | `DEVICEHUB_ADMIN_PASSWORD` | vuoto | solo primo avvio: crea `admin`; senza, login disattivato |
 | `DEVICEHUB_ADMIN_TENANT` | `Default` | cliente dell'amministratore iniziale |
-| `DEVICEHUB_SESSION_SECRET` | casuale | firma dei cookie: se generata, gli accessi cadono al riavvio |
+| `DEVICEHUB_SESSION_SECRET` | casuale | firma dei cookie; `scripts/demo.sh` la salva in `.env`, senza la sessione cade a ogni riavvio |
 | `DEVICEHUB_SESSION_TTL_HOURS` | `12` | durata della sessione |
 | `DEVICEHUB_MAX_LOGIN_ATTEMPTS` | `5` | tentativi falliti prima del blocco |
 | `DEVICEHUB_LOCK_MINUTES` | `15` | durata del blocco dell'account |
 | `DEVICEHUB_FUEL_L_PER_100KM` | `8.0` | consumo usato dalla stima ESG |
 | `DEVICEHUB_CO2_KG_PER_LITER` | `2.65` | fattore di emissione del gasolio |
 | `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome mostrato nella dashboard |
+| `DEVICEHUB_UPDATE_URL` | vuoto | manifest JSON del canale di rilascio (`http(s)` o `file://`) |
+| `DEVICEHUB_UPDATE_DIR` | cartella dell'app | destinazione dei file del pacchetto, per installazioni separate |
 | `DEVICEHUB_SIGNING_KEY` | accanto al database | chiave privata Ed25519 per firmare gli snapshot: va salvata nei backup |
 | `DEVICEHUB_SMTP_ENABLED` / `SMTP_ENABLED` | host presente | spegne tutti gli invii email se `false` |
 | `DEVICEHUB_SMTP_MODE` / `SMTP_MODE` | `live` | `local_preview` usa Mailpit/MailHog; se non raggiungibile il messaggio resta in anteprima nell'outbox |
@@ -301,11 +309,13 @@ VEHICLE_PLATE=DEMO-02 ALARM_TYPE=JAMMING ./scripts/trigger_demo_alarm.sh
 ```
 
 Lo script legge `DEMO_TRIGGER_TOKEN` dal `.env` (o dall'ambiente) e, se presente,
-lo invia come header `X-Demo-Token`. Per una chiamata manuale:
+lo invia come header `X-Demo-Token`. Script ed esempio leggono
+`DEVICEHUB_API_PORT`, la stessa porta del server (3000 nella demo, 8010
+dell'installazione). Per una chiamata manuale:
 
 ```bash
 set -a; . ./.env; set +a
-curl -sS -X POST http://127.0.0.1:3000/api/v1/demo/trigger-alarm \
+curl -sS -X POST "http://127.0.0.1:${DEVICEHUB_API_PORT:-3000}/api/v1/demo/trigger-alarm" \
   -H "Content-Type: application/json" \
   -H "X-Demo-Token: $DEMO_TRIGGER_TOKEN" \
   -d '{"plate":"DEMO-01","alarm_type":"SOS_PANIC_BUTTON","channels":["email","sms","voice_tts"]}'
@@ -331,6 +341,8 @@ devicehub/store.py         SQLite (tenants, users, devices, positions, alerts) +
 devicehub/ingest.py        server TCP asyncio (handshake IMEI, ACK, allarmi)
 devicehub/notifications.py composizione email/SMS/voce e outbox dei canali
 devicehub/api.py           API HTTP: dispositivi, comandi, SOC, accesso, trigger demo
+devicehub/updates.py       verifica e installa i rilasci (manifest + SHA-256)
+devicehub/version.py       versione corrente della piattaforma
 devicehub/auth.py          password PBKDF2 e cookie di sessione firmati
 devicehub/dashboard.py     dashboard VisionOS
 devicehub/web.py           pagina di controllo e pagina di accesso
@@ -341,6 +353,36 @@ scripts/load_test.py       generatore di carico per l'ingestione
 scripts/verify_snapshot.py verifica offline di uno snapshot esportato
 profiles/fmc150.json       profilo FMC150 con ID verificati sul wiki
 ```
+
+## Aggiornamenti
+
+La scheda **Sistema** (solo amministratore) mostra la versione installata e il
+canale di rilascio. `Verifica aggiornamenti` legge il manifest configurato in
+`DEVICEHUB_UPDATE_URL`:
+
+```json
+{
+  "version": "1.4.2",
+  "notes": "Correzioni e nuove funzioni",
+  "url": "https://esempio.it/dist/devicehub-src-1.4.2.zip",
+  "sha256": "<64 caratteri esadecimali>",
+  "published_at": "2026-11-20"
+}
+```
+
+`Aggiorna piattaforma` scarica il pacchetto, rifiuta checksum non corrispondenti
+e percorsi non sicuri e compila in memoria i file Python del pacchetto: un file
+non valido viene rifiutato prima di toccare l'installazione. Poi salva in
+`updates/backups/<versione>-<data>/` i file che sta per sostituire, copia i nuovi
+nella cartella dell'app (`.env`, database, `.git`, `updates/`, `artifacts/` e
+`dist/` non vengono toccati) e riavvia il servizio. Il pacchetto deve contenere
+la cartella `devicehub/`; per le demo offline il manifest e lo zip possono stare
+su `file://`.
+
+Se la copia fallisce a metà, i file precedenti vengono ripristinati
+automaticamente, quelli nuovi rimossi e l'API risponde 400 senza riavviare: la
+piattaforma resta alla versione in uso. Restano gli ultimi 5 backup, utilizzabili
+per un ripristino manuale.
 
 ## Test
 
@@ -362,6 +404,10 @@ condivisa, SQLite in WAL, un solo processo Python, nessun TLS):
 | 300 | ~279 | 110 ms | 30% |
 | 600 | ~536 | 274 ms | 58% |
 | 300, 2 record per pacchetto | ~564 | 161 ms | 34% |
+
+Ogni connessione apre il database in WAL con `synchronous=NORMAL` e un
+`busy_timeout` di 30 secondi: una scrittura che trova il lock dell'ingestione o
+di una richiesta HTTP attende invece di fallire con `database is locked`.
 
 Nessun errore e nessun record perso: 12 831 posizioni scritte nelle quattro
 prove. Una flotta reale di 10-50 mezzi con un record ogni 30 s sta sotto i

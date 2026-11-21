@@ -423,7 +423,9 @@ document.getElementById('form').addEventListener('submit', async function (event
       try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
       throw new Error(detail);
     }
-    window.location.href = '/';
+    const next = new URLSearchParams(window.location.search).get('next');
+    window.location.href = (next && next.charAt(0) === '/' && next.charAt(1) !== '/')
+      ? next : '/';
   } catch (error) {
     errorBox.textContent = error.message;
   }

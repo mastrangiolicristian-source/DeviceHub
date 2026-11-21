@@ -140,9 +140,16 @@ def test_admin_creates_user_and_user_must_change_password(tmp_path):
         "/auth/login", json={"username": "admin", "password": "password-admin-1"}
     ).status_code == 200
 
-    assert client.post(
-        "/users?username=alfa&password=password-alfa-1&role=manager&tenant=Alpha"
-    ).status_code == 200
+    created = client.post(
+        "/users",
+        json={
+            "username": "alfa",
+            "password": "password-alfa-1",
+            "role": "manager",
+            "tenant": "Alpha",
+        },
+    )
+    assert created.status_code == 201
 
     alfa = [u for u in client.get("/users").json()["users"] if u["username"] == "alfa"][0]
     assert alfa["must_change"] == 1
@@ -155,7 +162,9 @@ def test_admin_creates_user_and_user_must_change_password(tmp_path):
     assert alfa_client.get("/auth/me").json()["user"]["must_change"] == 1
 
     # Reset da amministratore: la sessione di alfa cade.
-    assert client.post("/users/alfa/password?password=password-nuova-1").status_code == 200
+    assert client.post(
+        "/users/alfa/password", json={"password": "password-nuova-1"}
+    ).status_code == 200
     assert alfa_client.get("/devices").status_code == 401
 
 
@@ -168,4 +177,29 @@ def test_user_panel_actions_are_admin_only(tmp_path):
     ).status_code == 200
 
     assert client.get("/users").status_code == 403
-    assert client.post("/users/soc/password?password=password-nuova-1").status_code == 403
+    assert client.post(
+        "/users/soc/password", json={"password": "password-nuova-1"}
+    ).status_code == 403
+
+
+def test_user_body_is_validated_before_anything_else(tmp_path):
+    client, store = build(tmp_path)
+    store.create_user("admin", "password-admin-1", "admin")
+    assert client.post(
+        "/auth/login", json={"username": "admin", "password": "password-admin-1"}
+    ).status_code == 200
+
+    base = {"username": "beta", "password": "password-beta-1", "role": "manager"}
+    # Ruolo fuori elenco, username corto e password corta: 422 dal modello.
+    assert client.post("/users", json={**base, "role": "root"}).status_code == 422
+    assert client.post("/users", json={**base, "username": "be"}).status_code == 422
+    assert client.post("/users", json={**base, "password": "corta"}).status_code == 422
+    # La vecchia forma con la password nella query string non e' piu' accettata.
+    assert client.post(
+        "/users?username=beta&password=password-beta-1&role=manager"
+    ).status_code == 422
+    assert client.post(
+        "/users/beta/password?password=password-beta-2"
+    ).status_code == 422
+
+    assert client.post("/users", json=base).status_code == 201

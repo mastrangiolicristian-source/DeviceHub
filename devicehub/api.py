@@ -30,6 +30,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
+from . import updates
 from .auth import COOKIE_NAME, read_session, sign_session, verify_password
 from .codec12 import block_allowed, relay_command
 from .config import Settings
@@ -39,6 +40,7 @@ from .esg import build_report, month_window
 from .ingest import DeviceOffline, IngestServer
 from .notifications import dispatch_email, dispatch_sms, dispatch_voice
 from .provisioning import teltonika_plan
+from .schemas import PasswordResetRequest, ROLES, UserCreateRequest
 from .monthly import close_month, run_monthly
 from .pdf import render_report_pdf
 from .report import (
@@ -51,6 +53,7 @@ from .store import TelemetryStore
 from .tracks import build_history, day_bounds
 from .track_export import gpx_bytes, kml_bytes
 from .verticals import VERTICAL_IDS, vertical_details
+from .version import __version__
 from .branding import (
     DEFAULT_COLOR,
     MAX_LOGO_BYTES,
@@ -68,7 +71,6 @@ from .mailer import (
 from .verify_page import render_verify_page
 from .web import render_control_page, render_login
 
-ROLES = ("admin", "manager", "soc", "viewer")
 CAN_BLOCK = ("admin", "manager", "soc")
 
 
@@ -118,7 +120,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(
         title="DeviceHub - ingestione flotta",
-        version="1.1",
+        version=__version__,
         description="Ingestione GPS Teltonika, stato dispositivi, comandi, SOC.",
     )
 
@@ -259,18 +261,15 @@ def create_app(
             raise HTTPException(status_code=403, detail="Dispositivo di un altro cliente")
         return device
 
-    def start_session(user: dict, request: Request, response: Response) -> dict:
-        ttl = settings.session_ttl_hours * 3600
-        token = sign_session(
-            {
-                "sub": user["username"],
-                "role": user["role"],
-                "tid": user["tenant_id"],
-                "pv": user.get("password_version"),
-            },
-            settings.session_secret,
-            ttl,
-        )
+    def session_payload(user: dict) -> dict:
+        return {
+            "sub": user["username"],
+            "role": user["role"],
+            "tid": user["tenant_id"],
+            "pv": user.get("password_version"),
+        }
+
+    def cookie_options(request: Request) -> dict:
         forwarded = request.headers.get("x-forwarded-proto", "")
         host = request.headers.get("host", "").split(":")[0]
         secure = (
@@ -280,17 +279,54 @@ def create_app(
         )
         # Nella preview in iframe il cookie e' di terze parti: senza
         # SameSite=None il browser non lo rimanda e la sessione cade subito.
-        response.set_cookie(
-            COOKIE_NAME,
-            token,
-            max_age=ttl,
-            httponly=True,
-            samesite="none" if secure else "lax",
-            secure=secure,
-            path="/",
-        )
+        return {
+            "max_age": settings.session_ttl_hours * 3600,
+            "httponly": True,
+            "samesite": "none" if secure else "lax",
+            "secure": secure,
+            "path": "/",
+        }
+
+    def start_session(user: dict, request: Request, response: Response) -> dict:
+        ttl = settings.session_ttl_hours * 3600
+        token = sign_session(session_payload(user), settings.session_secret, ttl)
+        response.set_cookie(COOKIE_NAME, token, **cookie_options(request))
         public = {key: value for key, value in user.items() if key != "password_hash"}
         return {"status": "success", "user": public}
+
+    @app.middleware("http")
+    async def renew_session(request: Request, call_next):
+        """Rinnova il cookie mentre la dashboard e' in uso.
+
+        La sessione vale `session_ttl_hours`: senza rinnovo una pagina lasciata
+        aperta mostra dati vecchi e il primo salvataggio risponde 401
+        ("sessione scaduta"). Rinnoviamo solo nella seconda meta' della durata,
+        cosi' un accesso inutilizzato scade comunque.
+        """
+        response = await call_next(request)
+        token = request.cookies.get(COOKIE_NAME)
+        if not token or request.url.path == "/auth/logout":
+            return response
+        data = read_session(token, settings.session_secret)
+        if data is None:
+            return response
+        ttl = settings.session_ttl_hours * 3600
+        remaining = int(data.get("exp", 0)) - int(time.time())
+        if remaining > ttl // 2:
+            return response
+        user = store.get_user(str(data.get("sub") or ""))
+        if (
+            user is None
+            or not user["active"]
+            or data.get("pv") != user.get("password_version")
+        ):
+            return response
+        response.set_cookie(
+            COOKIE_NAME,
+            sign_session(session_payload(user), settings.session_secret, ttl),
+            **cookie_options(request),
+        )
+        return response
 
     # --- pagine -----------------------------------------------------------
 
@@ -332,6 +368,7 @@ def create_app(
         users = store.count_users()
         return {
             "status": "ok",
+            "version": __version__,
             "app_name": settings.app_name or settings.company,
             "environment": settings.environment,
             "demo_mode": settings.demo_mode,
@@ -578,49 +615,48 @@ def create_app(
         rows = store.list_users()
         return {"count": len(rows), "users": rows}
 
-    @app.post("/users")
+    @app.post("/users", status_code=201)
     def add_user(
-        username: str,
-        password: str,
-        role: str = Query(default="manager"),
-        tenant: str | None = Query(default=None),
-        full_name: str | None = Query(default=None),
-        user: dict = Depends(current_user),
+        payload: UserCreateRequest, user: dict = Depends(current_user)
     ) -> dict:
+        """Crea un utente/cliente: i dati arrivano nel body JSON, non nell'URL."""
         if user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Solo amministratore")
-        if role not in ROLES:
-            raise HTTPException(status_code=400, detail=f"ruolo tra {', '.join(ROLES)}")
-        if len(password) < 10:
-            raise HTTPException(
-                status_code=400, detail="la password deve avere almeno 10 caratteri"
-            )
-        tenant_id = store.ensure_tenant(tenant) if tenant else None
+        tenant_id = store.ensure_tenant(payload.tenant) if payload.tenant else None
         created = store.create_user(
-            username, password, role, tenant_id, full_name, must_change=True
+            payload.username,
+            payload.password,
+            payload.role,
+            tenant_id,
+            payload.full_name,
+            must_change=True,
         )
         if not created:
             raise HTTPException(status_code=409, detail="utente gia' esistente")
         store.record_admin_action(
-            user["username"], "user_create", username, f"role={role} tenant={tenant}"
+            user["username"],
+            "user_create",
+            payload.username,
+            f"role={payload.role} tenant={payload.tenant}",
         )
-        return {"status": "success", "username": username, "role": role}
+        return {
+            "status": "success",
+            "username": payload.username,
+            "role": payload.role,
+        }
 
     @app.post("/users/{username}/password")
     def reset_password(
         username: str,
-        password: str = Query(description="nuova password, almeno 10 caratteri"),
+        payload: PasswordResetRequest,
         user: dict = Depends(current_user),
     ) -> dict:
+        """Reset da amministratore: la nuova password viaggia nel body JSON."""
         if user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Solo amministratore")
-        if len(password) < 10:
-            raise HTTPException(
-                status_code=400, detail="la password deve avere almeno 10 caratteri"
-            )
         if store.get_user(username) is None:
             raise HTTPException(status_code=404, detail="utente inesistente")
-        store.set_password(username, password, must_change=True)
+        store.set_password(username, payload.password, must_change=True)
         store.record_admin_action(
             user["username"], "password_reset", username, "cambio obbligatorio"
         )
@@ -708,6 +744,48 @@ def create_app(
         if tenant_scope(user) is not None and user.get("tenant_id") is not None:
             store.set_device_tenant(imei, user["tenant_id"])
         return {"status": "success", "imei": imei, "state": "active"}
+
+    @app.patch("/devices/{imei}")
+    def update_device(
+        imei: str, payload: dict, user: dict = Depends(current_user)
+    ) -> dict:
+        """Aggiorna targa, modello e nota del mezzo (admin e manager)."""
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        require_device(user, imei)
+        plate = str(payload.get("plate") or "").strip()
+        model = str(payload.get("model") or "").strip()
+        note = str(payload.get("note") or "").strip()
+        if len(plate) > 24:
+            raise HTTPException(status_code=400, detail="targa troppo lunga")
+        if len(model) > 64:
+            raise HTTPException(status_code=400, detail="modello troppo lungo")
+        if len(note) > 280:
+            raise HTTPException(status_code=400, detail="nota troppo lunga")
+        if not store.update_device(imei, plate, model, note):
+            raise HTTPException(status_code=404, detail="IMEI non registrato")
+        store.record_admin_action(
+            user["username"],
+            "device_update",
+            imei,
+            f"plate={plate or '-'} model={model or '-'}",
+        )
+        return {"status": "success", "imei": imei, "device": store.device(imei)}
+
+    @app.delete("/devices/{imei}")
+    def delete_device(imei: str, user: dict = Depends(current_user)) -> dict:
+        """Elimina il mezzo e i dati collegati. Operazione definitiva."""
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        require_device(user, imei)
+        result = store.delete_device(imei)
+        store.record_admin_action(
+            user["username"],
+            "device_delete",
+            imei,
+            f"record={result['removed']}",
+        )
+        return {"status": "success", "imei": imei, **result}
 
     @app.get("/positions/{imei}")
     def positions(
@@ -1418,6 +1496,61 @@ def create_app(
     def report_page(snapshot_id: int) -> str:
         """Report mensile congelato, stampabile."""
         return render_report_page(settings, snapshot_id)
+
+    # --- aggiornamenti della piattaforma --------------------------------
+
+    @app.get("/updates")
+    def update_status(user: dict = Depends(current_user)) -> dict:
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        return updates.status(settings)
+
+    @app.post("/updates/check")
+    def check_updates(user: dict = Depends(current_user)) -> dict:
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        try:
+            result = updates.check(settings)
+        except updates.UpdateError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        store.record_admin_action(
+            user["username"],
+            "update_check",
+            result.get("latest") or "-",
+            f"disponibile={result['available']}",
+        )
+        return result
+
+    @app.post("/updates/apply")
+    def apply_update(
+        payload: dict | None = None, user: dict = Depends(current_user)
+    ) -> dict:
+        """Installa il pacchetto verificato e, se richiesto, riavvia il servizio."""
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        try:
+            manifest = updates.check(settings)
+            if not manifest["available"]:
+                raise HTTPException(
+                    status_code=409, detail="nessun aggiornamento disponibile"
+                )
+            result = updates.install(settings, manifest)
+        except updates.UpdateError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        store.record_admin_action(
+            user["username"],
+            "update_apply",
+            result["version"],
+            f"file={result['installed']} target={result['target']}"
+            f" backup={result['backup'] or '-'}",
+        )
+        restart = True
+        if isinstance(payload, dict) and "restart" in payload:
+            restart = bool(payload.get("restart"))
+        result["restart"] = restart
+        if restart:
+            updates.restart_later()
+        return {"status": "success", **result}
 
     @app.get("/audit/admin")
     def admin_audit(

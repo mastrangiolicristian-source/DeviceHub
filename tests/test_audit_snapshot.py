@@ -139,9 +139,15 @@ def test_admin_actions_are_recorded(tmp_path):
     client, store = build(tmp_path)
 
     client.post(
-        "/users?username=gamma&password=password-gamma-1&role=viewer&tenant=Gamma"
+        "/users",
+        json={
+            "username": "gamma",
+            "password": "password-gamma-1",
+            "role": "viewer",
+            "tenant": "Gamma",
+        },
     )
-    client.post("/users/gamma/password?password=password-gamma-2")
+    client.post("/users/gamma/password", json={"password": "password-gamma-2"})
     client.post("/users/gamma/unlock")
     client.post("/users/gamma/active?active=false")
 

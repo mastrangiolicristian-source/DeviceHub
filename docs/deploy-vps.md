@@ -131,14 +131,17 @@ lo dichiara con `"auth": "open"`.
 - Un cliente nuovo con il suo utente, da amministratore:
 
   ```bash
-  curl -s -X POST -H "X-Api-Key: <token>" \
-    "https://api.tuodominio.it/users?username=mario&password=<password-lunga>&role=manager&tenant=Trasporti Rossi"
+  curl -s -X POST -H "X-Api-Key: <token>" -H "Content-Type: application/json" \
+    -d '{"username":"mario","password":"<password-lunga>","role":"manager","tenant":"Trasporti Rossi"}' \
+    "https://api.tuodominio.it/users"
   ```
 
 - Dopo `DEVICEHUB_MAX_LOGIN_ATTEMPTS` tentativi falliti l'account si blocca
   per `DEVICEHUB_LOCK_MINUTES`. Reset da amministratore:
-  `POST /users/<utente>/password?password=...` (obbliga il cambio al prossimo
-  accesso); sblocco: `POST /users/<utente>/unlock`.
+  `POST /users/<utente>/password` con `{"password":"..."}` nel body (obbliga
+  il cambio al prossimo accesso); sblocco: `POST /users/<utente>/unlock`.
+  Anche la creazione utente vuole il body JSON: la password non va mai
+  nell'URL, che finisce nei log del server e dei proxy.
 - Cambio password personale: `POST /auth/password` con `{"current":...,"new":...}`.
   Il cambio invalida i cookie gia' emessi sugli altri dispositivi.
 - Disattivazione: `POST /users/<utente>/active?active=false` chiude subito le

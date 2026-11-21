@@ -1367,6 +1367,10 @@ PAGE = """<!DOCTYPE html>
           <button id="vd-follow" class="ok" onclick="toggleFollow()">Segui sulla mappa</button>
           <button onclick="replaySelected()">Visualizza Storico</button>
         </div>
+        <div class="row vehicle-actions" id="vd-manage" style="display:none">
+          <button onclick="editSelectedDevice()">Modifica mezzo</button>
+          <button class="danger" onclick="deleteSelectedDevice()">Elimina mezzo</button>
+        </div>
       </aside>
       <div class="map-glass map-controls">
         <button onclick="clearTrack()">Pulisci traccia</button>
@@ -1945,6 +1949,38 @@ PAGE = """<!DOCTYPE html>
     </div>
   </section>
 
+  <section id="tab-system" class="tab">
+    <div class="tab-inner">
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Aggiornamenti piattaforma</h2>
+          <div class="row">
+            <button onclick="loadUpdates()">Aggiorna</button>
+            <button class="ok" onclick="checkUpdates()">Verifica aggiornamenti</button>
+          </div>
+        </div>
+        <div class="sub" style="margin-top:10px" id="update-status">
+          Apri la verifica per leggere il canale di rilascio configurato.
+        </div>
+        <div class="sub" id="update-notes" style="white-space:pre-line;margin-top:6px"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="danger" id="update-apply" style="display:none"
+                  onclick="applyUpdate()">Aggiorna piattaforma</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Versione e configurazione</h2>
+        <div class="sub" id="update-info" style="white-space:pre-line;margin-top:6px"></div>
+        <div class="sub" style="margin-top:10px">
+          Il pacchetto deve contenere la cartella `devicehub/` ed essere indicato
+          da un manifest con versione e SHA-256. L'aggiornamento non tocca
+          database, `.env` e archivio; dopo l'installazione il servizio si
+          riavvia e la pagina si ricarica.
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="tab-users" class="tab">
     <div class="tab-inner">
       <div class="panel">
@@ -2033,6 +2069,7 @@ PAGE = """<!DOCTYPE html>
   <button data-tab="tab-guida" onclick="showTab('tab-guida', this)">Guida</button>
   <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)">Soluzioni</button>
   <button data-tab="tab-safety" onclick="showTab('tab-safety', this)">Sicurezza</button>
+  <button data-tab="tab-system" id="dock-system" style="display:none" onclick="showTab('tab-system', this)">Sistema</button>
   <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)">Utenti</button>
 </nav>
 <div id="toast"></div>
@@ -2066,6 +2103,7 @@ let playback = {
 };
 let selectedImei = null;
 let followImei = null;
+let currentUpdate = null;
 let addressToken = 0;
 const addressCache = {};
 let mapAlertImeis = new Set();
@@ -2173,12 +2211,19 @@ async function api(path, options) {
   if (response.status === 401) {
     const error = new Error('sessione scaduta');
     error.status = 401;
+    if (!window.__loginRedirect) {
+      window.__loginRedirect = true;
+      const next = window.location.pathname + window.location.search;
+      window.location.href = '/login?next=' + encodeURIComponent(next);
+    }
     throw error;
   }
   if (!response.ok) {
     let detail = 'HTTP ' + response.status;
     try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
   }
   return response;
 }
@@ -2207,6 +2252,7 @@ function showTab(id, button) {
   if (id === 'tab-soluzioni') { loadSolution(); }
   if (id === 'tab-esg') { loadEsg(); loadSnapshots(); loadKeys(); }
   if (id === 'tab-branding') { loadBranding(); loadNotificationSettings(); }
+  if (id === 'tab-system') { loadUpdates(); }
   if (id === 'tab-users') { loadUsers(); loadAdminActions(); loadLinkBlocks(); }
 }
 
@@ -2305,6 +2351,16 @@ function actionButtons(device, compact) {
     class: 'tiny', text: 'Replay',
     onclick: function () { replay(device.imei); }
   }));
+  if (canManageFleet()) {
+    wrap.appendChild(el('button', {
+      class: 'tiny', text: 'Modifica',
+      onclick: function () { editDevice(device.imei); }
+    }));
+    wrap.appendChild(el('button', {
+      class: 'danger tiny', text: 'Elimina',
+      onclick: function () { deleteDevice(device.imei); }
+    }));
+  }
   if (!compact) {
     wrap.appendChild(el('button', {
       class: 'tiny', text: 'SMS',
@@ -2348,6 +2404,62 @@ function renderFleet(tbody, compact) {
     cells.push(el('td', {}, [actionButtons(device, compact)]));
     tbody.appendChild(el('tr', {}, cells));
   });
+}
+
+function canManageFleet() {
+  return !!currentUser && (currentUser.role === 'admin' || currentUser.role === 'manager');
+}
+
+async function editDevice(imei) {
+  const device = devices.find(function (item) { return item.imei === imei; });
+  if (!device) return;
+  const plate = await askText('Modifica mezzo', 'Targa del mezzo (vuoto = nessuna)',
+    device.plate || '', 'Avanti');
+  if (plate === null) return;
+  const model = await askText('Modifica mezzo', 'Modello del dispositivo',
+    device.model || '', 'Salva');
+  if (model === null) return;
+  try {
+    await api('/devices/' + encodeURIComponent(imei), {
+      method: 'PATCH',
+      body: JSON.stringify({ plate: plate, model: model })
+    });
+    toast('Mezzo aggiornato', 'okv');
+    refresh();
+  } catch (error) {
+    if (error.status === 401) return;
+    toast('Modifica mezzo: ' + error.message, 'bad');
+  }
+}
+
+async function deleteDevice(imei) {
+  const device = devices.find(function (item) { return item.imei === imei; });
+  const label = device ? vehicleLabel(device) : imei;
+  const proceed = await askConfirm(
+    'Eliminare il mezzo?',
+    label + ' (' + imei + '). Elimina definitivamente il record e i dati collegati: ' +
+    'storico posizioni, allarmi, comandi, manutenzione, controlli di sicurezza e notifiche. ' +
+    'L\u2019operazione non si pu\u00f2 annullare. Se il tracker \u00e8 ancora online, al prossimo ' +
+    'invio il mezzo ricompare come "da abilitare".',
+    'Elimina'
+  );
+  if (!proceed) return;
+  try {
+    await api('/devices/' + encodeURIComponent(imei), { method: 'DELETE' });
+    if (selectedImei === imei) {
+      selectedImei = null;
+      document.getElementById('vd-plate').textContent = '\u2014';
+      document.getElementById('vd-model').textContent = 'Seleziona un mezzo';
+      const manage = document.getElementById('vd-manage');
+      if (manage) manage.style.display = 'none';
+    }
+    if (followImei === imei) followImei = null;
+    toast('Mezzo eliminato', 'okv');
+    refresh();
+  } catch (error) {
+    if (error.status === 401) return;
+    toast('Eliminazione: ' + error.message, 'bad');
+  }
 }
 
 function renderCensus() {
@@ -2546,8 +2658,18 @@ function renderVehicleCard() {
     signal = String(device.last_seen).replace('T', ' ').slice(0, 16);
   }
   document.getElementById('vd-signal').textContent = signal;
+  const manage = document.getElementById('vd-manage');
+  if (manage) manage.style.display = canManageFleet() ? '' : 'none';
   updateFollowButton(device);
   loadVehicleAddress(device);
+}
+
+function editSelectedDevice() {
+  if (selectedImei) editDevice(selectedImei);
+}
+
+function deleteSelectedDevice() {
+  if (selectedImei) deleteDevice(selectedImei);
 }
 
 function renderDeviceSidebar() {
@@ -3140,6 +3262,8 @@ async function checkAuth() {
     currentUser = user;
     const dockUsers = document.getElementById('dock-users');
     if (dockUsers) dockUsers.style.display = user.role === 'admin' ? '' : 'none';
+    const dockSystem = document.getElementById('dock-system');
+    if (dockSystem) dockSystem.style.display = user.role === 'admin' ? '' : 'none';
     who.textContent = (user.full_name || user.username) +
       (user.tenant_name ? ' \\u00b7 ' + user.tenant_name : '') +
       (payload.auth === 'open' ? ' \\u00b7 primo avvio senza login' : '');
@@ -3437,11 +3561,11 @@ async function createUser() {
     toast('La password deve avere almeno 10 caratteri', 'bad');
     return;
   }
-  const query = new URLSearchParams({ username: username, password: password, role: role });
-  if (tenant) query.set('tenant', tenant);
-  if (fullName) query.set('full_name', fullName);
+  const body = { username: username, password: password, role: role };
+  if (tenant) body.tenant = tenant;
+  if (fullName) body.full_name = fullName;
   try {
-    await api('/users?' + query.toString(), { method: 'POST' });
+    await api('/users', { method: 'POST', body: JSON.stringify(body) });
     document.getElementById('u_username').value = '';
     document.getElementById('u_password').value = '';
     document.getElementById('u_name').value = '';
@@ -3461,8 +3585,9 @@ async function resetPassword(username) {
   );
   if (!password) return;
   try {
-    await api('/users/' + encodeURIComponent(username) + '/password?password=' +
-              encodeURIComponent(password), { method: 'POST' });
+    await api('/users/' + encodeURIComponent(username) + '/password', {
+      method: 'POST', body: JSON.stringify({ password: password })
+    });
     toast('Password di ' + username + ' reimpostata: cambio obbligatorio', 'okv');
     loadUsers();
   } catch (error) {
@@ -4357,6 +4482,7 @@ async function saveSolution() {
     toast('Pacchetto salvato', 'okv');
     loadSolution();
   } catch (error) {
+    if (error.status === 401) return;
     toast('Pacchetto: ' + error.message, 'bad');
   }
 }
@@ -4863,6 +4989,110 @@ async function loadAdminActions() {
   } catch (error) {
     toast('Audit: ' + error.message, 'bad');
   }
+}
+
+async function loadUpdates() {
+  const applyButton = document.getElementById('update-apply');
+  if (applyButton) applyButton.style.display = 'none';
+  try {
+    const data = await (await api('/updates')).json();
+    currentUpdate = data;
+    document.getElementById('update-info').textContent = [
+      'Versione installata: ' + data.current,
+      'Canale: ' + (data.configured ? data.source : 'non configurato'),
+      'Cartella di installazione: ' + data.install_dir
+    ].join(String.fromCharCode(10));
+    document.getElementById('update-status').textContent = data.configured
+      ? 'Pronto per la verifica del canale di rilascio.'
+      : 'Aggiornamenti non configurati: impostare DEVICEHUB_UPDATE_URL nel file .env.';
+  } catch (error) {
+    if (error.status === 401) return;
+    toast('Aggiornamenti: ' + error.message, 'bad');
+  }
+}
+
+async function checkUpdates() {
+  const status = document.getElementById('update-status');
+  const notes = document.getElementById('update-notes');
+  const applyButton = document.getElementById('update-apply');
+  status.textContent = 'Verifica in corso...';
+  notes.textContent = '';
+  applyButton.style.display = 'none';
+  try {
+    const data = await (await api('/updates/check', { method: 'POST' })).json();
+    currentUpdate = data;
+    if (!data.configured) {
+      status.textContent = 'Aggiornamenti non configurati: impostare DEVICEHUB_UPDATE_URL nel file .env.';
+      return;
+    }
+    if (data.available) {
+      status.textContent = 'Aggiornamento disponibile: ' + data.latest +
+        ' (installata ' + data.current + ')' +
+        (data.published_at ? ' \u00b7 ' + data.published_at : '');
+      notes.textContent = data.notes || 'Nessuna nota di rilascio.';
+      applyButton.textContent = 'Aggiorna a ' + data.latest;
+      applyButton.style.display = '';
+    } else {
+      status.textContent = 'Nessun aggiornamento: la versione ' + data.current +
+        ' \u00e8 la pi\u00f9 recente.';
+    }
+  } catch (error) {
+    if (error.status === 401) return;
+    status.textContent = 'Verifica non riuscita: ' + error.message;
+  }
+}
+
+async function applyUpdate() {
+  if (!currentUpdate || !currentUpdate.available) return;
+  const proceed = await askConfirm(
+    'Aggiornare la piattaforma?',
+    'Verr\u00e0 installata la versione ' + currentUpdate.latest + ' dal canale configurato. ' +
+    'Prima della copia viene creato un backup: se qualcosa va storto la versione ' +
+    'precedente viene ripristinata. Poi il servizio si riavvier\u00e0 e la pagina si ' +
+    'ricaricher\u00e0. Database, .env e archivio non vengono modificati.',
+    'Aggiorna'
+  );
+  if (!proceed) return;
+  const status = document.getElementById('update-status');
+  const applyButton = document.getElementById('update-apply');
+  applyButton.style.display = 'none';
+  status.textContent = 'Download e verifica del pacchetto...';
+  try {
+    await api('/updates/apply', {
+      method: 'POST',
+      body: JSON.stringify({ restart: true })
+    });
+    status.textContent = 'Aggiornamento installato. Riavvio del servizio...';
+  } catch (error) {
+    if (error.status === 401) return;
+    if (typeof error.status === 'number') {
+      status.textContent = 'Aggiornamento non riuscito: ' + error.message;
+      applyButton.style.display = '';
+      return;
+    }
+    status.textContent = 'Riavvio del servizio in corso...';
+  }
+  waitForPlatformRestart(0);
+}
+
+function waitForPlatformRestart(attempt) {
+  const tries = attempt || 0;
+  if (tries > 40) {
+    document.getElementById('update-status').textContent =
+      'Installazione completata. Se la pagina non risponde, riavviare il servizio.';
+    return;
+  }
+  setTimeout(function () {
+    fetch('/health', { cache: 'no-store' }).then(function (response) {
+      if (response.ok) {
+        document.getElementById('update-status').textContent =
+          'Piattaforma aggiornata. Ricarico la pagina...';
+        setTimeout(function () { window.location.reload(); }, 800);
+      } else {
+        waitForPlatformRestart(tries + 1);
+      }
+    }).catch(function () { waitForPlatformRestart(tries + 1); });
+  }, 1000);
 }
 
 let modalResolve = null;
