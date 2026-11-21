@@ -1242,18 +1242,414 @@ PAGE = """<!DOCTYPE html>
     .playback-dates label { font-size:0; gap:0; }
     .playback-dates input[type="date"] { width:108px; font-size:9px; }
   }
+
+  /* ===== Glassy V31: vetro scuro, accenti arancio/ambra ===== */
+  :root {
+    --text:#F8FAFC; --muted:#94A3B8; --accent:#F97316;
+    --ok:#10B981; --warn:#FBBF24; --bad:#FB7185;
+    --line:rgba(255,255,255,.12);
+    --surface:linear-gradient(160deg,rgba(30,36,48,.70),rgba(18,22,31,.62));
+  }
+  body {
+    background:linear-gradient(135deg,#0B0F19 0%,#131B2E 50%,#1A1528 100%) fixed !important;
+    font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Segoe UI',Roboto,sans-serif;
+    color:var(--text);
+  }
+  body::before {
+    background:radial-gradient(circle at 35% 45%,#F97316 0,transparent 62%) !important;
+    opacity:.14 !important;
+  }
+  body::after {
+    background:radial-gradient(circle at 65% 55%,#10B981 0,transparent 60%) !important;
+    opacity:.10 !important;
+  }
+  h1, h2, .kpi .value, .kpi .label, .vehicle-plate {
+    font-family:inherit !important; color:var(--text) !important;
+  }
+  h1 { font-weight:700; letter-spacing:-.5px; }
+  h2 { font-size:12.5px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--muted) !important; }
+  .topbar {
+    background:rgba(12,16,24,.74) !important;
+    border:0 !important; border-bottom:1px solid var(--line) !important;
+    border-radius:0 !important;
+    box-shadow:0 18px 44px rgba(0,0,0,.38) !important;
+    backdrop-filter:blur(32px) saturate(150%) !important;
+    -webkit-backdrop-filter:blur(32px) saturate(150%) !important;
+  }
+  .brand-mark {
+    border-radius:11px !important;
+    background:linear-gradient(135deg,#F97316,#FBBF24) !important;
+    box-shadow:0 0 22px rgba(249,115,22,.55) !important;
+  }
+  .brand h1 { color:var(--text) !important; }
+  .brand .sub, .sub, .muted, th { color:var(--muted) !important; }
+  .panel, .kpi, .modal-card {
+    background:var(--surface) !important;
+    border:1px solid var(--line) !important;
+    border-radius:24px !important;
+    box-shadow:0 24px 60px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08) !important;
+    backdrop-filter:blur(30px) saturate(140%) !important;
+    -webkit-backdrop-filter:blur(30px) saturate(140%) !important;
+    color:var(--text);
+  }
+  .panel { padding:22px !important; }
+  .panel::after { display:none !important; }
+  .tab-inner > .panel:nth-of-type(even) { background:var(--surface) !important; }
+  .kpi, .kpi:nth-child(n) { background:var(--surface) !important; border-radius:20px !important; }
+  .kpis { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+  .kpi { transition:transform .2s ease, border-color .2s ease; }
+  .kpi:hover { transform:translateY(-3px); border-color:rgba(255,255,255,.25) !important; }
+  .kpi .value { color:var(--text) !important; }
+  .kpi .label { color:var(--muted) !important; }
+  input, select, textarea {
+    background:rgba(255,255,255,.05) !important;
+    border:1px solid var(--line) !important;
+    border-radius:12px !important;
+    color:var(--text) !important;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color:var(--accent) !important;
+    box-shadow:0 0 0 3px rgba(249,115,22,.16) !important;
+  }
+  input::placeholder, textarea::placeholder { color:var(--muted) !important; }
+  button {
+    background:rgba(255,255,255,.06) !important;
+    border:1px solid var(--line) !important;
+    color:var(--text) !important;
+    border-radius:999px !important;
+    backdrop-filter:blur(10px);
+  }
+  button:hover {
+    background:rgba(249,115,22,.14) !important;
+    border-color:rgba(249,115,22,.55) !important;
+    transform:translateY(-1px);
+  }
+  button.ok {
+    background:rgba(16,185,129,.22) !important;
+    border-color:rgba(16,185,129,.45) !important;
+    color:#D1FAE5 !important;
+  }
+  button.danger {
+    background:rgba(251,113,133,.18) !important;
+    border-color:rgba(251,113,133,.4) !important;
+    color:#FFE4E6 !important;
+  }
+  .dock {
+    background:rgba(12,16,24,.86) !important;
+    border:1px solid var(--line) !important;
+    border-radius:999px !important;
+    box-shadow:0 24px 60px rgba(0,0,0,.55) !important;
+    backdrop-filter:blur(32px) saturate(150%) !important;
+    -webkit-backdrop-filter:blur(32px) saturate(150%) !important;
+  }
+  .dock button {
+    background:transparent !important; border-color:transparent !important;
+    color:var(--muted) !important; box-shadow:none !important;
+  }
+  .dock button:hover { background:rgba(255,255,255,.06) !important; color:var(--text) !important; }
+  .dock button.active {
+    background:rgba(249,115,22,.2) !important;
+    border-color:rgba(249,115,22,.6) !important;
+    color:var(--text) !important;
+  }
+  th { border-color:var(--line) !important; }
+  td { border-color:rgba(255,255,255,.07) !important; }
+  tbody tr:hover { background:rgba(249,115,22,.06) !important; }
+  code { color:#FDBA74 !important; }
+  .badge { border:1px solid rgba(255,255,255,.14); }
+  .badge.on { background:rgba(16,185,129,.18) !important; color:#6EE7B7 !important; border-color:rgba(16,185,129,.35); }
+  .badge.off { background:rgba(148,163,184,.12) !important; color:#CBD5E1 !important; border-color:rgba(255,255,255,.12); }
+  .badge.warn { background:rgba(251,191,36,.16) !important; color:#FDE68A !important; border-color:rgba(251,191,36,.35); }
+  .chip { background:rgba(255,255,255,.05) !important; border-color:rgba(255,255,255,.14) !important; color:var(--muted) !important; }
+  .chip.live { border-color:rgba(16,185,129,.55) !important; color:#6EE7B7 !important; }
+  .chip.partial { border-color:rgba(251,191,36,.55) !important; color:#FDE68A !important; }
+  .chip.hardware { border-color:rgba(249,115,22,.55) !important; color:#FDBA74 !important; }
+  #kpi-moving { color:var(--accent) !important; }
+  .modal { background:rgba(6,9,16,.62) !important; }
+  .modal-card {
+    border-radius:24px !important;
+    background:linear-gradient(160deg,rgba(30,36,48,.96),rgba(18,22,31,.94)) !important;
+    box-shadow:0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.1) !important;
+  }
+  .modal-card h3 { color:var(--text) !important; }
+  #toast {
+    background:rgba(12,16,24,.94) !important;
+    border:1px solid var(--line) !important;
+    border-radius:14px !important;
+    backdrop-filter:blur(24px) !important;
+    box-shadow:0 20px 50px rgba(0,0,0,.5) !important;
+  }
+  #offline-banner {
+    background:rgba(251,191,36,.16) !important; color:#FDE68A !important;
+    border:1px solid rgba(251,191,36,.4) !important; border-radius:14px !important;
+  }
+  .map-glass {
+    background:rgba(20,24,33,.74) !important;
+    border:1px solid var(--line) !important;
+    border-top-color:rgba(249,115,22,.35) !important;
+    border-radius:24px !important;
+    box-shadow:0 24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12) !important;
+  }
+  .map-count { background:rgba(249,115,22,.14) !important; color:#FDBA74 !important; }
+  .search-icon { border-color:#F97316 !important; box-shadow:0 0 10px rgba(249,115,22,.5) !important; }
+  .search-icon::after { background:#F97316 !important; }
+  .device-item:hover { background:rgba(249,115,22,.12) !important; }
+  .device-item.selected {
+    background:rgba(249,115,22,.16) !important;
+    border-color:rgba(249,115,22,.6) !important;
+    box-shadow:0 0 20px rgba(249,115,22,.2) !important;
+  }
+  .vehicle-actions button.ok {
+    background:linear-gradient(180deg,#F97316,#EA580C) !important;
+    border-color:#FDBA74 !important; color:#1A0B02 !important;
+    box-shadow:0 8px 24px rgba(249,115,22,.3) !important;
+  }
+  .vehicle-actions button.active {
+    background:rgba(249,115,22,.18) !important;
+    border-color:rgba(249,115,22,.6) !important; color:#FFEDD5 !important;
+  }
+  .map-controls button:hover, .map-shell .map-controls button:hover { background:rgba(249,115,22,.18) !important; }
+  .map-controls a, .leaflet-popup-content a, .leaflet-control-attribution a { color:#FDBA74 !important; }
+  .leaflet-bar a:hover { background:rgba(249,115,22,.2) !important; }
+  .playback-play {
+    background:linear-gradient(180deg,#F97316,#EA580C) !important;
+    border:1px solid #FDBA74 !important; color:#1A0B02 !important;
+    box-shadow:0 0 22px rgba(249,115,22,.4), 0 8px 22px rgba(0,0,0,.35) !important;
+  }
+  .playback-live span { color:#FDBA74 !important; }
+  .playback-speed button.active, .playback-dates button.active {
+    background:rgba(249,115,22,.2) !important; color:#FDBA74 !important;
+    box-shadow:inset 0 0 0 1px rgba(249,115,22,.35);
+  }
+  .playback-exit:hover { background:rgba(251,113,133,.14) !important; color:#FDA4AF !important; }
+  .playback-slider {
+    background:linear-gradient(90deg,#F97316 var(--progress,0%),rgba(255,255,255,.13) var(--progress,0%)) !important;
+  }
+  .playback-slider::-webkit-slider-thumb {
+    background:#FFF7ED !important; border:2px solid #F97316 !important;
+    box-shadow:0 0 12px rgba(249,115,22,.8), 0 2px 6px rgba(0,0,0,.4) !important;
+  }
+  .playback-slider::-moz-range-thumb {
+    background:#FFF7ED !important; border:2px solid #F97316 !important;
+    box-shadow:0 0 12px rgba(249,115,22,.8) !important;
+  }
+
+  /* ===== Shell: sidebar visionOS + area di lavoro ===== */
+  .app-shell { display:flex; align-items:stretch; min-height:100vh; }
+  .sidebar {
+    width:292px; flex:0 0 292px; position:sticky; top:0; height:100vh;
+    display:flex; flex-direction:column; gap:7px; padding:18px 14px;
+    overflow-y:auto; z-index:110;
+    background:linear-gradient(180deg,rgba(15,18,25,.88),rgba(11,15,23,.8));
+    border-right:1px solid var(--line);
+    box-shadow:18px 0 50px rgba(0,0,0,.35);
+    backdrop-filter:blur(36px) saturate(150%);
+    -webkit-backdrop-filter:blur(36px) saturate(150%);
+  }
+  .workspace { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .sidebar .brand { padding:2px 6px 8px; }
+  .sidebar .brand h1 { font-size:15px; }
+  .sidebar-search { position:relative; margin-bottom:2px; }
+  .sidebar-search input {
+    width:100%; border-radius:14px !important;
+    background:rgba(255,255,255,.05) !important;
+    padding:10px 13px !important; font-size:12.5px !important;
+  }
+  .side-results {
+    position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:400;
+    display:none; overflow:hidden;
+    background:rgba(12,16,24,.97); border:1px solid var(--line);
+    border-radius:14px; box-shadow:0 20px 50px rgba(0,0,0,.6);
+  }
+  .side-results.open { display:block; }
+  .side-results button {
+    display:block; width:100%; text-align:left;
+    background:transparent !important; border:0 !important; border-radius:0 !important;
+    padding:9px 12px !important; font-size:12px !important; color:var(--text) !important;
+  }
+  .side-results button:hover { background:rgba(249,115,22,.14) !important; transform:none; }
+  .side-results small { display:block; color:var(--muted); font-size:10.5px; margin-top:1px; }
+  .side-results .side-empty { padding:9px 12px; font-size:12px; color:var(--muted); }
+  .side-user {
+    display:flex; align-items:center; gap:12px; padding:12px 14px;
+    background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:18px;
+  }
+  .side-avatar {
+    width:38px; height:38px; flex:0 0 38px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:700; color:#1A0B02;
+    background:linear-gradient(135deg,#F97316,#FBBF24);
+    box-shadow:0 0 18px rgba(249,115,22,.4);
+  }
+  .side-user h4 { margin:0; font-size:13.5px; color:var(--text); }
+  .side-user p { margin:2px 0 0; font-size:11px; color:var(--muted); }
+  .side-group-title {
+    padding:9px 10px 1px; font-size:10.5px; font-weight:600;
+    text-transform:uppercase; letter-spacing:.12em; color:var(--muted);
+  }
+  .side-nav { display:flex; flex-direction:column; gap:2px; }
+  .side-nav button, .side-status {
+    display:flex; align-items:center; gap:9px; width:100%;
+    padding:8px 10px !important; border-radius:11px !important;
+    background:transparent !important; border:1px solid transparent !important;
+    box-shadow:none !important; text-align:left;
+    font-size:12.5px !important; font-weight:500 !important; color:var(--muted) !important;
+  }
+  .side-nav button:hover {
+    background:rgba(255,255,255,.06) !important;
+    border-color:var(--line) !important; color:var(--text) !important;
+  }
+  .side-nav button.active {
+    background:rgba(249,115,22,.16) !important;
+    border-color:rgba(249,115,22,.5) !important;
+    color:var(--text) !important;
+  }
+  .side-nav .ico { width:18px; text-align:center; }
+  .side-nav .count {
+    margin-left:auto; padding:1px 8px; border-radius:999px;
+    background:rgba(255,255,255,.08); color:var(--muted); font-size:10.5px;
+  }
+  .side-nav button.active .count { background:rgba(249,115,22,.25); color:#FFEDD5; }
+  .side-status { justify-content:space-between; cursor:default; }
+  .side-status .badge { margin-left:auto; }
+  .side-toggle-row {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:9px 11px; border-radius:12px;
+    background:rgba(255,255,255,.03); border:1px solid var(--line);
+    font-size:12.5px; font-weight:500; color:var(--text);
+  }
+  .side-toggle-row small { display:block; margin-top:2px; font-size:10.5px; font-weight:400; color:var(--muted); }
+  .side-toggle-row .switch { width:40px; height:22px; flex:0 0 40px; }
+  .sidebar .switch input:disabled + .slider {
+    opacity:.75; cursor:not-allowed; background-color:rgba(148,163,184,.3);
+  }
+  .menu-toggle { display:none; padding:6px 11px !important; font-size:15px !important; line-height:1; }
+  .side-close {
+    display:none; margin-left:auto; padding:0 4px !important;
+    background:transparent !important; border:0 !important;
+    color:var(--muted) !important; font-size:22px !important; line-height:1 !important;
+  }
+  #side-scrim { display:none; }
+  .brand-badge {
+    padding:5px 12px; border-radius:999px; white-space:nowrap;
+    background:rgba(249,115,22,.15); color:#FDBA74;
+    border:1px solid rgba(249,115,22,.3);
+    font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  }
+  .topbar .badge, .topbar .sub { white-space:nowrap; }
+  body { padding-bottom:0; }
+  /* main e' un flex item con margini auto: senza width:100% prende la
+     larghezza max-content e su mobile allarga la pagina. */
+  main, .tab-inner, .panel, .kpis, .grid2 { min-width:0; }
+  main { width:100%; }
+  table td { color:#E2E8F0 !important; }
+  @media (max-width:720px) {
+    .topbar { padding:10px 12px; }
+    .topbar .brand { width:100%; }
+    .topbar .tools { flex-wrap:nowrap; width:100%; overflow-x:auto; padding-bottom:2px; }
+    .topbar .tools > * { flex:0 0 auto; }
+    .topbar .tools::-webkit-scrollbar { display:none; }
+    .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .kpi { padding:13px 14px; }
+    .kpi .value { font-size:21px; }
+  }
+  @media (min-width:1101px) {
+    .dock { display:none; }
+    .topbar .brand { display:none; }
+    .topbar { justify-content:flex-end; }
+  }
+  @media (max-width:1100px) {
+    body { padding-bottom:110px; }
+    .menu-toggle { display:inline-flex; align-items:center; }
+    .sidebar {
+      position:fixed; top:0; bottom:0; left:0; height:100vh;
+      width:min(88vw,320px); z-index:1300;
+      background:rgba(10,14,22,.97);
+      transform:translateX(-102%); transition:transform .22s ease;
+    }
+    .sidebar.open { transform:none; }
+    .side-close { display:inline-flex; }
+    #side-scrim { position:fixed; inset:0; z-index:1290; background:rgba(3,6,12,.62); }
+    #side-scrim.open { display:block; }
+  }
 </style>
 </head>
 <body>
-<header class="topbar">
+<div class="app-shell">
+<aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
     <div class="brand-mark"></div>
     <div>
       <h1>__COMPANY__</h1>
-      <div class="sub">Fleet VisionOS &middot; TCP __TCP_PORT__ &middot; API __API_PORT__</div>
+      <div class="sub">FleetHUD &middot; visionOS</div>
+    </div>
+    <button class="side-close" onclick="toggleSidebar(false)" aria-label="Chiudi navigazione">&times;</button>
+  </div>
+
+  <div class="sidebar-search">
+    <input id="side-search" placeholder="Cerca dispositivi..." autocomplete="off"
+           aria-label="Ricerca rapida dispositivi"
+           oninput="renderSideResults(this.value)" onkeydown="sideSearchKey(event)">
+    <div class="side-results" id="side-results"></div>
+  </div>
+
+  <div class="side-user">
+    <div class="side-avatar" id="side-avatar">&mdash;</div>
+    <div>
+      <h4 id="side-name">&mdash;</h4>
+      <p id="side-role">&mdash;</p>
+    </div>
+  </div>
+
+  <div class="side-group-title">Navigazione</div>
+  <div class="side-nav">
+    <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)"><span class="ico">📊</span>Dashboard</button>
+    <button data-tab="tab-map" onclick="showTab('tab-map', this)"><span class="ico">📍</span>Mappa</button>
+    <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)"><span class="ico">🚚</span>Flotta<span class="count" id="side-fleet-count">0</span></button>
+    <button data-tab="tab-census" onclick="showTab('tab-census', this)"><span class="ico">📡</span>Censimento</button>
+    <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico">🚨</span>Centro SOC<span class="count" id="side-soc-count">0</span></button>
+    <button data-tab="tab-esg" onclick="showTab('tab-esg', this)"><span class="ico">🌿</span>Report ESG</button>
+    <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)"><span class="ico">🛠️</span>Manutenzione</button>
+    <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico">🚦</span>Stile di guida</button>
+    <button data-tab="tab-safety" onclick="showTab('tab-safety', this)"><span class="ico">🦺</span>Sicurezza</button>
+    <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)"><span class="ico">🧩</span>Soluzioni</button>
+    <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico">🎨</span>Branding</button>
+    <button data-tab="tab-system" id="side-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico">⚙️</span>Sistema</button>
+    <button data-tab="tab-users" id="side-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico">👤</span>Utenti</button>
+  </div>
+
+  <div class="side-group-title">Controlli di sicurezza</div>
+  <div class="side-nav">
+    <div class="side-toggle-row">
+      <div>Blocco motore<small id="side-engine-note">nessun mezzo selezionato</small></div>
+      <label class="switch"><input id="side-engine" type="checkbox" disabled onchange="sideEngineToggle(this)"><span class="slider"></span></label>
+    </div>
+    <div class="side-status">Sicurezza WAL<span class="badge on" title="WAL e busy_timeout 30 s su ogni connessione">attiva</span></div>
+    <div class="side-status">Ingestione TCP<span class="badge on">__TCP_PORT__</span></div>
+  </div>
+
+  <div class="side-group-title">Moduli dichiarati</div>
+  <div class="side-nav">
+    <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico">🗂️</span>Fascicolo</button>
+    <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico">🎥</span>Video</button>
+    <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico">⛽</span>Logistica</button>
+    <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico">📄</span>Tachigrafo</button>
+  </div>
+</aside>
+<div id="side-scrim" onclick="toggleSidebar(false)"></div>
+
+<div class="workspace">
+<header class="topbar">
+  <div class="brand">
+    <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione">&#9776;</button>
+    <div class="brand-mark"></div>
+    <div>
+      <h1>__COMPANY__</h1>
+      <div class="sub">FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__</div>
     </div>
   </div>
   <div class="tools">
+    <span class="brand-badge">FleetHUD</span>
     <span id="vertical-badge" class="badge on" style="display:none"></span>
     <span id="who" class="sub">&nbsp;</span>
     <input id="token" type="password" placeholder="token API" style="width:150px">
@@ -1274,6 +1670,9 @@ PAGE = """<!DOCTYPE html>
         <div class="kpi"><div class="label">Online</div><div class="value" id="kpi-online" style="color:var(--ok)">0</div></div>
         <div class="kpi"><div class="label">In movimento</div><div class="value" id="kpi-moving" style="color:var(--accent)">0</div></div>
         <div class="kpi"><div class="label">Da abilitare</div><div class="value" id="kpi-pending" style="color:var(--warn)">0</div></div>
+        <div class="kpi"><div class="label">Motori in marcia</div><div class="value" id="kpi-engines" style="color:var(--ok)">0</div></div>
+        <div class="kpi"><div class="label">Blocchi attivi</div><div class="value" id="kpi-blocks" style="color:var(--accent)">0</div></div>
+        <div class="kpi"><div class="label">Allarmi aperti</div><div class="value" id="kpi-alerts" style="color:var(--bad)">0</div></div>
       </div>
 
       <div class="panel" id="vertical-panel" style="display:none">
@@ -2052,6 +2451,8 @@ PAGE = """<!DOCTYPE html>
     <div id="log">pronto.</div>
   </div>
 </main>
+</div>
+</div>
 
 <nav class="dock">
   <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)">Dashboard</button>
@@ -2230,12 +2631,19 @@ async function api(path, options) {
 
 function showTab(id, button) {
   document.querySelectorAll('.tab').forEach(function (tab) { tab.classList.remove('active'); });
-  document.querySelectorAll('.dock button').forEach(function (item) { item.classList.remove('active'); });
+  document.querySelectorAll('.dock button, .side-nav button').forEach(function (item) { item.classList.remove('active'); });
   document.getElementById(id).classList.add('active');
   if (button) {
     button.classList.add('active');
-    button.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    if (button.offsetParent !== null) {
+      button.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
   }
+  const sideButton = document.querySelector('.side-nav [data-tab="' + id + '"]');
+  if (sideButton) sideButton.classList.add('active');
+  const sideBox = document.getElementById('side-results');
+  if (sideBox) { sideBox.classList.remove('open'); }
+  if (window.innerWidth <= 1100) toggleSidebar(false);
   if (id === 'tab-map') {
     ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
@@ -2254,6 +2662,84 @@ function showTab(id, button) {
   if (id === 'tab-branding') { loadBranding(); loadNotificationSettings(); }
   if (id === 'tab-system') { loadUpdates(); }
   if (id === 'tab-users') { loadUsers(); loadAdminActions(); loadLinkBlocks(); }
+}
+
+function renderSideResults(term) {
+  const box = document.getElementById('side-results');
+  if (!box) return;
+  const query = String(term || '').trim().toLowerCase();
+  box.textContent = '';
+  if (!query) { box.classList.remove('open'); return; }
+  const matches = devices.filter(function (device) {
+    return [device.plate, device.model, device.imei]
+      .join(' ').toLowerCase().indexOf(query) >= 0;
+  }).slice(0, 7);
+  if (!matches.length) {
+    box.appendChild(el('div', { class: 'side-empty', text: 'Nessun dispositivo trovato.' }));
+  }
+  matches.forEach(function (device) {
+    const button = el('button', { type: 'button' }, [
+      el('span', { text: vehicleLabel(device) }),
+      el('small', { text: device.imei + (device.connected ? ' \\u00b7 online' : ' \\u00b7 offline') })
+    ]);
+    button.addEventListener('click', function () { sideSearchPick(device.imei); });
+    box.appendChild(button);
+  });
+  box.classList.add('open');
+}
+
+function sideSearchKey(event) {
+  if (event.key === 'Escape') {
+    event.target.value = '';
+    const box = document.getElementById('side-results');
+    if (box) box.classList.remove('open');
+    return;
+  }
+  if (event.key !== 'Enter') return;
+  const first = document.querySelector('#side-results button');
+  if (first) first.click();
+}
+
+function sideSearchPick(imei) {
+  showTab('tab-map', document.querySelector('.dock [data-tab="tab-map"]'));
+  selectVehicle(imei);
+  const sideInput = document.getElementById('side-search');
+  if (sideInput) sideInput.value = '';
+  const sideBox = document.getElementById('side-results');
+  if (sideBox) { sideBox.classList.remove('open'); sideBox.textContent = ''; }
+  const mapInput = document.getElementById('map-search');
+  if (mapInput) mapInput.value = '';
+  renderDeviceSidebar();
+}
+
+function toggleSidebar(force) {
+  const side = document.getElementById('sidebar');
+  if (!side) return;
+  const open = typeof force === 'boolean' ? force : !side.classList.contains('open');
+  side.classList.toggle('open', open);
+  const scrim = document.getElementById('side-scrim');
+  if (scrim) scrim.classList.toggle('open', open);
+}
+
+function syncSidebar() {
+  const fleetCount = document.getElementById('side-fleet-count');
+  if (fleetCount) fleetCount.textContent = devices.length;
+  const toggle = document.getElementById('side-engine');
+  const note = document.getElementById('side-engine-note');
+  if (!toggle || !note) return;
+  const device = selectedImei
+    ? devices.find(function (item) { return item.imei === selectedImei; })
+    : null;
+  toggle.disabled = !device;
+  toggle.checked = !!(device && device.engine_blocked);
+  note.textContent = device
+    ? vehicleLabel(device) + (device.engine_blocked ? ' \\u00b7 bloccato' : '')
+    : 'nessun mezzo selezionato';
+}
+
+function sideEngineToggle(input) {
+  if (!selectedImei) { input.checked = false; return; }
+  engineBlock(selectedImei, input.checked, input);
 }
 
 function addBaseLayer() {
@@ -2313,10 +2799,15 @@ function renderKpis() {
   const online = devices.filter(function (d) { return d.connected; }).length;
   const moving = devices.filter(function (d) { return (d.speed || 0) > 1; }).length;
   const pending = devices.filter(function (d) { return d.status !== 'active'; }).length;
+  const engines = devices.filter(function (d) { return Number(d.ignition) > 0; }).length;
+  const blocks = devices.filter(function (d) { return d.engine_blocked; }).length;
   document.getElementById('kpi-fleet').textContent = devices.length;
   document.getElementById('kpi-online').textContent = online;
   document.getElementById('kpi-moving').textContent = moving;
   document.getElementById('kpi-pending').textContent = pending;
+  document.getElementById('kpi-engines').textContent = engines;
+  document.getElementById('kpi-blocks').textContent = blocks;
+  syncSidebar();
 }
 
 function statusBadge(device) {
@@ -2737,6 +3228,7 @@ function selectVehicle(imei) {
   if (exportInput) exportInput.value = imei;
   const activity = document.getElementById('activity-imei');
   if (activity && device) activity.value = imei;
+  syncSidebar();
   if (map && device && device.latitude !== null && device.latitude !== undefined &&
       device.longitude !== null && device.longitude !== undefined &&
       Number.isFinite(Number(device.latitude)) && Number.isFinite(Number(device.longitude))) {
@@ -2817,15 +3309,28 @@ async function refresh() {
   } catch (error) {
     log('lettura dispositivi: ' + error.message, 'err');
   }
+  try {
+    const alerts = await (await api('/alerts?open_only=true&limit=100')).json();
+    const open = (alerts.alerts || []).length;
+    const kpiAlerts = document.getElementById('kpi-alerts');
+    if (kpiAlerts) kpiAlerts.textContent = open;
+    const sideSoc = document.getElementById('side-soc-count');
+    if (sideSoc) sideSoc.textContent = open;
+  } catch (error) {
+    log('lettura allarmi: ' + error.message, 'err');
+  }
 }
 
-async function engineBlock(imei, block) {
+async function engineBlock(imei, block, input) {
   const proceed = await askConfirm(
     block ? 'Bloccare il motore?' : 'Sbloccare il motore?',
     'Mezzo ' + imei + '. Il blocco viene rifiutato se il veicolo risulta in movimento.',
     block ? 'Blocca' : 'Sblocca'
   );
-  if (!proceed) return;
+  if (!proceed) {
+    if (input) input.checked = !block;
+    return;
+  }
   try {
     const response = await api('/devices/' + encodeURIComponent(imei) +
       '/engine_block?block=' + block + '&requested_by=dashboard', { method: 'POST' });
@@ -2834,6 +3339,7 @@ async function engineBlock(imei, block) {
     toast((block ? 'Motore bloccato. Risposta del device: ' : 'Motore sbloccato. Risposta del device: ') + data.device_response, 'okv');
     refresh();
   } catch (error) {
+    if (input) input.checked = !block;
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + error.message, 'err');
     toast((block ? 'Blocco' : 'Sblocco') + ' non riuscito: ' + error.message, 'bad');
   }
@@ -3264,6 +3770,26 @@ async function checkAuth() {
     if (dockUsers) dockUsers.style.display = user.role === 'admin' ? '' : 'none';
     const dockSystem = document.getElementById('dock-system');
     if (dockSystem) dockSystem.style.display = user.role === 'admin' ? '' : 'none';
+    const sideUsers = document.getElementById('side-users');
+    if (sideUsers) sideUsers.style.display = user.role === 'admin' ? '' : 'none';
+    const sideSystem = document.getElementById('side-system');
+    if (sideSystem) sideSystem.style.display = user.role === 'admin' ? '' : 'none';
+    const displayName = user.full_name || user.username;
+    const sideName = document.getElementById('side-name');
+    if (sideName) sideName.textContent = displayName;
+    const sideRole = document.getElementById('side-role');
+    if (sideRole) {
+      const roleLabel = user.role === 'admin' ? 'Amministratore'
+        : (user.role === 'manager' ? 'Manager flotta' : 'Vista flotta');
+      sideRole.textContent = roleLabel +
+        (user.tenant_name ? ' \\u00b7 ' + user.tenant_name : '');
+    }
+    const sideAvatar = document.getElementById('side-avatar');
+    if (sideAvatar) {
+      const initials = displayName.split(/\\s+/).filter(Boolean).slice(0, 2)
+        .map(function (word) { return word.charAt(0); }).join('').toUpperCase();
+      sideAvatar.textContent = initials || 'CM';
+    }
     who.textContent = (user.full_name || user.username) +
       (user.tenant_name ? ' \\u00b7 ' + user.tenant_name : '') +
       (payload.auth === 'open' ? ' \\u00b7 primo avvio senza login' : '');
@@ -3283,6 +3809,12 @@ async function loadAlerts() {
   try {
     const response = await api('/alerts?open_only=' + openOnly + '&limit=100');
     const payload = await response.json();
+    const sideSoc = document.getElementById('side-soc-count');
+    if (sideSoc) {
+      sideSoc.textContent = payload.alerts.filter(function (alert) {
+        return !alert.acknowledged_at;
+      }).length;
+    }
     const body = document.getElementById('soc-body');
     body.textContent = '';
     payload.alerts.forEach(function (alert) {
