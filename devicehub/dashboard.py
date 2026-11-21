@@ -1519,10 +1519,33 @@ PAGE = """<!DOCTYPE html>
     font-size:12.5px; font-weight:500; color:var(--text);
   }
   .side-toggle-row small { display:block; margin-top:2px; font-size:10.5px; font-weight:400; color:var(--muted); }
-  .side-toggle-row .switch { width:40px; height:22px; flex:0 0 40px; }
-  .sidebar .switch input:disabled + .slider {
-    opacity:.75; cursor:not-allowed; background-color:rgba(148,163,184,.3);
+  .side-toggle-row .switch { position:relative; width:40px; height:22px; flex:0 0 40px; }
+  body.side-lock { overflow:hidden; }
+  .sidebar { scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.18) transparent; }
+  .sidebar::-webkit-scrollbar { width:6px; }
+  .sidebar::-webkit-scrollbar-thumb { background:rgba(255,255,255,.18); border-radius:999px; }
+  .sidebar::-webkit-scrollbar-track { background:transparent; }
+  .switch input {
+    position:absolute; inset:0; z-index:1; width:100%; height:100%;
+    margin:0; opacity:0; cursor:pointer;
   }
+  .switch .slider {
+    position:absolute; inset:0; border-radius:999px; cursor:pointer;
+    background:rgba(148,163,184,.35); border:1px solid var(--line);
+    transition:background .18s ease;
+  }
+  .switch .slider::before {
+    content:""; position:absolute; top:50%; left:2px; width:16px; height:16px;
+    border-radius:50%; background:#F8FAFC; transform:translateY(-50%);
+    box-shadow:0 1px 3px rgba(0,0,0,.45); transition:transform .18s ease;
+  }
+  .switch input:checked + .slider {
+    background:linear-gradient(135deg,#F97316,#FBBF24);
+    border-color:rgba(249,115,22,.6);
+  }
+  .switch input:checked + .slider::before { transform:translate(18px,-50%); }
+  .switch input:disabled + .slider { opacity:.55; cursor:not-allowed; }
+  .switch input:focus-visible + .slider { outline:2px solid #FDBA74; outline-offset:2px; }
   .menu-toggle { display:none; padding:6px 11px !important; font-size:15px !important; line-height:1; }
   .side-close {
     display:none; margin-left:auto; padding:0 4px !important;
@@ -2719,6 +2742,7 @@ function toggleSidebar(force) {
   side.classList.toggle('open', open);
   const scrim = document.getElementById('side-scrim');
   if (scrim) scrim.classList.toggle('open', open);
+  document.body.classList.toggle('side-lock', open && window.innerWidth <= 1100);
 }
 
 function syncSidebar() {
