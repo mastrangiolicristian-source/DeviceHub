@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
+from .theme import BASE_CSS, LOGIN_CSS
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -18,52 +19,6 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeviceHub - Controllo flotta</title>
-<style>
-  :root {
-    --bg:#0b1220; --panel:#111c2e; --line:#1f2f47; --text:#e6edf7;
-    --muted:#8fa3bf; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --accent:#38bdf8;
-  }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text);
-         font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
-  header { display:flex; justify-content:space-between; align-items:center; gap:16px;
-           padding:16px 28px; border-bottom:1px solid var(--line); position:sticky; top:0;
-           background:rgba(11,18,32,.94); backdrop-filter:blur(8px); z-index:5; flex-wrap:wrap; }
-  h1 { font-size:16px; margin:0; }
-  h2 { font-size:13px; margin:0 0 12px; letter-spacing:.3px; text-transform:uppercase; color:var(--muted); }
-  .sub { color:var(--muted); font-size:12px; }
-  main { padding:22px 28px 80px; max-width:1240px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .spread { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
-  input { background:#0d1828; border:1px solid var(--line); color:var(--text);
-          border-radius:9px; padding:8px 11px; font-size:13px; }
-  input:focus { outline:none; border-color:var(--accent); }
-  button { background:#1b2b42; color:var(--text); border:1px solid var(--line); border-radius:9px;
-           padding:8px 13px; font-size:12.5px; font-weight:600; cursor:pointer; }
-  button:hover { border-color:var(--accent); }
-  button.danger { background:#3a1518; border-color:#7f1d1d; }
-  button.ok { background:#0f2f24; border-color:#14532d; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase;
-       letter-spacing:.4px; padding:8px; border-bottom:1px solid var(--line); }
-  td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  tr:last-child td { border-bottom:none; }
-  code { font-size:12px; color:#cfe3ff; }
-  a { color:var(--accent); text-decoration:none; }
-  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; }
-  .badge.active { background:#0f2f24; color:var(--ok); }
-  .badge.pending { background:#3a2a10; color:var(--warn); }
-  .badge.offline { background:#1b2b42; color:var(--muted); }
-  .muted { color:var(--muted); }
-  #log { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
-         white-space:pre-wrap; max-height:230px; overflow:auto; }
-  .err { color:var(--bad); } .okv { color:var(--ok); }
-  .empty { color:var(--muted); padding:14px 0; }
-  pre#prov { display:none; margin:12px 0 0; padding:14px; background:#0d1828;
-             border:1px solid var(--line); border-radius:10px; overflow:auto;
-             font-size:12px; white-space:pre-wrap; }
-</style>
 </head>
 <body>
 <header>
@@ -352,43 +307,6 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Accesso</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-  :root { --bg:#F4EFEA; --panel:rgba(255,252,248,.58); --line:rgba(168,75,46,.22);
-          --text:#2B231D; --muted:#63574E; --accent:#A84B2E; --bad:#8A3B27; }
-  * { box-sizing:border-box; }
-  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
-         background-color:#F4EFEA;
-         background-image:
-           radial-gradient(900px 560px at 12% -10%, rgba(196,98,67,.15), transparent 62%),
-           radial-gradient(760px 500px at 92% 8%, rgba(110,90,79,.1), transparent 58%),
-           radial-gradient(rgba(110,90,79,.06) 1px, transparent 1.2px);
-         background-size:auto, auto, 18px 18px;
-         color:var(--text); font:14px/1.5 'Plus Jakarta Sans','Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
-  .card { width:100%; max-width:390px; padding:30px; border-radius:10px;
-          background:rgba(255,252,248,.58);
-          border:1px solid rgba(168,75,46,.22);
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 8px 30px rgba(43,35,29,.06);
-          backdrop-filter:blur(12px) saturate(125%); }
-  h1 { font-size:24px; margin:0 0 4px; letter-spacing:-.02em; color:var(--text);
-       font-family:'Lora','Playfair Display',Georgia,'Times New Roman',serif; font-weight:600; }
-  .sub { color:var(--muted); font-size:12px; margin-bottom:18px; }
-  label { display:block; font-size:10px; text-transform:uppercase; letter-spacing:.1em;
-          color:var(--muted); margin:14px 0 6px; font-weight:600; }
-  input { width:100%; background:rgba(255,252,248,.72); border:1px solid rgba(168,75,46,.22);
-          color:var(--text); border-radius:6px; padding:11px 12px; font-size:14px; }
-  input:focus { outline:none; border-color:var(--accent);
-                box-shadow:0 0 0 3px rgba(168,75,46,.12); }
-  button { width:100%; margin-top:20px;
-           background:var(--accent); border:1px solid transparent;
-           color:#FFF8F2; border-radius:6px; padding:12px; font-weight:700; cursor:pointer;
-           box-shadow:0 6px 18px rgba(168,75,46,.2); }
-  button:hover { background:#873921; }
-  a { color:#A84B2E; }
-  #error { color:var(--bad); font-size:12.5px; margin-top:12px; min-height:18px; }
-</style>
 </head>
 <body>
 <form class="card" id="form">
@@ -401,7 +319,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
   <button type="submit">Entra</button>
   <div id="error"></div>
   <div class="sub" style="margin-top:16px">
-    <a href="/verify" style="color:#e63946">Verifica uno snapshot esportato</a>
+    <a href="/verify">Verifica uno snapshot esportato</a>
   </div>
 </form>
 <script>
@@ -434,6 +352,9 @@ document.getElementById('form').addEventListener('submit', async function (event
 </body>
 </html>
 """
+
+PAGE = PAGE.replace("</head>", "<style>" + BASE_CSS + "</style></head>")
+LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + "</style></head>")
 
 
 def render_login(settings: Settings) -> str:

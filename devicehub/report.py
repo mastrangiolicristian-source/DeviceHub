@@ -6,6 +6,7 @@ import html
 from urllib.parse import quote
 
 from .config import Settings
+from .theme import EXPIRED_CSS, REPORT_CSS
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -13,46 +14,6 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Report mensile</title>
-<style>
-  :root { --ink:#12202f; --muted:#5b6b7c; --line:#dde4ec; --ok:#0f766e;
-          --warn:#b45309; --bad:#b91c1c; --paper:#ffffff; --bg:#eef2f7; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink);
-         font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
-  header { background:#fff; border-bottom:1px solid var(--line); padding:18px 32px;
-           display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
-  h1 { font-size:18px; margin:0; }
-  .sub { color:var(--muted); font-size:12px; }
-  main { max-width:1040px; margin:22px auto 60px; padding:0 20px;
-         display:flex; flex-direction:column; gap:16px; }
-  .panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:20px; }
-  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 14px; }
-  .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; }
-  .kpi { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px; }
-  .kpi .label { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
-  .kpi .value { font-size:24px; font-weight:700; margin-top:6px; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
-       color:var(--muted); padding:8px; border-bottom:1px solid var(--line); }
-  td { padding:9px 8px; border-bottom:1px solid var(--line); }
-  tr:last-child td { border-bottom:none; }
-  code { font-size:11.5px; word-break:break-all; }
-  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; }
-  .badge.ok { background:#ccfbf1; color:var(--ok); }
-  .badge.warn { background:#fef3c7; color:var(--warn); }
-  .badge.bad { background:#fee2e2; color:var(--bad); }
-  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  button { background:#12202f; color:#fff; border:none; border-radius:9px;
-           padding:9px 14px; font-size:12.5px; font-weight:600; cursor:pointer; }
-  a { color:#0e7490; }
-  #status { color:var(--muted); }
-  @media print {
-    body { background:#fff; }
-    header, button, a { display:none; }
-    main { margin:0; max-width:none; }
-    .panel { border:none; padding:0 0 12px; }
-  }
-</style>
 </head>
 <body>
 <header>
@@ -212,6 +173,8 @@ function render(data) {
 </html>
 """
 
+PAGE = PAGE.replace("</head>", "<style>" + REPORT_CSS + "</style></head>")
+
 
 def render_report_page(settings: Settings, snapshot_id: int) -> str:
     return (
@@ -253,16 +216,6 @@ EXPIRED_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Link scaduto</title>
-<style>
-  body { margin:0; min-height:100vh; display:grid; place-items:center;
-         background:#eef2f7; color:#12202f;
-         font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
-  .card { background:#fff; border:1px solid #dde4ec; border-radius:16px;
-          padding:28px; max-width:420px; }
-  h1 { font-size:17px; margin:0 0 8px; }
-  p { color:#5b6b7c; font-size:13px; margin:6px 0; }
-  a { color:#0e7490; }
-</style>
 </head>
 <body>
 <div class="card">
@@ -275,3 +228,5 @@ EXPIRED_PAGE = """<!DOCTYPE html>
 </body>
 </html>
 """
+
+EXPIRED_PAGE = EXPIRED_PAGE.replace("</head>", "<style>" + EXPIRED_CSS + "</style></head>")

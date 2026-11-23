@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
+from .theme import VERIFY_CSS
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -18,44 +19,6 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Verifica snapshot</title>
-<style>
-  :root { --ink:#12202f; --muted:#5b6b7c; --line:#dde4ec; --ok:#0f766e;
-          --warn:#b45309; --bad:#b91c1c; --paper:#ffffff; --bg:#eef2f7; --accent:#0e7490; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink);
-         font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
-  header { background:#fff; border-bottom:1px solid var(--line); padding:18px 32px;
-           display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
-  h1 { font-size:18px; margin:0; }
-  .sub { color:var(--muted); font-size:12px; }
-  main { max-width:860px; margin:22px auto 60px; padding:0 20px;
-         display:flex; flex-direction:column; gap:16px; }
-  .panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:20px; }
-  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 14px; }
-  label { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
-          color:var(--muted); margin:12px 0 6px; }
-  input[type=file] { width:100%; background:#f7fafc; border:1px dashed #b9c7d6; border-radius:10px;
-                     padding:14px; font-size:13px; cursor:pointer; }
-  input[type=file]:hover { border-color:var(--accent); }
-  .drop { border:2px dashed #b9c7d6; border-radius:12px; padding:22px; text-align:center;
-          color:var(--muted); background:#f7fafc; margin-top:10px; }
-  .drop.on { border-color:var(--accent); color:var(--accent); background:#ecfeff; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
-       color:var(--muted); padding:8px; border-bottom:1px solid var(--line); width:34%; }
-  td { padding:9px 8px; border-bottom:1px solid var(--line); word-break:break-word; }
-  tr:last-child td, tr:last-child th { border-bottom:none; }
-  code { font-size:11.5px; }
-  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; }
-  .badge.ok { background:#ccfbf1; color:var(--ok); }
-  .badge.warn { background:#fef3c7; color:var(--warn); }
-  .badge.bad { background:#fee2e2; color:var(--bad); }
-  .note { border-left:3px solid var(--line); padding:6px 0 6px 12px; margin-top:14px; }
-  #error { color:var(--bad); min-height:18px; }
-  a { color:var(--accent); }
-  ul { margin:6px 0 0 18px; padding:0; }
-  li { margin:3px 0; }
-</style>
 </head>
 <body>
 <header>
@@ -306,6 +269,8 @@ window.addEventListener('DOMContentLoaded', wire);
 </body>
 </html>
 """
+
+PAGE = PAGE.replace("</head>", "<style>" + VERIFY_CSS + "</style></head>")
 
 
 def render_verify_page(settings: Settings) -> str:
