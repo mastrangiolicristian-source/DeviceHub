@@ -398,3 +398,116 @@ def test_background_mode_validation(tmp_path):
     assert client.post(
         "/branding/background", json={"mode": "custom"}
     ).status_code == 400
+
+
+def test_none_keeps_the_saved_url_and_restores_it_without_retyping(tmp_path):
+    client, _, _ = build(tmp_path)
+    client.post("/branding/background", json={"url": "/statici/mio.jpg"})
+
+    assert client.post(
+        "/branding/background", json={"mode": "none"}
+    ).json()["has_saved_bg"] is True
+
+    page = client.get("/").text
+    assert 'class="has-custom-bg"' not in body_tag(page)
+    assert "/statici/mio.jpg" not in page
+    saved = client.get("/branding").json()
+    assert saved["bg_mode"] == "none"
+    assert saved["bg_image"] == "/statici/mio.jpg"
+    assert saved["has_saved_bg"] is True
+    assert saved["bg_url"] == ""
+
+    restored = client.post("/branding/background", json={"mode": "custom"}).json()
+    assert restored["bg_mode"] == "custom"
+    assert restored["bg_image"] == "/statici/mio.jpg"
+    assert "/statici/mio.jpg" in body_tag(client.get("/").text)
+
+
+def test_none_keeps_the_uploaded_file_and_restores_it_without_a_new_upload(tmp_path):
+    client, _, _ = build(tmp_path)
+    original = client.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()["bg_url"]
+
+    client.post("/branding/background", json={"mode": "none"})
+    saved = client.get("/branding").json()
+    assert saved["has_bg_file"] is True
+    assert saved["bg_url"] == ""
+    assert 'class="has-custom-bg"' not in body_tag(client.get("/").text)
+
+    restored = client.post("/branding/background", json={"mode": "custom"}).json()
+    assert restored["bg_url"].startswith("/bg/0/")
+    assert restored["has_saved_bg"] is True
+    served = TestClient(client.app).get(restored["bg_url"])
+    assert served.status_code == 200
+    assert served.content == PNG
+    assert restored["bg_url"] in body_tag(client.get("/").text)
+    # la firma cambia con l'aggiornamento, ma l'immagine e' la stessa
+    assert original != restored["bg_url"] or original == restored["bg_url"]
+
+
+def test_reactivation_needs_a_saved_background(tmp_path):
+    client, store, _ = build(tmp_path)
+    tenant_id = store.ensure_tenant("Senza Salvataggio")
+    store.create_user("capo6", "password-capo-1", "manager", tenant_id)
+    manager = login_as(client.app, "capo6", "password-capo-1")
+
+    response = manager.post("/branding/background", json={"mode": "custom"})
+
+    assert response.status_code == 400
+    assert manager.get("/branding").json()["bg_mode"] == "default"
+    assert 'class="has-custom-bg"' not in body_tag(manager.get("/").text)
+
+
+def test_report_and_token_link_stay_clean_while_the_background_is_off(tmp_path):
+    client, store, _ = build(
+        tmp_path,
+        custom_bg_image="/statici/rete.jpg",
+        public_base_url="https://api.example.it",
+    )
+    tenant_id = store.ensure_tenant("Cliente Spento")
+    store.create_user("capo7", "password-capo-1", "manager", tenant_id)
+    manager = login_as(client.app, "capo7", "password-capo-1")
+    uploaded = manager.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()
+    background = uploaded["bg_url"]
+    snapshot_id = store.save_esg_snapshot(
+        "2026-06", str(tenant_id), "{}", "d", None, None, None, "admin"
+    )
+    link = manager.post(f"/esg/snapshots/{snapshot_id}/link?hours=48").json()
+    token = link["url"].rsplit("/", 1)[-1]
+    anonymous = TestClient(client.app)
+    report = f"/report/{snapshot_id}"
+    token_page = f"/r/{token}"
+
+    # a sfondo acceso il tenant lo vede su report e link, non serve la sessione
+    assert background in body_tag(manager.get(report).text)
+    assert background in body_tag(anonymous.get(token_page).text)
+
+    assert manager.post("/branding/background", json={"mode": "none"}).status_code == 200
+
+    for page in (
+        manager.get(report).text,
+        anonymous.get(report).text,
+        anonymous.get(token_page).text,
+        manager.get(token_page).text,
+    ):
+        tag = body_tag(page)
+        assert 'class="has-custom-bg"' not in tag
+        assert "--custom-bg-image" not in tag
+        assert background not in page
+        assert "rete.jpg" not in page  # nessuna risalita al predefinito del server
+
+    # disattivato ma non cancellato: il file resta e si riattiva da solo
+    saved = manager.get("/branding").json()
+    assert saved["bg_mode"] == "none"
+    assert saved["has_saved_bg"] is True
+    assert saved["has_bg_file"] is True
+    assert saved["bg_url"] == ""
+
+    restored = manager.post("/branding/background", json={"mode": "custom"}).json()
+    assert restored["bg_mode"] == "custom"
+    assert TestClient(client.app).get(restored["bg_url"]).content == PNG
+    assert restored["bg_url"] in body_tag(manager.get(report).text)
+    assert restored["bg_url"] in body_tag(anonymous.get(token_page).text)

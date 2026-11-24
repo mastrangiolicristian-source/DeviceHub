@@ -1110,31 +1110,39 @@ class TelemetryStore:
         mime: str | None = None,
         updated_by: str | None = None,
     ) -> None:
-        """Sfondo del cliente in un colpo solo.
+        """Spegne, riaccende o sostituisce lo sfondo del cliente.
 
-        ``mode`` e' esplicito: 'custom' (URL o file, si escludono a vicenda),
-        'none' (nessuno sfondo, senza risalire al predefinito del server) o
-        'default' (eredita il predefinito). Negli ultimi due casi i valori
-        vengono azzerati, cosi' il database non conserva sfondi non attivi.
+        ``mode`` e' sempre aggiornata ('custom', 'none' o 'default'), mentre il
+        contenuto cambia solo quando arrivano ``url`` o ``data``. Cosi' 'none'
+        lascia intatti URL e file: scegliere di nuovo 'custom' senza nuovi byte
+        riattiva quello che c'era, senza un nuovo caricamento.
         """
         if mode not in ("custom", "default", "none"):
             raise ValueError("modalita' sfondo non valida: " + mode)
-        if mode != "custom":
-            url, data, mime = None, None, None
+        new_content = url is not None or data is not None
         with self._session() as conn:
+            if mode == "custom" and not new_content:
+                row = conn.execute(
+                    "SELECT bg_image, bg_data FROM tenant_branding WHERE tenant_key = ?",
+                    (tenant_key,),
+                ).fetchone()
+                if row is None or not (row["bg_image"] or row["bg_data"]):
+                    raise ValueError("nessuno sfondo salvato da riattivare")
             conn.execute(
-                "INSERT INTO tenant_branding (tenant_key, bg_mode, bg_image,"
-                " bg_data, bg_mime, updated_at, updated_by)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)"
+                "INSERT INTO tenant_branding (tenant_key, bg_mode, updated_at,"
+                " updated_by) VALUES (?, ?, ?, ?)"
                 " ON CONFLICT(tenant_key) DO UPDATE SET"
                 " bg_mode = excluded.bg_mode,"
-                " bg_image = excluded.bg_image,"
-                " bg_data = excluded.bg_data,"
-                " bg_mime = excluded.bg_mime,"
                 " updated_at = excluded.updated_at,"
                 " updated_by = excluded.updated_by",
-                (tenant_key, mode, url, data, mime, _utcnow(), updated_by),
+                (tenant_key, mode, _utcnow(), updated_by),
             )
+            if new_content:
+                conn.execute(
+                    "UPDATE tenant_branding SET bg_image = ?, bg_data = ?,"
+                    " bg_mime = ? WHERE tenant_key = ?",
+                    (url, data, mime, tenant_key),
+                )
 
     def touch_report_token(self, token_hash: str) -> None:
         with self._session() as conn:

@@ -1545,6 +1545,7 @@ def create_app(
             "bg_image": row.get("bg_image") or "",
             "has_bg_file": bool(row.get("bg_data")),
             "bg_url": background_url(key),
+            "has_saved_bg": bool(row.get("bg_image") or row.get("bg_data")),
             "bg_default": settings.custom_bg_image if bg_mode == "default" else "",
         }
 
@@ -1619,34 +1620,34 @@ def create_app(
             raise HTTPException(
                 status_code=400, detail="modalita' non valida: usare custom, default o none"
             )
-        if mode == "custom":
-            if not raw_url:
-                raise HTTPException(
-                    status_code=400,
-                    detail="serve un URL, oppure caricare un'immagine",
-                )
-            if not custom_bg_url(raw_url):
-                raise HTTPException(
-                    status_code=400,
-                    detail="URL non valido: usare http(s), un percorso o data:image",
-                )
-        store.set_tenant_background(
-            key,
-            mode,
-            url=raw_url if mode == "custom" else None,
-            updated_by=user["username"],
-        )
+        if raw_url and not custom_bg_url(raw_url):
+            raise HTTPException(
+                status_code=400,
+                detail="URL non valido: usare http(s), un percorso o data:image",
+            )
+        try:
+            # 'none' e 'default' spengono soltanto: URL e file restano salvati.
+            store.set_tenant_background(
+                key,
+                mode,
+                url=raw_url or None,
+                updated_by=user["username"],
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
         store.record_admin_action(
             user["username"],
             "branding_background",
             key or "globale",
             mode + (" " + raw_url[:60] if raw_url else ""),
         )
+        row = store.tenant_branding(key) or {}
         return {
             "status": "success",
-            "bg_mode": mode,
-            "bg_image": raw_url if mode == "custom" else "",
+            "bg_mode": row.get("bg_mode") or mode,
+            "bg_image": row.get("bg_image") or "",
             "bg_url": background_url(key),
+            "has_saved_bg": bool(row.get("bg_image") or row.get("bg_data")),
         }
 
     @app.post("/branding/background/file")

@@ -682,6 +682,8 @@ PAGE = """<!DOCTYPE html>
           <button onclick="uploadBrandBackground()">Carica sfondo</button>
           <button onclick="setBrandBackgroundMode('default')">Usa predefinito</button>
           <button class="danger" onclick="setBrandBackgroundMode('none')">Nessuno sfondo</button>
+          <button id="brand-bg-restore" style="display:none"
+                  onclick="reactivateBrandBackground()">Riattiva sfondo</button>
           <span class="sub" id="brand-bg-note"></span>
         </div>
         <div class="bg-preview" id="brand-bg-preview">
@@ -3029,11 +3031,18 @@ async function loadBranding() {
     if (bgInput) bgInput.value = data.bg_mode === 'custom' ? (data.bg_image || '') : '';
     const bgNote = document.getElementById('brand-bg-note');
     if (bgNote) {
-      if (data.bg_mode === 'none') bgNote.textContent = 'nessuno sfondo, scelto dal cliente';
-      else if (data.has_bg_file) bgNote.textContent = 'immagine caricata';
+      if (data.bg_mode === 'none') {
+        bgNote.textContent = data.has_saved_bg
+          ? 'nessuno sfondo; quello salvato resta e si riattiva'
+          : 'nessuno sfondo, scelto dal cliente';
+      } else if (data.has_bg_file) bgNote.textContent = 'immagine caricata';
       else if (data.bg_image) bgNote.textContent = 'URL salvato';
       else if (data.bg_default) bgNote.textContent = 'predefinito del server';
       else bgNote.textContent = 'nessuno sfondo';
+    }
+    const bgRestore = document.getElementById('brand-bg-restore');
+    if (bgRestore) {
+      bgRestore.style.display = data.has_saved_bg && data.bg_mode !== 'custom' ? '' : 'none';
     }
     previewBrandBackground(data.bg_url || '');
   } catch (error) {
@@ -3140,6 +3149,20 @@ async function uploadBrandBackground() {
     input.value = '';
     toast('Sfondo caricato', 'okv');
     previewBrandBackground(data.bg_url || '');
+    loadBranding();
+  } catch (error) {
+    toast('Sfondo: ' + error.message, 'bad');
+  }
+}
+
+async function reactivateBrandBackground() {
+  try {
+    const response = await api('/branding/background', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'custom' })
+    });
+    await response.json();
+    toast('Sfondo riattivato', 'okv');
     loadBranding();
   } catch (error) {
     toast('Sfondo: ' + error.message, 'bad');

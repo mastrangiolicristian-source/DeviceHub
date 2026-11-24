@@ -479,7 +479,9 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   (`tenant_branding.bg_mode`): `default` eredita `DEVICEHUB_CUSTOM_BG_IMAGE`,
   `custom` usa l'URL o l'immagine PNG/JPEG/WebP fino a 1,5 MB caricata dalla
   scheda Branding, `none` lascia il tema pulito e blocca il predefinito del
-  server. L'ultimo salvataggio fra URL e file vince e azzera l'altro. Viene
+  server senza cancellare niente: il pulsante "Riattiva sfondo" rimette quello
+  salvato senza un nuovo caricamento. L'ultimo salvataggio fra URL e file vince
+  e sostituisce l'altro. Viene
   reso dal server nel `<body>` di dashboard, report e verifica del cliente,
   con un velo del tema che tiene il contrasto dei testi sopra 4.5:1 su
   qualunque foto.
