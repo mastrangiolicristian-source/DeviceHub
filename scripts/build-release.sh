@@ -33,6 +33,11 @@ REQUIRED_FILES=(
 # positivi su nomi che contengono ".db" o ".env" come sottostringa).
 FORBIDDEN='(^|/)\.env($|\.)|\.pem$|\.key$|\.db$|\.db-wal$|\.db-shm$|(^|/)artifacts/|(^|/)\.venv/|(^|/)__pycache__/|(^|/)dist/|(^|/)\.pytest_cache/'
 
+# Template delle variabili d'ambiente: sono esempi senza valori, quindi
+# possono essere distribuiti. Ogni altra variante (.env, .env.local,
+# .env.production, .env.example.bak) resta bloccata.
+ENV_TEMPLATES='(^|/)\.env\.(example|sample|template)$'
+
 if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
     RED=$'\033[31m'
     BOLD=$'\033[1m'
@@ -68,7 +73,8 @@ git archive --format=zip -o "$ARCHIVE" HEAD
 
 # Elenco delle voci, usato dai controlli successivi.
 ENTRIES="$(mktemp)"
-trap 'rm -f "$ENTRIES" "$ENTRIES.lf"' EXIT
+CHECKABLE="$(mktemp)"
+trap 'rm -f "$ENTRIES" "$ENTRIES.lf" "$CHECKABLE"' EXIT
 if command -v unzip >/dev/null 2>&1; then
     unzip -Z1 "$ARCHIVE" > "$ENTRIES"
 elif command -v python3 >/dev/null 2>&1; then
@@ -123,7 +129,9 @@ fi
 
 # 6. Igiene: nessun segreto, database o cartella locale nell'archivio.
 say "[6/7] Controlli di igiene sull'archivio..."
-if OFFENDERS="$(grep -Ei "$FORBIDDEN" "$ENTRIES")"; then
+# Si escludono solo i template espliciti, non i file di configurazione reali.
+grep -Ev "$ENV_TEMPLATES" "$ENTRIES" > "$CHECKABLE" || true
+if OFFENDERS="$(grep -Ei "$FORBIDDEN" "$CHECKABLE")"; then
     printf "%s%sERRORE: l'archivio contiene file che non vanno distribuiti:%s\n" \
         "$BOLD" "$RED" "$RESET" >&2
     printf '%s\n' "$OFFENDERS" | while IFS= read -r entry; do
@@ -133,7 +141,8 @@ if OFFENDERS="$(grep -Ei "$FORBIDDEN" "$ENTRIES")"; then
     printf '%sPacchetto rimosso.%s\n' "$RED" "$RESET" >&2
     exit 1
 fi
-say "      nessun .env, .pem, .key, .db/-wal/-shm, artifacts/, .venv/, dist/ o __pycache__"
+say "      nessun .env reale, .pem, .key, .db/-wal/-shm, artifacts/, .venv/, dist/ o __pycache__"
+say "      ammessi i template .env.example, .env.sample, .env.template"
 
 # 7. Report finale.
 BYTES="$(wc -c < "$ARCHIVE" | tr -d ' ')"
