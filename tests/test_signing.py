@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -138,6 +139,9 @@ def test_public_key_endpoint_matches_snapshot_key(tmp_path):
     assert key["fingerprint"] == snapshot["fingerprint"]
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="I permessi POSIX 600 non si applicano su Windows"
+)
 def test_private_key_file_is_created_owner_only(tmp_path):
     client, _, settings = build(tmp_path)
     key_file = tmp_path / "sign.db"

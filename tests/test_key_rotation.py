@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -108,6 +109,9 @@ def test_rotation_keeps_closed_snapshots_verifiable(tmp_path):
     assert retired[0]["retired_at"] is not None
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="I permessi POSIX 600 non si applicano su Windows"
+)
 def test_rotation_archives_previous_private_key(tmp_path):
     client, _, settings = build(tmp_path)
     key_file = Path(settings.db_path).with_name("esg-signing-key.pem")
