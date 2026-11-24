@@ -1,0 +1,3 @@
+# Gli script devono restare eseguibili anche su un checkout Windows, dove
+# core.autocrlf=true converte i file di testo in CRLF e romperebbe lo shebang.
+*.sh text eol=lf
