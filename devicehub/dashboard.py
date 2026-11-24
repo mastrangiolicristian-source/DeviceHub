@@ -680,7 +680,8 @@ PAGE = """<!DOCTYPE html>
         <div class="row" style="margin-top:8px">
           <input id="brand-bg-file" type="file" accept="image/png,image/jpeg,image/webp">
           <button onclick="uploadBrandBackground()">Carica sfondo</button>
-          <button class="danger" onclick="removeBrandBackground()">Rimuovi sfondo</button>
+          <button onclick="setBrandBackgroundMode('default')">Usa predefinito</button>
+          <button class="danger" onclick="setBrandBackgroundMode('none')">Nessuno sfondo</button>
           <span class="sub" id="brand-bg-note"></span>
         </div>
         <div class="bg-preview" id="brand-bg-preview">
@@ -689,8 +690,8 @@ PAGE = """<!DOCTYPE html>
         <div class="sub" style="margin-top:6px">
           Sfondo della dashboard, del report e della pagina di verifica del
           cliente: un URL (http, percorso statico o data:image) oppure
-          un'immagine PNG, JPEG o WebP fino a 1,5 MB. Senza sfondo del cliente
-          vale quello configurato sul server.
+          un'immagine PNG, JPEG o WebP fino a 1,5 MB. "Usa predefinito"
+          eredita lo sfondo del server; "Nessuno sfondo" lascia il tema pulito.
         </div>
       </div>
       <div class="panel">
@@ -3025,12 +3026,14 @@ async function loadBranding() {
         ? 'logo caricato (' + data.logo_mime + ')' : 'nessun logo';
     }
     const bgInput = document.getElementById('brand-bg-url');
-    if (bgInput) bgInput.value = data.bg_image || '';
+    if (bgInput) bgInput.value = data.bg_mode === 'custom' ? (data.bg_image || '') : '';
     const bgNote = document.getElementById('brand-bg-note');
     if (bgNote) {
-      bgNote.textContent = data.has_bg_file ? 'immagine caricata'
-        : (data.bg_image ? 'URL salvato'
-        : (data.bg_default ? 'predefinito del server' : 'nessuno sfondo'));
+      if (data.bg_mode === 'none') bgNote.textContent = 'nessuno sfondo, scelto dal cliente';
+      else if (data.has_bg_file) bgNote.textContent = 'immagine caricata';
+      else if (data.bg_image) bgNote.textContent = 'URL salvato';
+      else if (data.bg_default) bgNote.textContent = 'predefinito del server';
+      else bgNote.textContent = 'nessuno sfondo';
     }
     previewBrandBackground(data.bg_url || '');
   } catch (error) {
@@ -3143,19 +3146,26 @@ async function uploadBrandBackground() {
   }
 }
 
-async function removeBrandBackground() {
+async function setBrandBackgroundMode(mode) {
+  const none = mode === 'none';
   const proceed = await askConfirm(
-    'Rimuovere lo sfondo?',
-    'Dashboard, report e verifica tornano allo sfondo predefinito del server.',
-    'Rimuovi'
+    none ? 'Togliere lo sfondo?' : 'Usare il predefinito del server?',
+    none
+      ? 'Dashboard, report e verifica del cliente tornano al tema pulito, senza foto ne velo.'
+      : 'Il cliente eredita lo sfondo configurato sul server, se presente.',
+    none ? 'Togli' : 'Usa predefinito'
   );
   if (!proceed) return;
   try {
-    await api('/branding/background', { method: 'DELETE' });
+    const response = await api('/branding/background', {
+      method: 'POST',
+      body: JSON.stringify({ mode: mode })
+    });
+    const data = await response.json();
     const input = document.getElementById('brand-bg-url');
     if (input) input.value = '';
-    previewBrandBackground('');
-    toast('Sfondo rimosso', 'okv');
+    previewBrandBackground(data.bg_url || '');
+    toast(none ? 'Sfondo tolto' : 'Sfondo predefinito', 'okv');
     loadBranding();
   } catch (error) {
     toast('Sfondo: ' + error.message, 'bad');

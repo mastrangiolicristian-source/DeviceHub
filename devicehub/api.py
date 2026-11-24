@@ -272,6 +272,17 @@ def create_app(
             "pv": user.get("password_version"),
         }
 
+    def branding_key(user: dict) -> str:
+        """Tenant del branding: stringa vuota per l'amministratore (globale)."""
+        tenant = tenant_scope(user)
+        return "" if tenant is None else str(tenant)
+
+    def require_branding_role(user: dict) -> None:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(
+                status_code=403, detail="Solo amministratore o responsabile"
+            )
+
     def request_tenant_key(request: Request) -> str:
         """Tenant della sessione, se c'e'. Senza sessione vale il globale ("").
 
@@ -299,8 +310,19 @@ def create_app(
         ).hexdigest()[:20]
 
     def background_url(tenant_key: str) -> str:
-        """Sfondo del tenant: file caricato, URL del cliente o default del server."""
+        """Sfondo effettivo del tenant secondo la sua modalita' esplicita.
+
+        'none' non risale al predefinito: e' il modo per avere il tema pulito
+        anche quando il server configura uno sfondo per tutti.
+        """
         row = store.tenant_branding(tenant_key) or {}
+        mode = str(row.get("bg_mode") or "default")
+        if mode == "none":
+            return ""
+        if mode == "custom" and not row.get("bg_data"):
+            return str(row.get("bg_image") or "")
+        if mode != "custom":
+            return settings.custom_bg_image or ""
         if row.get("bg_data"):
             mime = row.get("bg_mime") or "image/png"
             ext = {
@@ -311,7 +333,7 @@ def create_app(
             slot = tenant_key or "0"
             stamp = background_stamp(tenant_key, row.get("updated_at"))
             return f"/bg/{slot}/{stamp}.{ext}"
-        return str(row.get("bg_image") or settings.custom_bg_image or "")
+        return ""
 
     def cookie_options(request: Request) -> dict:
         forwarded = request.headers.get("x-forwarded-proto", "")
@@ -1510,23 +1532,20 @@ def create_app(
 
     @app.get("/branding")
     def read_branding(user: dict = Depends(current_user)) -> dict:
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
+        key = branding_key(user)
         row = store.tenant_branding(key) or {}
+        bg_mode = str(row.get("bg_mode") or "default")
         return {
             "tenant_key": key,
             "display_name": row.get("display_name") or settings.company,
             "primary_color": row.get("primary_color") or DEFAULT_COLOR,
             "has_logo": bool(row.get("logo")),
             "logo_mime": row.get("logo_mime"),
+            "bg_mode": bg_mode,
             "bg_image": row.get("bg_image") or "",
             "has_bg_file": bool(row.get("bg_data")),
             "bg_url": background_url(key),
-            "bg_default": (
-                settings.custom_bg_image
-                if not (row.get("bg_image") or row.get("bg_data"))
-                else ""
-            ),
+            "bg_default": settings.custom_bg_image if bg_mode == "default" else "",
         }
 
     @app.post("/branding")
@@ -1534,12 +1553,8 @@ def create_app(
         payload: dict, user: dict = Depends(current_user)
     ) -> dict:
         """Nome e colore del report per il cliente dell'utente."""
-        if user["role"] not in ("admin", "manager"):
-            raise HTTPException(
-                status_code=403, detail="Solo amministratore o responsabile"
-            )
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
+        require_branding_role(user)
+        key = branding_key(user)
         name = str(payload.get("display_name") or "").strip()[:80] or None
         raw_color = str(payload.get("primary_color") or "").strip()
         color = normalize_color(raw_color) if raw_color else None
@@ -1562,10 +1577,7 @@ def create_app(
         request: Request, user: dict = Depends(current_user)
     ) -> dict:
         """Logo del report: PNG o JPEG, fino a 512 KB, inviato come corpo."""
-        if user["role"] not in ("admin", "manager"):
-            raise HTTPException(
-                status_code=403, detail="Solo amministratore o responsabile"
-            )
+        require_branding_role(user)
         data = await request.body()
         if len(data) > MAX_LOGO_BYTES:
             raise HTTPException(
@@ -1575,8 +1587,7 @@ def create_app(
         error = check_logo(data, mime)
         if error:
             raise HTTPException(status_code=400, detail=error)
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
+        key = branding_key(user)
         store.save_tenant_logo(key, data, mime, user["username"])
         store.record_admin_action(
             user["username"], "branding_logo", key or "globale", mime
@@ -1585,12 +1596,8 @@ def create_app(
 
     @app.delete("/branding/logo")
     def delete_branding_logo(user: dict = Depends(current_user)) -> dict:
-        if user["role"] not in ("admin", "manager"):
-            raise HTTPException(
-                status_code=403, detail="Solo amministratore o responsabile"
-            )
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
+        require_branding_role(user)
+        key = branding_key(user)
         store.save_tenant_logo(key, None, None, user["username"])
         store.record_admin_action(
             user["username"], "branding_logo", key or "globale", "rimosso"
@@ -1601,26 +1608,44 @@ def create_app(
     def update_branding_background(
         payload: dict, user: dict = Depends(current_user)
     ) -> dict:
-        """Sfondo come URL (http/https, percorso statico o data:image)."""
-        if user["role"] not in ("admin", "manager"):
+        """Modalita' dello sfondo: URL del cliente, predefinito del server o nessuno."""
+        require_branding_role(user)
+        key = branding_key(user)
+        raw_url = str(payload.get("url") or "").strip()
+        mode = str(
+            payload.get("mode") or ("custom" if raw_url else "default")
+        ).strip().lower()
+        if mode not in ("custom", "default", "none"):
             raise HTTPException(
-                status_code=403, detail="Solo amministratore o responsabile"
+                status_code=400, detail="modalita' non valida: usare custom, default o none"
             )
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
-        raw = str(payload.get("url") or "").strip()
-        if raw and not custom_bg_url(raw):
-            raise HTTPException(
-                status_code=400,
-                detail="URL non valido: usare http(s), un percorso o data:image",
-            )
-        store.set_tenant_background_url(key, raw or None, user["username"])
+        if mode == "custom":
+            if not raw_url:
+                raise HTTPException(
+                    status_code=400,
+                    detail="serve un URL, oppure caricare un'immagine",
+                )
+            if not custom_bg_url(raw_url):
+                raise HTTPException(
+                    status_code=400,
+                    detail="URL non valido: usare http(s), un percorso o data:image",
+                )
+        store.set_tenant_background(
+            key,
+            mode,
+            url=raw_url if mode == "custom" else None,
+            updated_by=user["username"],
+        )
         store.record_admin_action(
-            user["username"], "branding_background", key or "globale", raw or "rimosso"
+            user["username"],
+            "branding_background",
+            key or "globale",
+            mode + (" " + raw_url[:60] if raw_url else ""),
         )
         return {
             "status": "success",
-            "bg_image": raw,
+            "bg_mode": mode,
+            "bg_image": raw_url if mode == "custom" else "",
             "bg_url": background_url(key),
         }
 
@@ -1629,10 +1654,7 @@ def create_app(
         request: Request, user: dict = Depends(current_user)
     ) -> dict:
         """Sfondo caricato: PNG, JPEG o WebP fino a 1,5 MB, inviato come corpo."""
-        if user["role"] not in ("admin", "manager"):
-            raise HTTPException(
-                status_code=403, detail="Solo amministratore o responsabile"
-            )
+        require_branding_role(user)
         data = await request.body()
         if len(data) > MAX_BG_BYTES:
             raise HTTPException(
@@ -1642,14 +1664,20 @@ def create_app(
         error = check_background(data, mime)
         if error:
             raise HTTPException(status_code=400, detail=error)
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
-        store.set_tenant_background_file(key, data, mime, user["username"])
+        key = branding_key(user)
+        store.set_tenant_background(
+            key,
+            "custom",
+            data=data,
+            mime=mime,
+            updated_by=user["username"],
+        )
         store.record_admin_action(
             user["username"], "branding_background", key or "globale", mime
         )
         return {
             "status": "success",
+            "bg_mode": "custom",
             "bytes": len(data),
             "mime": mime,
             "bg_url": background_url(key),
@@ -1657,17 +1685,18 @@ def create_app(
 
     @app.delete("/branding/background")
     def delete_branding_background(user: dict = Depends(current_user)) -> dict:
-        if user["role"] not in ("admin", "manager"):
-            raise HTTPException(
-                status_code=403, detail="Solo amministratore o responsabile"
-            )
-        tenant = tenant_scope(user)
-        key = "" if tenant is None else str(tenant)
-        store.clear_tenant_background(key, user["username"])
+        """Torna al predefinito del server; per il tema pulito usare mode=none."""
+        require_branding_role(user)
+        key = branding_key(user)
+        store.set_tenant_background(key, "default", updated_by=user["username"])
         store.record_admin_action(
-            user["username"], "branding_background", key or "globale", "rimosso"
+            user["username"], "branding_background", key or "globale", "default"
         )
-        return {"status": "success", "bg_url": background_url(key)}
+        return {
+            "status": "success",
+            "bg_mode": "default",
+            "bg_url": background_url(key),
+        }
 
     @app.get("/report/{snapshot_id}", response_class=HTMLResponse)
     def report_page(snapshot_id: int) -> str:

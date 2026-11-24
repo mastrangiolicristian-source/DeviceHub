@@ -304,7 +304,9 @@ def test_background_validation_and_roles(tmp_path):
 
 def test_report_page_uses_the_snapshot_tenant_background(tmp_path):
     client, store, _ = build(tmp_path)
-    store.set_tenant_background_url("5", "https://cdn.example.it/cinque.jpg", "admin")
+    store.set_tenant_background(
+        "5", "custom", url="https://cdn.example.it/cinque.jpg", updated_by="admin"
+    )
     tenant_snapshot = store.save_esg_snapshot(
         "2026-03", "5", "{}", "d", None, None, None, "admin"
     )
@@ -333,3 +335,66 @@ def test_server_default_applies_until_the_tenant_sets_its_own(tmp_path):
 
     assert "/statici/mio.jpg" in body_tag(manager.get("/").text)
     assert "/statici/rete.jpg" in body_tag(client.get("/").text)
+
+
+def test_upload_and_url_override_each_other(tmp_path):
+    """La precedenza e' dell'ultimo salvataggio, in entrambe le direzioni."""
+    client, _, _ = build(tmp_path)
+
+    client.post("/branding/background", json={"url": "https://cdn.example.it/uno.jpg"})
+    uploaded = client.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()
+    data = client.get("/branding").json()
+    assert data["bg_mode"] == "custom"
+    assert data["has_bg_file"] is True
+    assert data["bg_image"] == ""
+    assert data["bg_url"] == uploaded["bg_url"]
+    assert "uno.jpg" not in client.get("/").text
+
+    client.post("/branding/background", json={"url": "https://cdn.example.it/due.jpg"})
+    data = client.get("/branding").json()
+    assert data["bg_mode"] == "custom"
+    assert data["has_bg_file"] is False
+    assert data["bg_image"] == "https://cdn.example.it/due.jpg"
+    assert data["bg_url"] == "https://cdn.example.it/due.jpg"
+    assert "due.jpg" in body_tag(client.get("/").text)
+    # il file precedente non e' piu' servibile: l'URL l'ha scavalcato
+    assert client.get(uploaded["bg_url"]).status_code == 404
+
+
+def test_tenant_can_choose_no_background_even_with_server_default(tmp_path):
+    client, store, _ = build(tmp_path, custom_bg_image="/statici/rete.jpg")
+    tenant_id = store.ensure_tenant("Senza Sfondo")
+    store.create_user("capo3", "password-capo-1", "manager", tenant_id)
+    manager = login_as(client.app, "capo3", "password-capo-1")
+
+    # senza scelte: eredita il predefinito del server
+    assert "/statici/rete.jpg" in body_tag(manager.get("/").text)
+
+    assert manager.post(
+        "/branding/background", json={"mode": "none"}
+    ).status_code == 200
+    page = manager.get("/").text
+    assert 'class="has-custom-bg"' not in body_tag(page)
+    assert "rete.jpg" not in page
+    assert 'class="has-custom-bg"' not in body_tag(manager.get("/verify").text)
+    assert manager.get("/branding").json()["bg_mode"] == "none"
+    # gli altri tenant non sono toccati
+    assert "/statici/rete.jpg" in body_tag(client.get("/").text)
+
+    # si torna al predefinito, e poi di nuovo a nessuno
+    manager.post("/branding/background", json={"mode": "default"})
+    assert manager.get("/branding").json()["bg_mode"] == "default"
+    assert "/statici/rete.jpg" in body_tag(manager.get("/").text)
+
+
+def test_background_mode_validation(tmp_path):
+    client, _, _ = build(tmp_path)
+
+    assert client.post(
+        "/branding/background", json={"mode": "spento"}
+    ).status_code == 400
+    assert client.post(
+        "/branding/background", json={"mode": "custom"}
+    ).status_code == 400

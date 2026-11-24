@@ -475,11 +475,14 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
 - Nome, colore e logo del PDF sono **branding per cliente** (`tenant_branding`):
   il logo e' PNG o JPEG fino a 512 KB, salvato nel database. Il cliente senza
   branding usa il nome aziendale e il colore predefinito.
-- Lo **sfondo** e' anch'esso per cliente: URL o immagine PNG/JPEG/WebP fino a
-  1,5 MB caricata dalla scheda Branding, con anteprima. Viene reso dal server
-  nel `<body>` di dashboard, report e verifica del cliente, con un velo del
-  tema che tiene il contrasto dei testi sopra 4.5:1 su qualunque foto. Senza
-  sfondo del cliente vale `DEVICEHUB_CUSTOM_BG_IMAGE`.
+- Lo **sfondo** e' anch'esso per cliente, con tre stati espliciti
+  (`tenant_branding.bg_mode`): `default` eredita `DEVICEHUB_CUSTOM_BG_IMAGE`,
+  `custom` usa l'URL o l'immagine PNG/JPEG/WebP fino a 1,5 MB caricata dalla
+  scheda Branding, `none` lascia il tema pulito e blocca il predefinito del
+  server. L'ultimo salvataggio fra URL e file vince e azzera l'altro. Viene
+  reso dal server nel `<body>` di dashboard, report e verifica del cliente,
+  con un velo del tema che tiene il contrasto dei testi sopra 4.5:1 su
+  qualunque foto.
 - I link hanno un **limite di aperture** (`DEVICEHUB_LINK_MAX_USES`, 25 per
   impostazione) e un **blocco temporaneo** per indirizzo dopo troppi tentativi
   falliti (`DEVICEHUB_LINK_ATTEMPT_LIMIT` in `DEVICEHUB_LINK_BLOCK_MINUTES`).
