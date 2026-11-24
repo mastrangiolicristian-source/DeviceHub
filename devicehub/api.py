@@ -434,7 +434,9 @@ def create_app(
         return Response(
             content=data,
             media_type=row.get("bg_mime") or "image/png",
-            headers={"Cache-Control": "public, max-age=86400"},
+            # Niente cache condivisa: proxy e CDN non devono conservare
+            # l'immagine, e ogni richiesta rivalida lo stato del tenant.
+            headers={"Cache-Control": "private, max-age=0, must-revalidate"},
         )
 
     @app.get("/login", response_class=HTMLResponse)

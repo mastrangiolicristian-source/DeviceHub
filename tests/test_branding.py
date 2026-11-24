@@ -564,7 +564,11 @@ def test_uploaded_background_is_unreachable_while_mode_is_off(tmp_path):
     served = anonymous.get(url)
     assert served.status_code == 200
     assert served.content == PNG
-    assert served.headers["cache-control"] == "public, max-age=86400"
+    cache = served.headers["cache-control"]
+    assert "private" in cache
+    assert "max-age=0" in cache
+    assert "must-revalidate" in cache
+    assert "public" not in cache
 
     client.post("/branding/background", json={"mode": "none"})
     assert anonymous.get(url).status_code == 404
