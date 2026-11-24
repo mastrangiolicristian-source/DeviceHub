@@ -11,7 +11,13 @@ Segnare le caselle man mano; se un controllo non passa, fermarsi li'.
 - [ ] Dominio con record A `api.tuodominio.it` che punta all'IP del VPS (gia' propagato: `dig +short api.tuodominio.it`).
 - [ ] Dominio con record A `gps.tuodominio.it` che punta allo stesso IP.
 - [ ] IP statico e console del provider a portata di mano.
-- [ ] Archivio del codice `devicehub-release.zip` (dalla cartella `dist/`), con il suo `devicehub-release.zip.sha256` per il controllo d'integrità.
+- [ ] Archivio del codice `devicehub-release.zip` (dalla cartella `dist/`), con il suo `devicehub-release.zip.sha256` per il controllo d'integrità: si genera **solo** con lo script standard, da un albero Git pulito.
+
+```bash
+./scripts/build-release.sh
+```
+
+Lo script rifiuta un albero sporco, verifica che l'archivio contenga `devicehub/__main__.py`, `requirements.txt`, `profiles/fmc150.json` e `deploy/devicehub.service` (se ne manca anche uno solo lo scarta e termina in errore), scrive il pacchetto con il suo `.sha256` e fallisce se trova `.env`, `.pem`, `.key`, database `.db`, `artifacts/` o `.venv/`. Il report finale stampa percorso, dimensione e hash.
 - [ ] Password e chiavi generate, non scelte a mano:
 
 ```bash
@@ -36,7 +42,7 @@ sudo apt update && sudo apt install -y python3 python3-venv python3-pip nginx sq
 
 ```bash
 cd /opt/devicehub
-# copiare qui l'archivio (scp o SFTP), poi:
+# copiare qui l'archivio generato da ./scripts/build-release.sh (scp o SFTP), poi:
 sudo -u devicehub unzip -o devicehub-release.zip -d /opt/devicehub
 sudo chown -R devicehub:devicehub /opt/devicehub
 sudo -u devicehub python3 -m venv .venv

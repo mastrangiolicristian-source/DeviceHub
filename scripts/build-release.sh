@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Costruisce l'archivio di rilascio dal commit corrente, con checksum e
-# controlli di igiene: nessun segreto, database o cartella di lavoro locale
-# deve finire nel pacchetto distribuito.
+# Costruisce l'archivio di rilascio dal commit corrente: verifica l'albero
+# Git, controlla i file indispensabili, calcola il checksum e scarta il
+# pacchetto se contiene segreti, database o cartelle di lavoro locali.
 #
 # Uso: ./scripts/build-release.sh
-# Esito 0 = pacchetto pronto in dist/; esito 1 = albero sporco o controllo
-# d'igiene fallito (in quel caso l'archivio viene rimosso).
+# Esito 0 = pacchetto pronto in dist/; esito 1 = albero sporco, file
+# indispensabili mancanti o controllo d'igiene fallito (in quei casi
+# l'archivio viene rimosso).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,14 +17,32 @@ ARCHIVE="$DIST/devicehub-release.zip"
 CHECKSUM="$ARCHIVE.sha256"
 NAME="$(basename "$ARCHIVE")"
 
+# File senza i quali il pacchetto non e' avviabile.
+REQUIRED="
+devicehub/__main__.py
+requirements.txt
+profiles/fmc150.json
+deploy/devicehub.service
+"
+
 # Nomi che non devono mai entrare nel pacchetto.
 FORBIDDEN='(^|/)\.env($|\.)|\.pem$|\.key$|\.db$|\.db-wal$|\.db-shm$|(^|/)artifacts/|(^|/)\.venv/|__pycache__|(^|/)dist/|\.pytest_cache/'
 
+if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
+    RED=$'\033[31m'
+    BOLD=$'\033[1m'
+    RESET=$'\033[0m'
+else
+    RED=''
+    BOLD=''
+    RESET=''
+fi
+
 say() { printf '%s\n' "$*"; }
-fail() { printf 'ERRORE: %s\n' "$*" >&2; exit 1; }
+fail() { printf '%sERRORE: %s%s\n' "$RED" "$*" "$RESET" >&2; exit 1; }
 
 # 1. Albero Git pulito: si rilascia solo cio' che e' committato.
-say "[1/6] Controllo dell'albero Git..."
+say "[1/7] Controllo dell'albero Git..."
 if [ -n "$(git status --porcelain)" ]; then
     git status --short >&2
     fail "l'albero Git non e' pulito: committare o ripristinare le modifiche"
@@ -32,32 +51,15 @@ COMMIT="$(git rev-parse --short HEAD)"
 say "      albero pulito, commit $COMMIT"
 
 # 2. Cartella di uscita.
-say "[2/6] Preparazione di $DIST/..."
+say "[2/7] Preparazione di $DIST/..."
 mkdir -p "$DIST"
 
 # 3. Archivio dal commit corrente (solo file tracciati).
-say "[3/6] Creazione di $ARCHIVE..."
+say "[3/7] Creazione di $ARCHIVE..."
 rm -f "$ARCHIVE" "$CHECKSUM"
 git archive --format=zip -o "$ARCHIVE" HEAD
 [ -s "$ARCHIVE" ] || fail "archivio vuoto: $ARCHIVE"
 
-# 4. Checksum SHA-256 accanto all'archivio.
-say "[4/6] Calcolo del checksum SHA-256..."
-if command -v sha256sum >/dev/null 2>&1; then
-    HASH="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
-elif command -v shasum >/dev/null 2>&1; then
-    HASH="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
-else
-    fail "serve sha256sum oppure shasum"
-fi
-printf '%s  %s\n' "$HASH" "$NAME" > "$CHECKSUM"
-if command -v sha256sum >/dev/null 2>&1; then
-    ( cd "$DIST" && sha256sum -c "$NAME.sha256" >/dev/null ) \
-        || fail "il checksum non corrisponde all'archivio appena creato"
-fi
-
-# 5. Igiene: elenco delle voci e ricerca dei nomi vietati.
-say "[5/6] Controlli di igiene sull'archivio..."
 ENTRIES="$(mktemp)"
 trap 'rm -f "$ENTRIES"' EXIT
 if command -v unzip >/dev/null 2>&1; then
@@ -72,20 +74,60 @@ PY
 else
     fail "serve unzip oppure python3 per leggere l'archivio"
 fi
-
 COUNT="$(wc -l < "$ENTRIES" | tr -d ' ')"
 [ "$COUNT" -gt 0 ] || fail "archivio senza voci"
 
-if OFFENDERS="$(grep -Ei "$FORBIDDEN" "$ENTRIES")"; then
-    printf '%s\n' "$OFFENDERS" >&2
+# 4. Controllo preventivo: i file indispensabili devono essere nell'archivio.
+say "[4/7] Verifica dei file indispensabili..."
+MISSING=''
+for entry in $REQUIRED; do
+    grep -Fxq "$entry" "$ENTRIES" || MISSING="$MISSING $entry"
+done
+if [ -n "$MISSING" ]; then
+    printf '%s%sERRORE: archivio incompleto, file indispensabili mancanti:%s\n' \
+        "$BOLD" "$RED" "$RESET" >&2
+    for entry in $MISSING; do
+        printf '%s  - %s%s\n' "$RED" "$entry" "$RESET" >&2
+    done
+    printf '%sPacchetto scartato: verificare che i file siano tracciati da Git.%s\n' \
+        "$RED" "$RESET" >&2
     rm -f "$ARCHIVE" "$CHECKSUM"
-    fail "l'archivio contiene file che non devono essere distribuiti (rimosso)"
+    exit 1
+fi
+say "      presenti: $(printf '%s' "$REQUIRED" | tr '\n' ' ' | tr -s ' ')"
+
+# 5. Checksum SHA-256 accanto all'archivio.
+say "[5/7] Calcolo del checksum SHA-256..."
+if command -v sha256sum >/dev/null 2>&1; then
+    HASH="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+    HASH="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
+else
+    fail "serve sha256sum oppure shasum"
+fi
+printf '%s  %s\n' "$HASH" "$NAME" > "$CHECKSUM"
+if command -v sha256sum >/dev/null 2>&1; then
+    ( cd "$DIST" && sha256sum -c "$NAME.sha256" >/dev/null ) \
+        || fail "il checksum non corrisponde all'archivio appena creato"
+fi
+
+# 6. Igiene: nessun segreto, database o cartella locale nell'archivio.
+say "[6/7] Controlli di igiene sull'archivio..."
+if OFFENDERS="$(grep -Ei "$FORBIDDEN" "$ENTRIES")"; then
+    printf "%s%sERRORE: l'archivio contiene file che non vanno distribuiti:%s\n" \
+        "$BOLD" "$RED" "$RESET" >&2
+    printf '%s\n' "$OFFENDERS" | while IFS= read -r entry; do
+        printf '%s  - %s%s\n' "$RED" "$entry" "$RESET" >&2
+    done
+    rm -f "$ARCHIVE" "$CHECKSUM"
+    printf '%sPacchetto rimosso.%s\n' "$RED" "$RESET" >&2
+    exit 1
 fi
 say "      nessun .env, .pem, .key, .db/-wal/-shm, artifacts/, .venv/, dist/ o __pycache__"
 
-# 6. Report finale.
+# 7. Report finale.
 BYTES="$(wc -c < "$ARCHIVE" | tr -d ' ')"
-say "[6/6] Pacchetto pronto."
+say "[7/7] Pacchetto pronto."
 say ""
 say "  commit    : $COMMIT"
 say "  archivio  : $ROOT/$ARCHIVE"
