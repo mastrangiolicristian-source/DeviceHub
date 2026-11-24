@@ -143,8 +143,8 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/positions/{imei}/history/export?date=&format=gpx\|kml` | scarica il tracciato grezzo del giorno in GPX o KML |
 | GET | `/alert-rules` | soglie di velocita' e furto effettive |
 | POST | `/alert-rules` | salva soglia e attivazione (`speed`, `theft`) |
-| GET | `/work-hours` | fascia lavorativa del cliente (base dell'accensione fuori orario) |
-| POST | `/work-hours` | salva fascia, fuso e attivazione (admin o manager) |
+| GET | `/work-hours` | lettura delle fasce orarie lavorative del cliente (base dell'accensione fuori orario) |
+| POST | `/work-hours` | configura fascia, fuso e attivazione (admin o manager) |
 | GET | `/maintenance` | interventi con stato e chilometraggio attuale |
 | POST | `/maintenance` | pianifica un intervento (data o km) |
 | POST | `/maintenance/{id}/complete` | chiude un intervento |
@@ -506,19 +506,24 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   allarmi possono partire via email e SMS verso i destinatari del cliente
   (scheda Branding) e restano in dashboard finche' non vengono presi in carico;
   un intervallo minimo per mezzo, allarme e canale evita le raffiche.
-- **Accensione fuori orario**: la fascia lavorativa del cliente (`GET/POST
-  /work-hours`, pannello Regole della scheda SOC) definisce giorni, orari e
-  fuso con la stessa logica dei geofence; la transizione del motore da spento
-  ad acceso fuori fascia apre `IGNITION_OUT_OF_HOURS` (HIGH), uno solo finche'
-  non viene preso in carico. Senza configurazione la regola resta spenta; un
-  cliente senza fascia propria eredita quella globale.
-- Le righe del **SOC** mostrano Street View con la posizione dell'allarme
-  (SOS) o, per gli altri tipi, con l'ultima posizione nota del mezzo: in
-  modalita' privacy la posizione e' NULL e la riga dice "posizione oscurata
-  (privacy)", senza link.
+- **Accensione fuori orario** (`IGNITION_OUT_OF_HOURS`, priorita' HIGH): la
+  fascia lavorativa del cliente (`GET/POST /work-hours`, pannello Regole della
+  scheda SOC) definisce giorni, orari e fuso con la stessa logica dei geofence.
+  La transizione del motore da spento ad acceso (ignition `0 -> 1`) fuori fascia
+  apre l'allarme, con deduplicazione attiva: resta un solo allarme aperto per
+  mezzo finche' non viene preso in carico, quindi nessuna raffica di eventi.
+  Senza configurazione la regola resta spenta; un cliente senza fascia propria
+  eredita quella globale.
+- Le righe del **SOC** mostrano Street View come fallback sicuro sull'ultima
+  posizione nota del veicolo: la posizione dell'allarme vale per l'SOS, per gli
+  altri tipi si usa quella del mezzo. In modalita' privacy GDPR il
+  mascheramento e' automatico (coordinate NULL anche se l'ultima registrazione
+  precede il cambio) e la riga dice "posizione oscurata (privacy)", senza
+  generare link rotti.
 - L'email in `local_preview` e' una consegna registrata come l'SMS simulato:
-  entra nell'outbox, marca l'invio e rispetta
-  `DEVICEHUB_ALERT_COOLDOWN_MINUTES`.
+  entra nell'outbox, marca l'invio e rispetta il timer di cooldown
+  `DEVICEHUB_ALERT_COOLDOWN_MINUTES` (default 10 minuti) senza accumulare lo
+  stesso allarme a ogni record.
 - La scheda **Manutenzione** pianifica interventi con scadenza a data o a
   chilometraggio, mostra lo stato (pianificato, scaduto, completato) e conserva
   chi ha chiuso l'intervento. Un controllo periodico apre `MAINTENANCE_DUE`

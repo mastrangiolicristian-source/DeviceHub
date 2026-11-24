@@ -45,6 +45,14 @@ sudo -u devicehub ./.venv/bin/pip install -r requirements.txt
 
 - [ ] `./.venv/bin/python -c "import cryptography, fastapi; print('ok')"` stampa `ok`.
 - [ ] `ls profiles/fmc150.json deploy/ nginx` (i file di supporto sono presenti).
+- [ ] Nessun database di verifica temporaneo nell'installazione (`artifacts/verify.db`, `.db` di prova o copie locali): l'istanza di produzione deve partire solo dal DB definitivo indicato in `DEVICEHUB_DB`.
+
+```bash
+# deve elencare solo /opt/devicehub/devicehub.db (i backup stanno in backup/)
+sudo -u devicehub find /opt/devicehub -maxdepth 2 -name '*.db' -not -path '*/backup/*'
+```
+
+- [ ] L'archivio distribuito non contiene `artifacts/`: se c'e', rimuoverlo prima del primo avvio (`rm -rf /opt/devicehub/artifacts`).
 
 ## 3. Configurazione
 
@@ -270,6 +278,10 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 
 - [ ] Zona creata con raggio: uscita e ingresso generano un allarme nella scheda SOC.
 - [ ] Regole velocità e furto salvate; un superamento apre un solo allarme finché resta aperto.
+- [ ] Fasce lavorative configurate nella scheda SOC (pannello Regole: giorni, dalle/alle, fuso) e salvate: con il motore spento e poi acceso fuori fascia compare un solo `Accensione fuori orario`, senza duplicati finché l'allarme resta aperto.
+- [ ] Senza fasce configurate (o con la regola disattivata) l'accensione non genera alcun allarme: è il default atteso.
+- [ ] Riga SOC con Street View: il link apre Google Street View per un allarme del mezzo; con privacy attiva la riga mostra "posizione oscurata (privacy)" e nessun link.
+- [ ] Email in `local_preview` ripetuta entro `DEVICEHUB_ALERT_COOLDOWN_MINUTES`: nell'outbox SOC resta una sola riga, come per SMS e voce simulati.
 - [ ] Intervento con data passata risulta "scaduto"; "Completa" lo chiude e resta nello storico.
 - [ ] CSV e XLSX scaricati per flotta, posizioni, tragitti, manutenzione e allarmi; il CSV si apre in Excel con gli accenti corretti.
 - [ ] Pulsante "Tragitti XLSX" nella scheda Mappa: il file contiene inizio, fine, durata, km, velocita' massima e coordinate di partenza/arrivo.
