@@ -67,50 +67,23 @@ unzip -l /opt/devicehub/devicehub-release.zip | grep -E '\.env$|\.pem$|devicehub
 
 ## 3. Configurazione
 
+Lo schema di riferimento e' `.env.example`, incluso nell'archivio: si copia e si
+compilano i segnaposto, senza inventare nomi di variabile. Il database e' un
+percorso di file (`DEVICEHUB_DB`), non una URL: `sqlite:///...` non e' supportato;
+con `DEVICEHUB_UPDATE_URL` vuoto gli aggiornamenti restano manuali (archivio zip).
+
 ```bash
-sudo -u devicehub tee /opt/devicehub/.env >/dev/null <<'EOF'
-DEVICEHUB_DB=/opt/devicehub/devicehub.db
-DEVICEHUB_TCP_HOST=0.0.0.0
-DEVICEHUB_TCP_PORT=5027
-DEVICEHUB_API_HOST=127.0.0.1
-DEVICEHUB_API_PORT=8010
-DEVICEHUB_API_TOKEN=sostituire-con-il-token-generato
-DEVICEHUB_ADMIN_PASSWORD=sostituire-con-la-password-generata
-DEVICEHUB_ADMIN_TENANT=Cliente Uno
-DEVICEHUB_SESSION_SECRET=sostituire-con-il-segreto-generato
-DEVICEHUB_SESSION_TTL_HOURS=12
-DEVICEHUB_MAX_LOGIN_ATTEMPTS=5
-DEVICEHUB_LOCK_MINUTES=15
-DEVICEHUB_LOGIN_IP_ATTEMPT_LIMIT=20
-DEVICEHUB_LOGIN_IP_BLOCK_MINUTES=15
-# 0 = storico illimitato; la retention libera pagine, non il file su disco.
-DEVICEHUB_POSITION_RETENTION_DAYS=0
-DEVICEHUB_ALERT_RETENTION_DAYS=0
-DEVICEHUB_FUEL_L_PER_100KM=8.0
-DEVICEHUB_CO2_KG_PER_LITER=2.65
-DEVICEHUB_SIGNING_KEY=/opt/devicehub/esg-signing-key.pem
-DEVICEHUB_PUBLIC_URL=https://api.tuodominio.it
-DEVICEHUB_REPORT_FROM=report@tuodominio.it
-DEVICEHUB_REPORT_TO=cliente@esempio.it
-DEVICEHUB_SMTP_HOST=smtp.tuodominio.it
-DEVICEHUB_SMTP_PORT=587
-DEVICEHUB_SMTP_USER=report@tuodominio.it
-DEVICEHUB_SMTP_PASSWORD=password-della-casella
-DEVICEHUB_SMTP_STARTTLS=1
-DEVICEHUB_PUBLIC_HOST=gps.tuodominio.it
-DEVICEHUB_PUBLIC_PORT=5027
-DEVICEHUB_APN=inserire.apn
-DEVICEHUB_CODEC=142
-DEVICEHUB_PROFILE=/opt/devicehub/profiles/fmc150.json
-DEVICEHUB_REJECT_UNKNOWN=1
-DEVICEHUB_LOG_IO=0
-EOF
-sudo chmod 600 /opt/devicehub/.env
-sudo chown devicehub:devicehub /opt/devicehub/.env
+cd /opt/devicehub
+sudo -u devicehub cp .env.example .env
+sudo -u devicehub nano .env
+sudo chmod 600 .env
+sudo chown devicehub:devicehub .env
 ```
 
 - [ ] `sudo -u devicehub stat -c '%a %U' /opt/devicehub/.env` mostra `600 devicehub`.
 - [ ] Le tre stringhe `sostituire-...` non compaiono piu': `grep -c sostituire /opt/devicehub/.env` risponde `0`.
+- [ ] Anche gli altri segnaposto del template sono compilati: `grep -nE 'Nome del cliente|inserire\.apn|password-della-casella|tuodominio\.it' /opt/devicehub/.env` non stampa nulla.
+- [ ] `grep -E '^(ENVIRONMENT|DEVICEHUB_DB|DEVICEHUB_API_TOKEN|DEVICEHUB_SESSION_SECRET|DEVICEHUB_SIGNING_KEY)=' /opt/devicehub/.env` elenca tutte e cinque le variabili.
 
 ## 4. Primo avvio e accesso
 
