@@ -176,17 +176,19 @@ function render(data) {
 PAGE = PAGE.replace("</head>", "<style>" + REPORT_CSS + "</style></head>")
 
 
-def render_report_page(settings: Settings, snapshot_id: int) -> str:
+def render_report_page(
+    settings: Settings, snapshot_id: int, bg_url: str = ""
+) -> str:
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__SNAPSHOT_ID__", str(int(snapshot_id)))
         .replace("__DATA_URL__", f"/esg/snapshots/{int(snapshot_id)}")
         .replace("__PDF_URL__", f"/esg/snapshots/{int(snapshot_id)}/pdf")
     )
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)
 
 
-def render_token_page(settings: Settings, token: str) -> str:
+def render_token_page(settings: Settings, token: str, bg_url: str = "") -> str:
     """Report aperto da un link con token: si legge senza account."""
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
@@ -196,7 +198,7 @@ def render_token_page(settings: Settings, token: str) -> str:
             "__PDF_URL__", "/public/report/" + quote(token, safe="") + "/pdf"
         )
     )
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)
 
 
 def render_expired_page(settings: Settings) -> str:
@@ -205,12 +207,14 @@ def render_expired_page(settings: Settings) -> str:
     )
 
 
-def render_unavailable_page(settings: Settings, reason: str) -> str:
+def render_unavailable_page(
+    settings: Settings, reason: str, bg_url: str = ""
+) -> str:
     page = (
         EXPIRED_PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__REASON__", html.escape(reason))
     )
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)
 
 
 EXPIRED_PAGE = """<!DOCTYPE html>

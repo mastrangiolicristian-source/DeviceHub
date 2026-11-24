@@ -671,6 +671,27 @@ PAGE = """<!DOCTYPE html>
           cliente dell'utente e finiscono nel PDF del report. L'anteprima usa
           nome e colore scritti nei campi, anche se non ancora salvati.
         </div>
+        <div class="row" style="margin-top:16px">
+          <label class="sub" for="brand-bg-url">Sfondo</label>
+          <input id="brand-bg-url" placeholder="https://... oppure /statici/sfondo.jpg"
+                 style="width:300px" oninput="previewBrandBackground(this.value.trim())">
+          <button onclick="saveBrandBackground()">Salva URL</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input id="brand-bg-file" type="file" accept="image/png,image/jpeg,image/webp">
+          <button onclick="uploadBrandBackground()">Carica sfondo</button>
+          <button class="danger" onclick="removeBrandBackground()">Rimuovi sfondo</button>
+          <span class="sub" id="brand-bg-note"></span>
+        </div>
+        <div class="bg-preview" id="brand-bg-preview">
+          <span class="bg-preview-chip">Anteprima sfondo</span>
+        </div>
+        <div class="sub" style="margin-top:6px">
+          Sfondo della dashboard, del report e della pagina di verifica del
+          cliente: un URL (http, percorso statico o data:image) oppure
+          un'immagine PNG, JPEG o WebP fino a 1,5 MB. Senza sfondo del cliente
+          vale quello configurato sul server.
+        </div>
       </div>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
@@ -3003,6 +3024,15 @@ async function loadBranding() {
       note.textContent = data.has_logo
         ? 'logo caricato (' + data.logo_mime + ')' : 'nessun logo';
     }
+    const bgInput = document.getElementById('brand-bg-url');
+    if (bgInput) bgInput.value = data.bg_image || '';
+    const bgNote = document.getElementById('brand-bg-note');
+    if (bgNote) {
+      bgNote.textContent = data.has_bg_file ? 'immagine caricata'
+        : (data.bg_image ? 'URL salvato'
+        : (data.bg_default ? 'predefinito del server' : 'nessuno sfondo'));
+    }
+    previewBrandBackground(data.bg_url || '');
   } catch (error) {
     toast('Branding: ' + error.message, 'bad');
   }
@@ -3060,6 +3090,75 @@ async function removeBrandLogo() {
     loadBranding();
   } catch (error) {
     toast('Logo: ' + error.message, 'bad');
+  }
+}
+
+function previewBrandBackground(url) {
+  const box = document.getElementById('brand-bg-preview');
+  if (!box) return;
+  if (url) box.style.setProperty('--bg-preview-image', 'url("' + url + '")');
+  else box.style.removeProperty('--bg-preview-image');
+}
+
+async function saveBrandBackground() {
+  const input = document.getElementById('brand-bg-url');
+  const url = input ? input.value.trim() : '';
+  try {
+    const response = await api('/branding/background', {
+      method: 'POST',
+      body: JSON.stringify({ url: url })
+    });
+    const data = await response.json();
+    toast(url ? 'Sfondo salvato' : 'Sfondo rimosso', 'okv');
+    previewBrandBackground(data.bg_url || '');
+    loadBranding();
+  } catch (error) {
+    toast('Sfondo: ' + error.message, 'bad');
+  }
+}
+
+async function uploadBrandBackground() {
+  const input = document.getElementById('brand-bg-file');
+  const file = input && input.files && input.files[0];
+  if (!file) { toast('Scegli un PNG, JPEG o WebP', 'bad'); return; }
+  if (file.size > 1.5 * 1024 * 1024) { toast('Immagine troppo grande: massimo 1,5 MB', 'bad'); return; }
+  try {
+    const response = await fetch('/branding/background/file', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file
+    });
+    if (!response.ok) {
+      let detail = 'HTTP ' + response.status;
+      try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
+      throw new Error(detail);
+    }
+    const data = await response.json();
+    input.value = '';
+    toast('Sfondo caricato', 'okv');
+    previewBrandBackground(data.bg_url || '');
+    loadBranding();
+  } catch (error) {
+    toast('Sfondo: ' + error.message, 'bad');
+  }
+}
+
+async function removeBrandBackground() {
+  const proceed = await askConfirm(
+    'Rimuovere lo sfondo?',
+    'Dashboard, report e verifica tornano allo sfondo predefinito del server.',
+    'Rimuovi'
+  );
+  if (!proceed) return;
+  try {
+    await api('/branding/background', { method: 'DELETE' });
+    const input = document.getElementById('brand-bg-url');
+    if (input) input.value = '';
+    previewBrandBackground('');
+    toast('Sfondo rimosso', 'okv');
+    loadBranding();
+  } catch (error) {
+    toast('Sfondo: ' + error.message, 'bad');
   }
 }
 
@@ -4465,7 +4564,7 @@ def _pending_tabs() -> str:
     return "\n  ".join(blocks)
 
 
-def render_dashboard(settings: Settings) -> str:
+def render_dashboard(settings: Settings, bg_url: str = "") -> str:
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__TCP_PORT__", str(settings.tcp_port))
@@ -4475,4 +4574,4 @@ def render_dashboard(settings: Settings) -> str:
         .replace("__APN__", html.escape(settings.apn))
         .replace("__PENDING_TABS__", _pending_tabs())
     )
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)

@@ -35,6 +35,7 @@ from .auth import COOKIE_NAME, read_session, sign_session, verify_password
 from .codec12 import block_allowed, relay_command
 from .config import Settings
 from .dashboard import render_dashboard
+from .theme import custom_bg_url
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window, previous_period, report_zone
 from .ingest import DeviceOffline, IngestServer
@@ -56,7 +57,9 @@ from .verticals import VERTICAL_IDS, vertical_details
 from .version import __version__
 from .branding import (
     DEFAULT_COLOR,
+    MAX_BG_BYTES,
     MAX_LOGO_BYTES,
+    check_background,
     check_logo,
     normalize_color,
 )
@@ -269,6 +272,47 @@ def create_app(
             "pv": user.get("password_version"),
         }
 
+    def request_tenant_key(request: Request) -> str:
+        """Tenant della sessione, se c'e'. Senza sessione vale il globale ("").
+
+        Serve alle pagine che vengono rese lato server: il body porta gia' lo
+        sfondo giusto, senza attendere lo script e senza lampi.
+        """
+        token = request.cookies.get(COOKIE_NAME)
+        if not token:
+            return ""
+        data = read_session(token, settings.session_secret)
+        if data is None:
+            return ""
+        user = store.get_user(str(data.get("sub") or ""))
+        if user is None or not user.get("active"):
+            return ""
+        if user["role"] == "admin":
+            return ""
+        return str(user.get("tenant_id") or "")
+
+    def background_stamp(tenant_key: str, updated_at: str | None) -> str:
+        """Firma breve dell'immagine caricata: URL pubblico ma non indovinabile."""
+        message = f"bg|{tenant_key}|{updated_at or ''}".encode()
+        return hmac.new(
+            settings.session_secret.encode(), message, hashlib.sha256
+        ).hexdigest()[:20]
+
+    def background_url(tenant_key: str) -> str:
+        """Sfondo del tenant: file caricato, URL del cliente o default del server."""
+        row = store.tenant_branding(tenant_key) or {}
+        if row.get("bg_data"):
+            mime = row.get("bg_mime") or "image/png"
+            ext = {
+                "image/png": "png",
+                "image/jpeg": "jpg",
+                "image/webp": "webp",
+            }.get(mime, "png")
+            slot = tenant_key or "0"
+            stamp = background_stamp(tenant_key, row.get("updated_at"))
+            return f"/bg/{slot}/{stamp}.{ext}"
+        return str(row.get("bg_image") or settings.custom_bg_image or "")
+
     def cookie_options(request: Request) -> dict:
         forwarded = request.headers.get("x-forwarded-proto", "")
         host = request.headers.get("host", "").split(":")[0]
@@ -331,9 +375,9 @@ def create_app(
     # --- pagine -----------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
-    def dashboard_page() -> str:
+    def dashboard_page(request: Request) -> str:
         """Dashboard operativa unificata (design VisionOS)."""
-        return render_dashboard(settings)
+        return render_dashboard(settings, background_url(request_tenant_key(request)))
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
@@ -349,19 +393,33 @@ def create_app(
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
+    @app.get("/bg/{tenant}/{stamp}.{ext}", include_in_schema=False)
+    def background_image(tenant: str, stamp: str, ext: str) -> Response:
+        """Sfondo caricato dal cliente: pubblico ma con firma, cosi' non si enumera."""
+        key = "" if tenant in ("0", "globale") else tenant
+        row = store.tenant_branding(key) or {}
+        data = row.get("bg_data")
+        if not data or stamp != background_stamp(key, row.get("updated_at")):
+            raise HTTPException(status_code=404, detail="sfondo inesistente")
+        return Response(
+            content=data,
+            media_type=row.get("bg_mime") or "image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     @app.get("/login", response_class=HTMLResponse)
-    def login_page() -> str:
-        return render_login(settings)
+    def login_page(request: Request) -> str:
+        return render_login(settings, background_url(request_tenant_key(request)))
 
     @app.get("/verify", response_class=HTMLResponse)
-    def verify_page() -> str:
+    def verify_page(request: Request) -> str:
         """Verifica pubblica di un file esportato, interamente nel browser."""
-        return render_verify_page(settings)
+        return render_verify_page(settings, background_url(request_tenant_key(request)))
 
     @app.get("/controllo", response_class=HTMLResponse)
-    def control_page() -> str:
+    def control_page(request: Request) -> str:
         """Pagina di controllo essenziale: dispositivi, blocco, provisioning."""
-        return render_control_page(settings)
+        return render_control_page(settings, background_url(request_tenant_key(request)))
 
     @app.get("/health")
     def health() -> dict:
@@ -1327,10 +1385,7 @@ def create_app(
         ip = client_ip(request)
         if store.link_blocked(ip):
             return HTMLResponse(
-                render_unavailable_page(
-                    settings,
-                    "Troppi tentativi da questo indirizzo: riprovare tra qualche minuto.",
-                ),
+                render_unavailable_page(settings, "Troppi tentativi da questo indirizzo: riprovare tra qualche minuto.", background_url("")),
                 status_code=429,
             )
         token_row = resolve_link(store, token)
@@ -1339,22 +1394,19 @@ def create_app(
                 ip, settings.link_attempt_limit, settings.link_block_minutes
             )
             return HTMLResponse(
-                render_unavailable_page(
-                    settings, "Il collegamento non esiste o e' scaduto."
-                ),
+                render_unavailable_page(settings, "Il collegamento non esiste o e' scaduto.", background_url("")),
                 status_code=404,
             )
         limit = token_row.get("max_uses") or settings.link_max_uses
         if token_row["used_count"] >= limit:
             return HTMLResponse(
-                render_unavailable_page(
-                    settings,
-                    "Il link ha raggiunto il numero massimo di aperture: chiedere un nuovo link.",
-                ),
+                render_unavailable_page(settings, "Il link ha raggiunto il numero massimo di aperture: chiedere un nuovo link.", background_url("")),
                 status_code=410,
             )
         store.clear_link_failures(ip)
-        return HTMLResponse(render_token_page(settings, token))
+        row = store.esg_snapshot(token_row["snapshot_id"])
+        key = str(row["tenant_key"]) if row else ""
+        return HTMLResponse(render_token_page(settings, token, background_url(key)))
 
     @app.get("/esg/snapshots/{snapshot_id}/pdf")
     def export_esg_pdf(
@@ -1467,6 +1519,14 @@ def create_app(
             "primary_color": row.get("primary_color") or DEFAULT_COLOR,
             "has_logo": bool(row.get("logo")),
             "logo_mime": row.get("logo_mime"),
+            "bg_image": row.get("bg_image") or "",
+            "has_bg_file": bool(row.get("bg_data")),
+            "bg_url": background_url(key),
+            "bg_default": (
+                settings.custom_bg_image
+                if not (row.get("bg_image") or row.get("bg_data"))
+                else ""
+            ),
         }
 
     @app.post("/branding")
@@ -1537,10 +1597,84 @@ def create_app(
         )
         return {"status": "success", "has_logo": False}
 
+    @app.post("/branding/background")
+    def update_branding_background(
+        payload: dict, user: dict = Depends(current_user)
+    ) -> dict:
+        """Sfondo come URL (http/https, percorso statico o data:image)."""
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(
+                status_code=403, detail="Solo amministratore o responsabile"
+            )
+        tenant = tenant_scope(user)
+        key = "" if tenant is None else str(tenant)
+        raw = str(payload.get("url") or "").strip()
+        if raw and not custom_bg_url(raw):
+            raise HTTPException(
+                status_code=400,
+                detail="URL non valido: usare http(s), un percorso o data:image",
+            )
+        store.set_tenant_background_url(key, raw or None, user["username"])
+        store.record_admin_action(
+            user["username"], "branding_background", key or "globale", raw or "rimosso"
+        )
+        return {
+            "status": "success",
+            "bg_image": raw,
+            "bg_url": background_url(key),
+        }
+
+    @app.post("/branding/background/file")
+    async def upload_branding_background(
+        request: Request, user: dict = Depends(current_user)
+    ) -> dict:
+        """Sfondo caricato: PNG, JPEG o WebP fino a 1,5 MB, inviato come corpo."""
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(
+                status_code=403, detail="Solo amministratore o responsabile"
+            )
+        data = await request.body()
+        if len(data) > MAX_BG_BYTES:
+            raise HTTPException(
+                status_code=413, detail="immagine troppo grande: massimo 1,5 MB"
+            )
+        mime = (request.headers.get("content-type") or "").split(";")[0].strip()
+        error = check_background(data, mime)
+        if error:
+            raise HTTPException(status_code=400, detail=error)
+        tenant = tenant_scope(user)
+        key = "" if tenant is None else str(tenant)
+        store.set_tenant_background_file(key, data, mime, user["username"])
+        store.record_admin_action(
+            user["username"], "branding_background", key or "globale", mime
+        )
+        return {
+            "status": "success",
+            "bytes": len(data),
+            "mime": mime,
+            "bg_url": background_url(key),
+        }
+
+    @app.delete("/branding/background")
+    def delete_branding_background(user: dict = Depends(current_user)) -> dict:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(
+                status_code=403, detail="Solo amministratore o responsabile"
+            )
+        tenant = tenant_scope(user)
+        key = "" if tenant is None else str(tenant)
+        store.clear_tenant_background(key, user["username"])
+        store.record_admin_action(
+            user["username"], "branding_background", key or "globale", "rimosso"
+        )
+        return {"status": "success", "bg_url": background_url(key)}
+
     @app.get("/report/{snapshot_id}", response_class=HTMLResponse)
     def report_page(snapshot_id: int) -> str:
         """Report mensile congelato, stampabile."""
-        return render_report_page(settings, snapshot_id)
+        row = store.esg_snapshot(snapshot_id)
+        key = str(row["tenant_key"]) if row else ""
+        return render_report_page(settings, snapshot_id, background_url(key))
 
     # --- aggiornamenti della piattaforma --------------------------------
 

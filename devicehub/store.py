@@ -182,6 +182,10 @@ CREATE TABLE IF NOT EXISTS tenant_branding (
     primary_color TEXT,
     logo          BLOB,
     logo_mime     TEXT,
+    -- Sfondo della dashboard: un URL, oppure i byte dell'immagine caricata.
+    bg_image      TEXT,
+    bg_data       BLOB,
+    bg_mime       TEXT,
     updated_at    TEXT,
     updated_by    TEXT
 );
@@ -428,6 +432,11 @@ class TelemetryStore:
     def _add_missing_columns(self, conn: sqlite3.Connection) -> None:
         """Migrazioni idempotenti per i database creati da versioni precedenti."""
         migrations = {
+            "tenant_branding": {
+                "bg_image": "TEXT",
+                "bg_data": "BLOB",
+                "bg_mime": "TEXT",
+            },
             "geofences": {
                 "shape": "TEXT NOT NULL DEFAULT 'circle'",
                 "geometry_json": "TEXT NOT NULL DEFAULT '[]'",
@@ -1078,6 +1087,55 @@ class TelemetryStore:
                 " updated_at = excluded.updated_at,"
                 " updated_by = excluded.updated_by",
                 (tenant_key, logo, mime, _utcnow(), updated_by),
+            )
+
+    def set_tenant_background_url(
+        self, tenant_key: str, url: str | None, updated_by: str | None
+    ) -> None:
+        """Imposta lo sfondo come URL e scarta un eventuale file caricato."""
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_branding (tenant_key, bg_image, bg_data,"
+                " bg_mime, updated_at, updated_by) VALUES (?, ?, NULL, NULL, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " bg_image = excluded.bg_image, bg_data = NULL, bg_mime = NULL,"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (tenant_key, url, _utcnow(), updated_by),
+            )
+
+    def set_tenant_background_file(
+        self,
+        tenant_key: str,
+        data: bytes | None,
+        mime: str | None,
+        updated_by: str | None,
+    ) -> None:
+        """Imposta lo sfondo come immagine caricata, scartando l'URL salvato."""
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_branding (tenant_key, bg_image, bg_data,"
+                " bg_mime, updated_at, updated_by) VALUES (?, NULL, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " bg_image = NULL, bg_data = excluded.bg_data,"
+                " bg_mime = excluded.bg_mime,"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (tenant_key, data, mime, _utcnow(), updated_by),
+            )
+
+    def clear_tenant_background(
+        self, tenant_key: str, updated_by: str | None
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_branding (tenant_key, bg_image, bg_data,"
+                " bg_mime, updated_at, updated_by) VALUES (?, NULL, NULL, NULL, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " bg_image = NULL, bg_data = NULL, bg_mime = NULL,"
+                " updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (tenant_key, _utcnow(), updated_by),
             )
 
     def touch_report_token(self, token_hash: str) -> None:

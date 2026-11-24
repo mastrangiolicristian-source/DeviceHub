@@ -221,3 +221,115 @@ def test_branding_is_per_tenant(tmp_path):
 
     assert manager.get("/branding").json()["display_name"] == "Cliente Due Trasporti"
     assert client.get("/branding").json()["display_name"] == settings.company
+
+
+def login_as(app, username: str, password: str) -> TestClient:
+    client = TestClient(app)
+    assert client.post(
+        "/auth/login", json={"username": username, "password": password}
+    ).status_code == 200
+    return client
+
+
+def body_tag(page: str) -> str:
+    return page.split("<body", 1)[1].split(">", 1)[0]
+
+
+def test_background_is_per_tenant_and_rendered_by_the_server(tmp_path):
+    client, store, _ = build(tmp_path)
+    tenant_id = store.ensure_tenant("Cliente Sfondo")
+    store.create_user("capo", "password-capo-1", "manager", tenant_id)
+    manager = login_as(client.app, "capo", "password-capo-1")
+
+    saved = manager.post("/branding/background", json={"url": "/statici/cliente.jpg"})
+
+    assert saved.status_code == 200
+    assert saved.json()["bg_image"] == "/statici/cliente.jpg"
+    page = manager.get("/").text
+    assert 'class="has-custom-bg"' in body_tag(page)
+    assert "/statici/cliente.jpg" in body_tag(page)
+    # l'amministratore (tenant globale) non vede lo sfondo del cliente
+    assert "cliente.jpg" not in client.get("/").text
+    # ne' la pagina pubblica senza sessione
+    assert "cliente.jpg" not in client.get("/verify").text
+    # il cliente lo vede anche su /verify con la sua sessione
+    assert "/statici/cliente.jpg" in body_tag(manager.get("/verify").text)
+
+
+def test_uploaded_background_is_served_publicly_with_a_signature(tmp_path):
+    client, store, _ = build(tmp_path)
+
+    uploaded = client.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    )
+
+    assert uploaded.status_code == 200
+    url = uploaded.json()["bg_url"]
+    assert url.startswith("/bg/0/")
+    served = TestClient(client.app).get(url)
+    assert served.status_code == 200
+    assert served.content == PNG
+    assert served.headers["content-type"] == "image/png"
+    assert url in client.get("/").text
+    assert client.get("/bg/0/00000000000000000000.png").status_code == 404
+
+    removed = client.delete("/branding/background")
+    assert removed.status_code == 200
+    assert 'class="has-custom-bg"' not in body_tag(client.get("/").text)
+
+
+def test_background_validation_and_roles(tmp_path):
+    client, store, _ = build(tmp_path)
+
+    assert client.post(
+        "/branding/background", json={"url": "javascript:alert(1)"}
+    ).status_code == 400
+    assert client.post(
+        "/branding/background/file", content=b"x" * 10,
+        headers={"Content-Type": "text/plain"},
+    ).status_code == 400
+    assert client.post(
+        "/branding/background/file", content=b"x" * (1537 * 1024),
+        headers={"Content-Type": "image/png"},
+    ).status_code == 413
+
+    store.create_user("occhio", "password-viewer-1", "viewer")
+    viewer = login_as(client.app, "occhio", "password-viewer-1")
+    assert viewer.post("/branding/background", json={"url": "/x.jpg"}).status_code == 403
+    assert viewer.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).status_code == 403
+    assert viewer.delete("/branding/background").status_code == 403
+
+
+def test_report_page_uses_the_snapshot_tenant_background(tmp_path):
+    client, store, _ = build(tmp_path)
+    store.set_tenant_background_url("5", "https://cdn.example.it/cinque.jpg", "admin")
+    tenant_snapshot = store.save_esg_snapshot(
+        "2026-03", "5", "{}", "d", None, None, None, "admin"
+    )
+    global_snapshot = store.save_esg_snapshot(
+        "2026-04", "", "{}", "d2", None, None, None, "admin"
+    )
+
+    tenant_page = client.get(f"/report/{tenant_snapshot}").text
+    global_page = client.get(f"/report/{global_snapshot}").text
+
+    assert 'class="has-custom-bg"' in body_tag(tenant_page)
+    assert "cinque.jpg" in body_tag(tenant_page)
+    assert 'class="has-custom-bg"' not in body_tag(global_page)
+
+
+def test_server_default_applies_until_the_tenant_sets_its_own(tmp_path):
+    client, store, _ = build(tmp_path, custom_bg_image="/statici/rete.jpg")
+    tenant_id = store.ensure_tenant("Con Sfondo")
+    store.create_user("capo2", "password-capo-1", "manager", tenant_id)
+    manager = login_as(client.app, "capo2", "password-capo-1")
+
+    assert "/statici/rete.jpg" in body_tag(client.get("/").text)
+    assert "/statici/rete.jpg" in body_tag(manager.get("/").text)
+
+    manager.post("/branding/background", json={"url": "/statici/mio.jpg"})
+
+    assert "/statici/mio.jpg" in body_tag(manager.get("/").text)
+    assert "/statici/rete.jpg" in body_tag(client.get("/").text)

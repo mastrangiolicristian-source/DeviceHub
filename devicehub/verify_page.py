@@ -273,6 +273,6 @@ window.addEventListener('DOMContentLoaded', wire);
 PAGE = PAGE.replace("</head>", "<style>" + VERIFY_CSS + "</style></head>")
 
 
-def render_verify_page(settings: Settings) -> str:
+def render_verify_page(settings: Settings, bg_url: str = "") -> str:
     page = PAGE.replace("__COMPANY__", html.escape(settings.company))
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)

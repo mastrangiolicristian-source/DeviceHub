@@ -617,6 +617,24 @@ BASE_CSS = TOKENS + """
 
 
 DASHBOARD_CSS = BASE_CSS + """
+  /* ===== Anteprima dello sfondo nelle impostazioni del cliente ===== */
+  .bg-preview {
+    --preview-veil:rgba(232,255,242,.62);
+    margin-top:12px; height:132px; border-radius:18px; overflow:hidden;
+    border:1px solid var(--glass-line); background-color:var(--surface);
+    background-image:
+      linear-gradient(var(--preview-veil), var(--preview-veil)),
+      var(--bg-preview-image, none);
+    background-size:cover; background-position:center;
+    display:flex; align-items:flex-end; padding:10px 12px;
+  }
+  body.dark .bg-preview { --preview-veil:rgba(16,19,26,.6); }
+  .bg-preview-chip {
+    padding:6px 12px; border-radius:12px; font-size:11.5px;
+    background:var(--surface); border:1px solid var(--glass-line);
+    color:var(--text); backdrop-filter:blur(10px);
+  }
+
   /* ===== Shell: sidebar fluttuante + area di lavoro ===== */
   .app-shell { display:flex; align-items:stretch; min-height:100vh; }
   .workspace { flex:1; min-width:0; display:flex; flex-direction:column; }
@@ -1651,7 +1669,7 @@ EXPIRED_CSS = BASE_CSS + """
 _CUSTOM_BG_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
-def _custom_bg_url(raw: str) -> str:
+def custom_bg_url(raw: str) -> str:
     """URL utilizzabile in ``url("...")``, oppure vuoto se non e' un'immagine.
 
     Accetta URL assoluti (http/https), protocollo-relativi (//cdn/...),
@@ -1679,14 +1697,15 @@ def _custom_bg_url(raw: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def custom_bg_attrs(settings: object) -> str:
-    """Attributi del <body> per lo sfondo aziendale configurato lato server.
+def custom_bg_attrs(raw: str) -> str:
+    """Attributi del <body> per lo sfondo aziendale gia' risolto lato server.
 
     La classe ``has-custom-bg`` viaggia nell'HTML: il primo paint ha gia' foto
     e velo (niente lampo senza sfondo) e il livello funziona anche sulle pagine
-    pubbliche che non caricano lo script del tema.
+    pubbliche che non caricano lo script del tema. ``raw`` e' l'URL scelto per
+    il tenant attivo (o il valore predefinito del server).
     """
-    url = _custom_bg_url(str(getattr(settings, "custom_bg_image", "") or ""))
+    url = custom_bg_url(raw)
     if not url:
         return ""
     return (
@@ -1696,9 +1715,9 @@ def custom_bg_attrs(settings: object) -> str:
     )
 
 
-def with_custom_bg(page: str, settings: object) -> str:
+def with_custom_bg(page: str, bg_url: str = "") -> str:
     """Inserisce gli attributi dello sfondo nel primo <body> della pagina."""
-    attrs = custom_bg_attrs(settings)
+    attrs = custom_bg_attrs(bg_url)
     if not attrs:
         return page
     return page.replace("<body>", "<body" + attrs + ">", 1)

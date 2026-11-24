@@ -294,7 +294,7 @@ window.addEventListener('load', function () {
 """
 
 
-def render_control_page(settings: Settings) -> str:
+def render_control_page(settings: Settings, bg_url: str = "") -> str:
     page = (
         PAGE.replace("__TCP_PORT__", str(settings.tcp_port))
         .replace("__API_PORT__", str(settings.api_port))
@@ -303,7 +303,7 @@ def render_control_page(settings: Settings) -> str:
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))
     )
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)
 
 
 LOGIN_PAGE = """<!DOCTYPE html>
@@ -367,6 +367,6 @@ LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + "</style></he
 LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_JS__", THEME_JS)
 
 
-def render_login(settings: Settings) -> str:
+def render_login(settings: Settings, bg_url: str = "") -> str:
     page = LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
-    return with_custom_bg(page, settings)
+    return with_custom_bg(page, bg_url)

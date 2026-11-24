@@ -199,7 +199,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_FUEL_L_PER_100KM` | `8.0` | consumo usato dalla stima ESG |
 | `DEVICEHUB_CO2_KG_PER_LITER` | `2.65` | fattore di emissione del gasolio |
 | `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome mostrato nella dashboard |
-| `DEVICEHUB_CUSTOM_BG_IMAGE` | vuoto | sfondo aziendale: URL dell'immagine dietro il vetro, con velo del tema e pannelli piu' densi; la classe arriva nell'HTML, anche su `/report` e `/verify` |
+| `DEVICEHUB_CUSTOM_BG_IMAGE` | vuoto | sfondo predefinito del server; ogni cliente puo' impostarne uno proprio in Branding (URL o immagine fino a 1,5 MB) |
 | `DEVICEHUB_UPDATE_URL` | vuoto | manifest JSON del canale di rilascio (`http(s)` o `file://`) |
 | `DEVICEHUB_UPDATE_DIR` | cartella dell'app | destinazione dei file del pacchetto, per installazioni separate |
 | `DEVICEHUB_SIGNING_KEY` | accanto al database | chiave privata Ed25519 per firmare gli snapshot: va salvata nei backup |
@@ -475,6 +475,11 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
 - Nome, colore e logo del PDF sono **branding per cliente** (`tenant_branding`):
   il logo e' PNG o JPEG fino a 512 KB, salvato nel database. Il cliente senza
   branding usa il nome aziendale e il colore predefinito.
+- Lo **sfondo** e' anch'esso per cliente: URL o immagine PNG/JPEG/WebP fino a
+  1,5 MB caricata dalla scheda Branding, con anteprima. Viene reso dal server
+  nel `<body>` di dashboard, report e verifica del cliente, con un velo del
+  tema che tiene il contrasto dei testi sopra 4.5:1 su qualunque foto. Senza
+  sfondo del cliente vale `DEVICEHUB_CUSTOM_BG_IMAGE`.
 - I link hanno un **limite di aperture** (`DEVICEHUB_LINK_MAX_USES`, 25 per
   impostazione) e un **blocco temporaneo** per indirizzo dopo troppi tentativi
   falliti (`DEVICEHUB_LINK_ATTEMPT_LIMIT` in `DEVICEHUB_LINK_BLOCK_MINUTES`).

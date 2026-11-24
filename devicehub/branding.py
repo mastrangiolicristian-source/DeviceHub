@@ -10,8 +10,13 @@ import re
 
 DEFAULT_COLOR = "#0e7490"
 MAX_LOGO_BYTES = 512 * 1024
+MAX_BG_BYTES = 1536 * 1024
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 LOGO_MAGIC = {
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "image/jpeg": b"\xff\xd8",
+}
+BG_MAGIC = {
     "image/png": b"\x89PNG\r\n\x1a\n",
     "image/jpeg": b"\xff\xd8",
 }
@@ -20,6 +25,24 @@ LOGO_MAGIC = {
 def normalize_color(value: str | None) -> str | None:
     if value and COLOR_RE.match(value.strip()):
         return value.strip().lower()
+    return None
+
+
+def check_background(data: bytes, mime: str) -> str | None:
+    """Restituisce un messaggio di errore, oppure None se lo sfondo va bene."""
+    if not data:
+        return "immagine vuota"
+    if len(data) > MAX_BG_BYTES:
+        return "immagine troppo grande: massimo 1,5 MB"
+    if mime == "image/webp":
+        if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            return "il contenuto del file non corrisponde al formato dichiarato"
+        return None
+    magic = BG_MAGIC.get(mime)
+    if magic is None:
+        return "formato non supportato: usare PNG, JPEG o WebP"
+    if not data.startswith(magic):
+        return "il contenuto del file non corrisponde al formato dichiarato"
     return None
 
 

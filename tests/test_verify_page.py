@@ -84,7 +84,6 @@ def test_background_url_accepts_real_image_locations():
     """Assoluti, protocollo-relativi, percorsi statici e data:image passano."""
     from devicehub.theme import custom_bg_attrs
 
-    settings = replace(Settings.from_env(), custom_bg_image="")
     for value in (
         "https://cdn.example.it/sfondo.jpg?a=1&b=2",
         "http://10.0.0.5:8000/img/sfondo.png",
@@ -93,7 +92,7 @@ def test_background_url_accepts_real_image_locations():
         "statici/sfondo.webp",
         "data:image/png;base64,iVBORw0KGgo=",
     ):
-        attrs = custom_bg_attrs(replace(settings, custom_bg_image=value))
+        attrs = custom_bg_attrs(value)
         assert 'class="has-custom-bg"' in attrs, value
         assert value.replace("&", "&amp;") in attrs, value
 
@@ -101,7 +100,6 @@ def test_background_url_accepts_real_image_locations():
 def test_background_url_rejects_non_image_values():
     from devicehub.theme import custom_bg_attrs
 
-    settings = replace(Settings.from_env(), custom_bg_image="")
     for value in (
         "javascript:alert(1)",
         "file:///etc/passwd",
@@ -110,4 +108,4 @@ def test_background_url_rejects_non_image_values():
         "url(x);background:red",
         "   ",
     ):
-        assert custom_bg_attrs(replace(settings, custom_bg_image=value)) == "", value
+        assert custom_bg_attrs(value) == "", value
