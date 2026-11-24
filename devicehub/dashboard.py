@@ -835,6 +835,19 @@ PAGE = """<!DOCTYPE html>
           <label class="sub"><input type="checkbox" id="rule-theft-on"> furto oltre</label>
           <input id="rule-theft" type="number" min="1" max="200" value="5" style="width:70px"> km/h a motore spento
         </div>
+        <div class="row" style="margin-top:10px">
+          <label class="sub"><input type="checkbox" id="hours-on"> accensione fuori orario</label>
+          <label class="sub"><input type="checkbox" id="hours-weekdays" checked> Lun–Ven</label>
+          <label class="sub"><input type="checkbox" id="hours-weekend"> weekend</label>
+          <label class="sub">dalle <input id="hours-from" type="time" value="08:00" style="width:100px"></label>
+          <label class="sub">alle <input id="hours-to" type="time" value="18:00" style="width:100px"></label>
+          <select id="hours-tz" title="fuso orario della fascia lavorativa">
+            <option value="Europe/Rome">Europe/Rome</option>
+            <option value="Europe/Zurich">Europe/Zurich</option>
+            <option value="UTC">UTC</option>
+          </select>
+          <button class="ok" onclick="saveWorkHours()">Salva fascia</button>
+        </div>
         <div class="sub" style="margin-top:8px">
           Il furto e' un'euristica: movimento con accensione spenta oltre la
           soglia. Le regole valgono per il cliente e aprono un allarme; i canali
@@ -1152,7 +1165,7 @@ function showTab(id, button) {
     }
   }
   if (id === 'tab-fleet') { loadFuel(); }
-  if (id === 'tab-soc') { loadAlerts(); loadAudit(); loadNotificationOutbox(); loadGeofences(); loadAlertRules(); }
+  if (id === 'tab-soc') { loadAlerts(); loadAudit(); loadNotificationOutbox(); loadGeofences(); loadAlertRules(); loadWorkHours(); }
   if (id === 'tab-maintenance') { loadMaintenance(); }
   if (id === 'tab-safety') { loadSafety(); }
   if (id === 'tab-guida') { loadDriving(); }
@@ -2544,6 +2557,48 @@ async function logout() {
   window.location.href = '/login';
 }
 
+const ALERT_KIND_LABELS = {
+  SOS: 'SOS',
+  JAMMING: 'Jamming GPS/GSM',
+  UNPLUG: 'Taglio alimentazione',
+  THEFT: 'Furto (movimento a motore spento)',
+  FUEL_THEFT: 'Calo carburante',
+  SPEED: 'Velocità',
+  GEOFENCE_ENTER: 'Ingresso zona',
+  GEOFENCE_EXIT: 'Uscita zona',
+  GEOFENCE_CROSS: 'Attraversamento confine',
+  IGNITION_OUT_OF_HOURS: 'Accensione fuori orario',
+  HARSH_ACCEL: 'Accelerazione brusca',
+  HARSH_BRAKE: 'Frenata brusca',
+  SAFETY: 'Non conformità sicurezza',
+  MAINTENANCE_DUE: 'Manutenzione scaduta'
+};
+
+function alertKindLabel(kind) {
+  return ALERT_KIND_LABELS[kind] || kind;
+}
+
+const ALERT_POSITION_KINDS = [
+  'SOS', 'SPEED', 'THEFT', 'FUEL_THEFT', 'JAMMING', 'UNPLUG',
+  'GEOFENCE_ENTER', 'GEOFENCE_EXIT', 'GEOFENCE_CROSS', 'IGNITION_OUT_OF_HOURS'
+];
+
+function alertPosition(alert) {
+  // L'allarme conserva la posizione solo per SOS: per gli altri vale l'ultima
+  // posizione nota del mezzo, che in modalita' privacy e' NULL.
+  if (hasCoordinates(alert.latitude, alert.longitude)) {
+    return { lat: alert.latitude, lon: alert.longitude, privacy: false };
+  }
+  const device = devices.find(function (item) { return item.imei === alert.imei; });
+  // Con la privacy attiva non si usa nessuna coordinata del mezzo, nemmeno
+  // quella precedente al cambio: la riga resta senza link.
+  if (device && device.privacy_mode) return { lat: null, lon: null, privacy: true };
+  if (device && hasCoordinates(device.latitude, device.longitude)) {
+    return { lat: device.latitude, lon: device.longitude, privacy: false };
+  }
+  return { lat: null, lon: null, privacy: false };
+}
+
 async function loadAlerts() {
   const openOnly = document.getElementById('soc-open').checked;
   try {
@@ -2558,6 +2613,7 @@ async function loadAlerts() {
     const body = document.getElementById('soc-body');
     body.textContent = '';
     payload.alerts.forEach(function (alert) {
+      const position = alertPosition(alert);
       const health = alert.acknowledged_at
         ? el('span', { class: 'muted', text: alert.acknowledged_by || 'preso in carico' })
         : el('button', { class: 'ok tiny', text: 'Prendi in carico',
@@ -2566,16 +2622,17 @@ async function loadAlerts() {
         el('td', { class: 'muted', text: '#' + alert.id }),
         el('td', { class: 'muted', text: String(alert.created_at || '').replace('T', ' ') }),
         el('td', { text: alert.plate || alert.imei }),
-        el('td', { text: alert.kind }),
+        el('td', { text: alertKindLabel(alert.kind) }),
         el('td', {}, [el('span', { class: 'badge warn', text: alert.severity })]),
         el('td', { text: alert.detail || '' }),
         el('td', {}, [el('div', { class: 'row', style: 'gap:6px' }, [
           health,
-          hasCoordinates(alert.latitude, alert.longitude)
-            ? el('a', { class: 'tiny', href: streetViewUrl(alert.latitude, alert.longitude),
+          hasCoordinates(position.lat, position.lon)
+            ? el('a', { class: 'tiny', href: streetViewUrl(position.lat, position.lon),
                         target: '_blank', rel: 'noopener', text: 'Street View' })
-            : ['SOS', 'THEFT', 'FUEL_THEFT', 'JAMMING', 'UNPLUG'].indexOf(alert.kind) !== -1
-              ? el('span', { class: 'muted', text: 'posizione non disponibile' })
+            : ALERT_POSITION_KINDS.indexOf(alert.kind) !== -1
+              ? el('span', { class: 'muted', text: position.privacy
+                  ? 'posizione oscurata (privacy)' : 'posizione non disponibile' })
               : ''
         ])])
       ]));
@@ -3582,6 +3639,62 @@ async function saveAlertRules() {
     loadAlertRules();
   } catch (error) {
     toast('Regole: ' + error.message, 'bad');
+  }
+}
+
+async function loadWorkHours() {
+  if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'manager')) return;
+  try {
+    const response = await api('/work-hours');
+    const payload = await response.json();
+    const hours = payload.work_hours || {};
+    document.getElementById('hours-on').checked = Boolean(hours.enabled);
+    document.getElementById('hours-tz').value = hours.timezone || 'Europe/Rome';
+    const windows = hours.schedule || [];
+    const weekdays = windows.find(function (w) { return (w.days || []).indexOf(0) !== -1; });
+    const weekend = windows.find(function (w) { return (w.days || []).indexOf(5) !== -1; });
+    document.getElementById('hours-weekdays').checked = Boolean(weekdays);
+    document.getElementById('hours-weekend').checked = Boolean(weekend);
+    if (weekdays) {
+      document.getElementById('hours-from').value = weekdays.start;
+      document.getElementById('hours-to').value =
+        weekdays.end === '24:00' ? '00:00' : weekdays.end;
+    }
+  } catch (error) {
+    toast('Fascia lavorativa: ' + error.message, 'bad');
+  }
+}
+
+function workHoursSchedule() {
+  const weekdays = document.getElementById('hours-weekdays').checked;
+  const weekend = document.getElementById('hours-weekend').checked;
+  const from = document.getElementById('hours-from').value;
+  const to = document.getElementById('hours-to').value;
+  if (!weekdays && !weekend) throw new Error('Seleziona almeno un giorno');
+  if (!from || !to) throw new Error('Indica ora di inizio e fine');
+  const windows = [];
+  if (weekdays) windows.push({ days: [0, 1, 2, 3, 4], start: from, end: to });
+  if (weekend) windows.push({ days: [5, 6], start: from, end: to });
+  return windows;
+}
+
+async function saveWorkHours() {
+  const enabled = document.getElementById('hours-on').checked;
+  let schedule = [];
+  if (enabled) {
+    try { schedule = workHoursSchedule(); }
+    catch (error) { toast(error.message, 'bad'); return; }
+  }
+  try {
+    await api('/work-hours', { method: 'POST', body: JSON.stringify({
+      enabled: enabled,
+      schedule: schedule,
+      timezone: document.getElementById('hours-tz').value
+    }) });
+    toast('Fascia lavorativa salvata', 'okv');
+    loadWorkHours();
+  } catch (error) {
+    toast('Fascia lavorativa: ' + error.message, 'bad');
   }
 }
 

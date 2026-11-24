@@ -82,6 +82,19 @@ def test_api_toggle_and_masking_keep_odometer(tmp_path):
     assert store.privacy_enabled(IMEI) is False
 
 
+def test_privacy_masks_previous_position_in_device_list(tmp_path):
+    client, store, _ = build(tmp_path)
+
+    assert store.devices()[0]["latitude"] is not None
+    assert client.post(f"/devices/{IMEI}/privacy?enabled=true").status_code == 200
+
+    device = store.devices()[0]
+    # La privacy non lascia visibile l'ultima posizione salvata prima del cambio.
+    assert device["latitude"] is None
+    assert device["longitude"] is None
+    assert device["odometer_m"] == 15_500
+
+
 def test_sos_keeps_position_in_alert(tmp_path):
     _, store, settings = build(tmp_path)
     assert store.set_privacy_mode(IMEI, True, "admin")

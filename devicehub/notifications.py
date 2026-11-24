@@ -22,6 +22,7 @@ from .sms import SmsDeliveryError, SmsNotConfigured, send_sms
 
 ALERT_LABELS = {
     "SOS": "SOS",
+    "IGNITION_OUT_OF_HOURS": "Accensione fuori orario",
     "JAMMING": "Jamming GPS/GSM",
     "UNPLUG": "Taglio alimentazione",
     "THEFT": "Movimento a motore spento",
@@ -197,7 +198,10 @@ def dispatch_email(
         status,
         detail,
     )
-    if status == "sent":
+    # Anche l'anteprima locale e' una consegna registrata: come per SMS e voce
+    # simulati, il cooldown deve valere, altrimenti l'outbox si riempie a ogni
+    # record dello stesso allarme.
+    if status in ("sent", "preview"):
         for kind in allowed:
             store.mark_dispatched(imei, kind, "email")
     return {"channel": "email", "status": status, "kinds": allowed}

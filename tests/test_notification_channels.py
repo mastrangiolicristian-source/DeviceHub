@@ -141,6 +141,24 @@ def test_simulated_channels_go_to_outbox(tmp_path):
     assert "GEOFENCE_ENTER" not in voice_row["body"]
 
 
+def test_preview_email_respects_cooldown(tmp_path):
+    settings = demo_settings(tmp_path, alert_cooldown_minutes=10)
+    store = demo_store(settings)
+
+    first = dispatch_email(
+        store, settings, IMEI, ["JAMMING"], [], 42.1, 14.2, 1700000000000
+    )
+    second = dispatch_email(
+        store, settings, IMEI, ["JAMMING"], [], 42.1, 14.2, 1700000001000
+    )
+
+    # L'anteprima locale e' una consegna registrata: il cooldown vale come per
+    # gli SMS simulati e l'outbox non accumula lo stesso allarme.
+    assert first["status"] == "preview"
+    assert second is None
+    assert len(store.notification_outbox()) == 1
+
+
 def test_voice_skips_non_critical_alerts(tmp_path):
     settings = demo_settings(tmp_path)
     store = demo_store(settings)

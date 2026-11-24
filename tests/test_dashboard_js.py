@@ -49,6 +49,16 @@ def test_inline_script_syntax(tmp_path, path):
     assert result.returncode == 0, f"sintassi non valida in {path}:\n{result.stderr}"
 
 
+def test_alert_rows_fall_back_to_vehicle_position(tmp_path):
+    html = client_for(tmp_path).get("/").text
+
+    # Gli allarmi conservano la posizione solo per SOS: la riga SOC usa
+    # l'ultima posizione del mezzo e, con la privacy, non crea link rotti.
+    assert "function alertPosition(" in html
+    assert "device.privacy_mode" in html
+    assert "posizione oscurata (privacy)" in html
+
+
 def test_no_duplicate_element_ids(tmp_path):
     html = client_for(tmp_path).get("/").text
 

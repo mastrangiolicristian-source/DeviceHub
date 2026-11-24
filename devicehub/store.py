@@ -14,6 +14,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .branding import content_digest
 from .profiles import VEHICLE_FIELD_MAP, DeviceProfile
@@ -25,6 +26,17 @@ from .geofence import (
     schedule_active,
 )
 from .teltonika import AvlRecord
+
+
+_WEEKDAYS_IT = (
+    "lunedi",
+    "martedi",
+    "mercoledi",
+    "giovedi",
+    "venerdi",
+    "sabato",
+    "domenica",
+)
 
 
 def _utcnow() -> str:
@@ -263,6 +275,17 @@ CREATE TABLE IF NOT EXISTS alert_rules (
     updated_at  TEXT NOT NULL,
     updated_by  TEXT,
     PRIMARY KEY (tenant_key, kind)
+);
+
+-- Fascia lavorativa per cliente ('' = globale): base per l'allarme di
+-- accensione fuori orario. Resta spenta finche' non viene configurata.
+CREATE TABLE IF NOT EXISTS tenant_work_hours (
+    tenant_key    TEXT PRIMARY KEY,
+    enabled       INTEGER NOT NULL DEFAULT 0,
+    schedule_json TEXT NOT NULL DEFAULT '[]',
+    timezone      TEXT NOT NULL DEFAULT 'Europe/Rome',
+    updated_at    TEXT,
+    updated_by    TEXT
 );
 
 -- Interventi di manutenzione con scadenza a data o chilometraggio.
@@ -650,7 +673,12 @@ class TelemetryStore:
 
     def devices(self, tenant_id: int | None = None) -> list[dict]:
         query = (
-            "SELECT d.*, t.name AS tenant_name, p.latitude, p.longitude, p.speed,"
+            "SELECT d.*, t.name AS tenant_name,"
+            # Con la privacy attiva la posizione del mezzo e' NULL anche se
+            # l'ultima registrazione precedente al cambio la conteneva.
+            " CASE WHEN d.privacy_mode = 1 THEN NULL ELSE p.latitude END AS latitude,"
+            " CASE WHEN d.privacy_mode = 1 THEN NULL ELSE p.longitude END AS longitude,"
+            " p.speed,"
             " p.ignition, p.angle, p.ts_ms, p.odometer_m, p.battery_voltage, p.can_fuel_liters,"
             " p.can_fuel_pct, p.engine_temp, p.can_rpm, p.engine_hours,"
             " d.driver_badge, d.trailer_plate, d.trailer_type,"
@@ -1353,6 +1381,64 @@ class TelemetryStore:
                 ),
             )
 
+    def work_hours(self, tenant_key: str) -> dict:
+        """Fascia lavorativa effettiva: prima i valori globali, poi il cliente.
+
+        Senza configurazione la regola resta spenta: nessun allarme di
+        accensione fuori orario finche' il cliente non la imposta.
+        """
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM tenant_work_hours WHERE tenant_key = ? OR tenant_key = ''",
+                (tenant_key,),
+            ).fetchall()
+        chosen = None
+        for row in sorted(rows, key=lambda item: item["tenant_key"] != ""):
+            chosen = row
+        if chosen is None:
+            return {
+                "enabled": False,
+                "schedule": [],
+                "timezone": DEFAULT_TIMEZONE,
+                "configured": False,
+            }
+        try:
+            schedule = json.loads(chosen["schedule_json"] or "[]")
+        except ValueError:
+            schedule = []
+        return {
+            "enabled": bool(chosen["enabled"]),
+            "schedule": schedule if isinstance(schedule, list) else [],
+            "timezone": chosen["timezone"] or DEFAULT_TIMEZONE,
+            "configured": True,
+        }
+
+    def save_work_hours(
+        self,
+        tenant_key: str,
+        enabled: bool,
+        schedule: list[dict],
+        timezone_name: str = DEFAULT_TIMEZONE,
+        updated_by: str | None = None,
+    ) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO tenant_work_hours (tenant_key, enabled, schedule_json,"
+                " timezone, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(tenant_key) DO UPDATE SET"
+                " enabled = excluded.enabled, schedule_json = excluded.schedule_json,"
+                " timezone = excluded.timezone, updated_at = excluded.updated_at,"
+                " updated_by = excluded.updated_by",
+                (
+                    tenant_key,
+                    1 if enabled else 0,
+                    json.dumps(schedule or [], separators=(",", ":")),
+                    timezone_name,
+                    _utcnow(),
+                    updated_by,
+                ),
+            )
+
     def evaluate_notifications(
         self,
         imei: str,
@@ -1423,6 +1509,38 @@ class TelemetryStore:
                     ts_ms,
                 ):
                     created.append("FUEL_THEFT")
+
+        # Accensione fuori orario: serve la transizione 0 -> 1, quindi si
+        # confronta con la posizione precedente dello stesso mezzo. Senza
+        # registro precedente (primo contatto) non c'e' transizione da contare.
+        if int(ignition or 0):
+            with self._session() as conn:
+                previous_ignition = conn.execute(
+                    "SELECT ignition FROM positions WHERE imei = ? AND ts_ms < ?"
+                    " ORDER BY ts_ms DESC LIMIT 1",
+                    (imei, int(ts_ms)),
+                ).fetchone()
+            if previous_ignition is not None and not int(
+                previous_ignition["ignition"] or 0
+            ):
+                hours = self.work_hours(tenant_key)
+                if hours["enabled"] and not schedule_active(
+                    hours["schedule"], int(ts_ms), hours["timezone"]
+                ):
+                    try:
+                        zone = ZoneInfo(hours["timezone"] or DEFAULT_TIMEZONE)
+                    except ZoneInfoNotFoundError:
+                        zone = ZoneInfo("UTC")
+                    moment = datetime.fromtimestamp(int(ts_ms) / 1000, zone)
+                    if self.raise_alert(
+                        imei,
+                        "IGNITION_OUT_OF_HOURS",
+                        "HIGH",
+                        f"Motore acceso alle {moment:%H:%M} di "
+                        f"{_WEEKDAYS_IT[moment.weekday()]} fuori fascia lavorativa",
+                        ts_ms,
+                    ):
+                        created.append("IGNITION_OUT_OF_HOURS")
 
         zones = self.geofences(tenant_key)
         if tenant_key:

@@ -1936,6 +1936,43 @@ def create_app(
             "enabled": enabled,
         }
 
+    @app.get("/work-hours")
+    def read_work_hours(user: dict = Depends(current_user)) -> dict:
+        return {
+            "tenant_key": tenant_key(user),
+            "work_hours": store.work_hours(tenant_key(user)),
+        }
+
+    @app.post("/work-hours")
+    def save_work_hours(payload: dict, user: dict = Depends(current_user)) -> dict:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        enabled = bool(payload.get("enabled", True))
+        try:
+            schedule = normalize_schedule(payload.get("schedule"))
+            timezone_name = normalize_timezone(payload.get("timezone"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if enabled and not schedule:
+            raise HTTPException(
+                status_code=400, detail="serve almeno una fascia oraria"
+            )
+        store.save_work_hours(
+            tenant_key(user), enabled, schedule, timezone_name, user["username"]
+        )
+        store.record_admin_action(
+            user["username"],
+            "work_hours_update",
+            str(enabled),
+            f"finestre={len(schedule)} fuso={timezone_name}",
+        )
+        return {
+            "status": "success",
+            "enabled": enabled,
+            "schedule": schedule,
+            "timezone": timezone_name,
+        }
+
     @app.get("/maintenance")
     def list_maintenance(
         imei: str | None = Query(default=None),

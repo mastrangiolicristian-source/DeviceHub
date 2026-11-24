@@ -143,6 +143,8 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/positions/{imei}/history/export?date=&format=gpx\|kml` | scarica il tracciato grezzo del giorno in GPX o KML |
 | GET | `/alert-rules` | soglie di velocita' e furto effettive |
 | POST | `/alert-rules` | salva soglia e attivazione (`speed`, `theft`) |
+| GET | `/work-hours` | fascia lavorativa del cliente (base dell'accensione fuori orario) |
+| POST | `/work-hours` | salva fascia, fuso e attivazione (admin o manager) |
 | GET | `/maintenance` | interventi con stato e chilometraggio attuale |
 | POST | `/maintenance` | pianifica un intervento (data o km) |
 | POST | `/maintenance/{id}/complete` | chiude un intervento |
@@ -504,6 +506,19 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   allarmi possono partire via email e SMS verso i destinatari del cliente
   (scheda Branding) e restano in dashboard finche' non vengono presi in carico;
   un intervallo minimo per mezzo, allarme e canale evita le raffiche.
+- **Accensione fuori orario**: la fascia lavorativa del cliente (`GET/POST
+  /work-hours`, pannello Regole della scheda SOC) definisce giorni, orari e
+  fuso con la stessa logica dei geofence; la transizione del motore da spento
+  ad acceso fuori fascia apre `IGNITION_OUT_OF_HOURS` (HIGH), uno solo finche'
+  non viene preso in carico. Senza configurazione la regola resta spenta; un
+  cliente senza fascia propria eredita quella globale.
+- Le righe del **SOC** mostrano Street View con la posizione dell'allarme
+  (SOS) o, per gli altri tipi, con l'ultima posizione nota del mezzo: in
+  modalita' privacy la posizione e' NULL e la riga dice "posizione oscurata
+  (privacy)", senza link.
+- L'email in `local_preview` e' una consegna registrata come l'SMS simulato:
+  entra nell'outbox, marca l'invio e rispetta
+  `DEVICEHUB_ALERT_COOLDOWN_MINUTES`.
 - La scheda **Manutenzione** pianifica interventi con scadenza a data o a
   chilometraggio, mostra lo stato (pianificato, scaduto, completato) e conserva
   chi ha chiuso l'intervento. Un controllo periodico apre `MAINTENANCE_DUE`
