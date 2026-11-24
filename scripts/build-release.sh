@@ -3,10 +3,14 @@
 # Git, controlla i file indispensabili, calcola il checksum e scarta il
 # pacchetto se contiene segreti, database o cartelle di lavoro locali.
 #
-# Uso: ./scripts/build-release.sh
+# Uso: ./scripts/build-release.sh   (da qualsiasi directory)
 # Esito 0 = pacchetto pronto in dist/; esito 1 = albero sporco, file
 # indispensabili mancanti o controllo d'igiene fallito (in quei casi
 # l'archivio viene rimosso).
+#
+# Dipendenze: git, bash 4+, coreutils (sha256sum, mktemp, wc, tr, awk) e,
+# per leggere lo zip, unzip oppure python3 (Ubuntu 24.04: pacchetti git,
+# coreutils, unzip; python3 e' gia' richiesto dalla checklist di deploy).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,15 +22,16 @@ CHECKSUM="$ARCHIVE.sha256"
 NAME="$(basename "$ARCHIVE")"
 
 # File senza i quali il pacchetto non e' avviabile.
-REQUIRED="
-devicehub/__main__.py
-requirements.txt
-profiles/fmc150.json
-deploy/devicehub.service
-"
+REQUIRED_FILES=(
+    "devicehub/__main__.py"
+    "requirements.txt"
+    "profiles/fmc150.json"
+    "deploy/devicehub.service"
+)
 
-# Nomi che non devono mai entrare nel pacchetto.
-FORBIDDEN='(^|/)\.env($|\.)|\.pem$|\.key$|\.db$|\.db-wal$|\.db-shm$|(^|/)artifacts/|(^|/)\.venv/|__pycache__|(^|/)dist/|\.pytest_cache/'
+# Nomi che non devono mai entrare nel pacchetto (ancorati: niente falsi
+# positivi su nomi che contengono ".db" o ".env" come sottostringa).
+FORBIDDEN='(^|/)\.env($|\.)|\.pem$|\.key$|\.db$|\.db-wal$|\.db-shm$|(^|/)artifacts/|(^|/)\.venv/|(^|/)__pycache__/|(^|/)dist/|(^|/)\.pytest_cache/'
 
 if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
     RED=$'\033[31m'
@@ -41,8 +46,9 @@ fi
 say() { printf '%s\n' "$*"; }
 fail() { printf '%sERRORE: %s%s\n' "$RED" "$*" "$RESET" >&2; exit 1; }
 
-# 1. Albero Git pulito: si rilascia solo cio' che e' committato.
-say "[1/7] Controllo dell'albero Git..."
+# 1. Dipendenze e albero Git pulito: si rilascia solo cio' che e' committato.
+say "[1/7] Controllo di dipendenze e albero Git..."
+command -v git >/dev/null 2>&1 || fail "git non trovato nel PATH"
 if [ -n "$(git status --porcelain)" ]; then
     git status --short >&2
     fail "l'albero Git non e' pulito: committare o ripristinare le modifiche"
@@ -60,6 +66,7 @@ rm -f "$ARCHIVE" "$CHECKSUM"
 git archive --format=zip -o "$ARCHIVE" HEAD
 [ -s "$ARCHIVE" ] || fail "archivio vuoto: $ARCHIVE"
 
+# Elenco delle voci, usato dai controlli successivi.
 ENTRIES="$(mktemp)"
 trap 'rm -f "$ENTRIES"' EXIT
 if command -v unzip >/dev/null 2>&1; then
@@ -79,14 +86,14 @@ COUNT="$(wc -l < "$ENTRIES" | tr -d ' ')"
 
 # 4. Controllo preventivo: i file indispensabili devono essere nell'archivio.
 say "[4/7] Verifica dei file indispensabili..."
-MISSING=''
-for entry in $REQUIRED; do
-    grep -Fxq "$entry" "$ENTRIES" || MISSING="$MISSING $entry"
+MISSING_FILES=()
+for entry in "${REQUIRED_FILES[@]}"; do
+    grep -Fxq "$entry" "$ENTRIES" || MISSING_FILES+=("$entry")
 done
-if [ -n "$MISSING" ]; then
+if [ "${#MISSING_FILES[@]}" -ne 0 ]; then
     printf '%s%sERRORE: archivio incompleto, file indispensabili mancanti:%s\n' \
         "$BOLD" "$RED" "$RESET" >&2
-    for entry in $MISSING; do
+    for entry in "${MISSING_FILES[@]}"; do
         printf '%s  - %s%s\n' "$RED" "$entry" "$RESET" >&2
     done
     printf '%sPacchetto scartato: verificare che i file siano tracciati da Git.%s\n' \
@@ -94,7 +101,7 @@ if [ -n "$MISSING" ]; then
     rm -f "$ARCHIVE" "$CHECKSUM"
     exit 1
 fi
-say "      presenti: $(printf '%s' "$REQUIRED" | tr '\n' ' ' | tr -s ' ')"
+say "      presenti: ${REQUIRED_FILES[*]}"
 
 # 5. Checksum SHA-256 accanto all'archivio.
 say "[5/7] Calcolo del checksum SHA-256..."
