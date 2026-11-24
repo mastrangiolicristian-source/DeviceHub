@@ -1899,8 +1899,71 @@ function replaySelected() {
   if (selectedImei) replay(selectedImei);
 }
 
+// I grafici leggono i token del tema: serie, tacche e griglia seguono
+// l'accento attivo (Laser Lemon di notte, Forest Code di giorno).
+function cssToken(name, fallback) {
+  const value = getComputedStyle(document.body).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function accentRgba(alpha) {
+  const hex = cssToken('--accent', '#075E46').replace('#', '');
+  const full = hex.length === 3
+    ? hex.split('').map(function (part) { return part + part; }).join('')
+    : hex;
+  const value = parseInt(full, 16);
+  return 'rgba(' + ((value >> 16) & 255) + ',' + ((value >> 8) & 255) + ',' + (value & 255) + ',' + alpha + ')';
+}
+
+function chartTheme() {
+  return {
+    accent: cssToken('--accent', '#075E46'),
+    fill: accentRgba(.72),
+    faint: accentRgba(.12),
+    tick: cssToken('--muted', 'rgba(16,52,42,.66)'),
+    grid: cssToken('--line', 'rgba(7,94,70,.16)')
+  };
+}
+
+function chartScales(theme, maxTicks) {
+  const ticks = { color: theme.tick };
+  if (maxTicks) ticks.maxTicksLimit = maxTicks;
+  const grid = { color: theme.grid };
+  return { x: { ticks: ticks, grid: grid }, y: { ticks: { color: theme.tick }, grid: grid } };
+}
+
+// Richiamata dall'evento dh:theme: un solo giro di update per tutti i grafici.
+function rethemeCharts() {
+  if (typeof Chart === 'undefined') return;
+  const theme = chartTheme();
+  if (charts.km) {
+    charts.km.data.datasets[0].backgroundColor = theme.fill;
+    charts.km.options.scales = chartScales(theme);
+    charts.km.update();
+  }
+  if (charts.speed) {
+    const dataset = charts.speed.data.datasets[0];
+    dataset.borderColor = theme.accent;
+    dataset.backgroundColor = theme.faint;
+    dataset.pointBackgroundColor = theme.accent;
+    charts.speed.options.plugins.legend.labels.color = theme.tick;
+    charts.speed.options.scales = chartScales(theme, 6);
+    charts.speed.update();
+  }
+  if (esgChart) {
+    esgChart.data.datasets[0].backgroundColor = theme.fill;
+    esgChart.data.datasets[0].hoverBackgroundColor = theme.accent;
+    esgChart.options.plugins.legend.labels.color = theme.tick;
+    esgChart.options.scales = chartScales(theme, 10);
+    esgChart.update();
+  }
+}
+
+document.addEventListener('dh:theme', rethemeCharts);
+
 async function renderCharts() {
   if (typeof Chart === 'undefined') return;
+  const theme = chartTheme();
   const kmData = devices.map(function (d) { return d.odometer_m ? d.odometer_m / 1000 : 0; });
   const kmLabels = devices.map(vehicleLabel);
 
@@ -1908,9 +1971,9 @@ async function renderCharts() {
     charts.km = new Chart(document.getElementById('kmChart'), {
       type: 'bar',
       data: { labels: kmLabels, datasets: [{ label: 'km', data: kmData,
-        backgroundColor: 'rgba(168,75,46,.72)', borderRadius: 8 }] },
+        backgroundColor: theme.fill, hoverBackgroundColor: theme.accent, borderRadius: 8 }] },
       options: { plugins: { legend: { display: false } },
-        scales: { x: { ticks: { color: '#63574E' } }, y: { ticks: { color: '#63574E' } } } }
+        scales: chartScales(theme) }
     });
   } else {
     charts.km.data.labels = kmLabels;
@@ -1929,10 +1992,10 @@ async function renderCharts() {
       charts.speed = new Chart(document.getElementById('speedChart'), {
         type: 'line',
         data: { labels: labels, datasets: [{ label: vehicleLabel(devices[0]), data: values,
-          borderColor: '#A84B2E', backgroundColor: 'rgba(168,75,46,.12)', fill: true, tension: .35 }] },
-        options: { plugins: { legend: { labels: { color: '#63574E' } } },
-          scales: { x: { ticks: { color: '#63574E', maxTicksLimit: 6 } },
-                    y: { ticks: { color: '#5d7391' } } } }
+          borderColor: theme.accent, backgroundColor: theme.faint,
+          pointBackgroundColor: theme.accent, fill: true, tension: .35 }] },
+        options: { plugins: { legend: { labels: { color: theme.tick } } },
+          scales: chartScales(theme, 6) }
       });
     } else {
       charts.speed.data.labels = labels;
@@ -2644,15 +2707,15 @@ async function loadEsg() {
     document.getElementById('esg-empty').style.display = data.devices.length ? 'none' : 'block';
     const labels = data.daily.map(function (point) { return point.date.slice(5); });
     const values = data.daily.map(function (point) { return point.co2_kg; });
+    const theme = chartTheme();
     if (!esgChart) {
       esgChart = new Chart(document.getElementById('esgChart'), {
         type: 'bar',
         data: { labels: labels, datasets: [{ label: 'CO2 kg', data: values,
-          backgroundColor: 'rgba(11,99,206,.6)', hoverBackgroundColor: '#0b63ce',
+          backgroundColor: theme.fill, hoverBackgroundColor: theme.accent,
           borderRadius: 10, borderSkipped: false }] },
-        options: { plugins: { legend: { labels: { color: '#5a6b82' } } },
-          scales: { x: { ticks: { color: '#5a6b82', maxTicksLimit: 10 } },
-                    y: { ticks: { color: '#66788f' } } } }
+        options: { plugins: { legend: { labels: { color: theme.tick } } },
+          scales: chartScales(theme, 10) }
       });
     } else {
       esgChart.data.labels = labels;

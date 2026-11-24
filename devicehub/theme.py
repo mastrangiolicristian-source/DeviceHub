@@ -38,9 +38,14 @@ function applyTheme(dark, persist) {
     button.setAttribute('aria-label', dark ? 'Passa al tema chiaro' : 'Passa al tema notturno');
   }
   if (typeof Chart !== 'undefined') {
-    Chart.defaults.color = dark ? '#b9c7e4' : '#63574E';
-    Chart.defaults.borderColor = dark ? 'rgba(255,255,255,.12)' : 'rgba(220,211,201,.8)';
+    const styles = getComputedStyle(document.body);
+    Chart.defaults.color = styles.getPropertyValue('--muted').trim()
+      || (dark ? '#C7D1E0' : '#103429');
+    Chart.defaults.borderColor = styles.getPropertyValue('--line').trim()
+      || (dark ? 'rgba(239,255,79,.18)' : 'rgba(7,94,70,.16)');
   }
+  // I grafici si ridisegnano con l'accento appena applicato.
+  document.dispatchEvent(new CustomEvent('dh:theme', { detail: { dark: !!dark } }));
   if (persist !== false) {
     try { localStorage.setItem('dh_theme', dark ? 'dark' : 'light'); } catch (error) {}
   }
@@ -1140,6 +1145,25 @@ DASHBOARD_CSS = BASE_CSS + """
   .vehicle-actions button.active {
     background:var(--accent-soft); color:var(--accent);
     border-color:var(--accent-line);
+  }
+  /* L'eliminazione resta rossa: la regola sta dopo .vehicle-actions button,
+     che ha la stessa specificita' e altrimenti vince. */
+  .vehicle-actions button.danger {
+    background:rgba(255,69,58,.12); color:#b42318;
+    border-color:rgba(255,69,58,.42);
+    box-shadow:none;
+  }
+  .vehicle-actions button.danger:hover {
+    background:rgba(255,69,58,.2); color:#8f1710;
+    border-color:rgba(255,69,58,.58);
+  }
+  body.dark .vehicle-actions button.danger {
+    background:rgba(248,113,113,.16); color:#fda4af;
+    border-color:rgba(251,113,133,.45);
+  }
+  body.dark .vehicle-actions button.danger:hover {
+    background:rgba(248,113,113,.26); color:#fecdd3;
+    border-color:rgba(251,113,133,.62);
   }
   .map-controls {
     bottom:18px; left:20px; display:flex; flex-wrap:wrap; align-items:center;
