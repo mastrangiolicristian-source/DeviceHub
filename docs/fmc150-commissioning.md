@@ -170,7 +170,8 @@ Cosa fa il server:
 - con quadro spento usa `setigndigout`, altrimenti `setdigout` (il device
   ignora `setdigout` a quadro spento: è il motivo per cui esiste la variante);
 - con 3 uscite comanda `setdigout 11?`: relè 1 e 2 ON, sirena ignorata;
-- rifiuta il blocco se la velocità supera 1 km/h o se non c'è una posizione;
+- rifiuta il blocco se la velocità supera 1 km/h, se non c'è una posizione o
+  se l'ultimo fix GPS è più vecchio di 2 minuti;
 - scrive ogni tentativo in `command_audit` (accettato o rifiutato, con motivo).
 
 ## 9. Cosa manca per chiudere il cerchio

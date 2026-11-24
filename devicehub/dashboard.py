@@ -10,7 +10,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import DASHBOARD_CSS
+from .theme import DASHBOARD_CSS, THEME_JS
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -73,6 +73,10 @@ PAGE = """<!DOCTYPE html>
       <div>Blocco motore<small id="side-engine-note">nessun mezzo selezionato</small></div>
       <label class="switch"><input id="side-engine" type="checkbox" disabled onchange="sideEngineToggle(this)"><span class="slider"></span></label>
     </div>
+    <div class="side-toggle-row">
+      <div>Modalità privacy<small id="side-privacy-note">nessun mezzo selezionato</small></div>
+      <label class="switch"><input id="side-privacy" type="checkbox" disabled onchange="sidePrivacyToggle(this)"><span class="slider"></span></label>
+    </div>
     <div class="side-status">Sicurezza WAL<span class="badge on" title="WAL e busy_timeout 30 s su ogni connessione">attiva</span></div>
     <div class="side-status">Ingestione TCP<span class="badge on">__TCP_PORT__</span></div>
   </div>
@@ -99,6 +103,7 @@ PAGE = """<!DOCTYPE html>
   </div>
   <div class="tools">
     <span class="brand-badge">FleetHUD</span>
+    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
     <span id="vertical-badge" class="badge on" style="display:none"></span>
     <span id="who" class="sub">&nbsp;</span>
     <input id="token" type="password" placeholder="token API" style="width:150px">
@@ -110,6 +115,20 @@ PAGE = """<!DOCTYPE html>
 </header>
 
 <div id="offline-banner" style="display:none;margin:10px 18px;padding:8px 12px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:12.5px;border:1px solid #fde68a"></div>
+
+<aside class="emergency-hud" id="emergency-hud" hidden aria-live="assertive" aria-label="Allarme critico">
+  <div class="emergency-head">
+    <span class="emergency-kicker">Allarme critico</span>
+    <button class="eh-close" onclick="dismissEmergencyHud()" aria-label="Chiudi pannello">&times;</button>
+  </div>
+  <strong id="eh-vehicle">&mdash;</strong>
+  <span class="emergency-detail" id="eh-detail">&mdash;</span>
+  <div class="row emergency-actions">
+    <button class="danger" onclick="emergencyBlock()">Blocca motore</button>
+    <button id="eh-street" onclick="emergencyStreetView()">Street View</button>
+    <button onclick="emergencyTrack()">Tracciato</button>
+  </div>
+</aside>
 
 <main>
   <section id="tab-dashboard" class="tab active">
@@ -215,6 +234,9 @@ PAGE = """<!DOCTYPE html>
           <button id="vd-follow" class="ok" onclick="toggleFollow()">Segui sulla mappa</button>
           <button onclick="replaySelected()">Visualizza Storico</button>
         </div>
+        <div class="row vehicle-actions">
+          <button id="vd-street" onclick="openSelectedStreetView()">Street View</button>
+        </div>
         <div class="row vehicle-actions" id="vd-manage" style="display:none">
           <button onclick="editSelectedDevice()">Modifica mezzo</button>
           <button class="danger" onclick="deleteSelectedDevice()">Elimina mezzo</button>
@@ -290,9 +312,10 @@ PAGE = """<!DOCTYPE html>
           <h2 style="margin:0">Attività recenti</h2>
           <div class="row">
             <select id="activity-imei" style="min-width:210px"></select>
-            <input id="activity-hours" type="number" min="1" max="720" value="24"
+            <input id="activity-hours" type="number" min="1" max="360" value="24"
                    style="width:80px" title="ore">
             <button onclick="loadActivity()">Carica</button>
+            <button onclick="exportTrips('xlsx')" title="Scarica i tragitti di tutta la flotta">Tragitti XLSX</button>
           </div>
         </div>
         <div class="row" style="margin-top:10px">
@@ -903,24 +926,24 @@ PAGE = """<!DOCTYPE html>
 </div>
 </div>
 
-<nav class="dock">
-  <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)">Dashboard</button>
-  <button data-tab="tab-map" onclick="showTab('tab-map', this)">Mappa</button>
-  <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)">Flotta</button>
-  <button data-tab="tab-census" onclick="showTab('tab-census', this)">Censimento</button>
-  <button data-tab="tab-esg" onclick="showTab('tab-esg', this)">ESG</button>
-  <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)">Manutenzione</button>
-  <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)">Fascicolo</button>
-  <button data-tab="tab-soc" onclick="showTab('tab-soc', this)">SOC</button>
-  <button data-tab="tab-video" onclick="showTab('tab-video', this)">Video</button>
-  <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)">Logistica</button>
-  <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)">Tachigrafo</button>
-  <button data-tab="tab-branding" onclick="showTab('tab-branding', this)">Branding</button>
-  <button data-tab="tab-guida" onclick="showTab('tab-guida', this)">Guida</button>
-  <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)">Soluzioni</button>
-  <button data-tab="tab-safety" onclick="showTab('tab-safety', this)">Sicurezza</button>
-  <button data-tab="tab-system" id="dock-system" style="display:none" onclick="showTab('tab-system', this)">Sistema</button>
-  <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)">Utenti</button>
+<nav class="dock" aria-label="Navigazione principale">
+  <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)"><span class="ico">📊</span>Dashboard</button>
+  <button data-tab="tab-map" onclick="showTab('tab-map', this)"><span class="ico">📍</span>Mappa</button>
+  <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)"><span class="ico">🚚</span>Flotta</button>
+  <button data-tab="tab-census" onclick="showTab('tab-census', this)"><span class="ico">📡</span>Censimento</button>
+  <button data-tab="tab-esg" onclick="showTab('tab-esg', this)"><span class="ico">🌿</span>ESG</button>
+  <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)"><span class="ico">🛠️</span>Manutenzione</button>
+  <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico">🗂️</span>Fascicolo</button>
+  <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico">🚨</span>SOC</button>
+  <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico">🎥</span>Video</button>
+  <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico">⛽</span>Logistica</button>
+  <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico">📄</span>Tachigrafo</button>
+  <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico">🎨</span>Branding</button>
+  <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico">🚦</span>Guida</button>
+  <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)"><span class="ico">🧩</span>Soluzioni</button>
+  <button data-tab="tab-safety" onclick="showTab('tab-safety', this)"><span class="ico">🦺</span>Sicurezza</button>
+  <button data-tab="tab-system" id="dock-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico">⚙️</span>Sistema</button>
+  <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico">👤</span>Utenti</button>
 </nav>
 <div id="toast"></div>
 <div id="modal" class="modal">
@@ -957,6 +980,8 @@ let currentUpdate = null;
 let addressToken = 0;
 const addressCache = {};
 let mapAlertImeis = new Set();
+let emergencyAlert = null;
+let dismissedEmergencyAlert = null;
 let charts = { speed: null, km: null };
 let provisioningText = '';
 
@@ -1092,7 +1117,8 @@ function showTab(id, button) {
   if (sideButton) sideButton.classList.add('active');
   const sideBox = document.getElementById('side-results');
   if (sideBox) { sideBox.classList.remove('open'); }
-  if (window.innerWidth <= 1100) toggleSidebar(false);
+  toggleSidebar(false);
+  document.body.classList.toggle('map-mode', id === 'tab-map');
   if (id === 'tab-map') {
     ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
@@ -1161,6 +1187,28 @@ function sideSearchPick(imei) {
   renderDeviceSidebar();
 }
 
+__THEME_JS__
+function initGlassProximity() {
+  if (!window.matchMedia || !window.matchMedia('(pointer:fine)').matches) return;
+  let frame = 0;
+  let pointerX = 0;
+  let pointerY = 0;
+  document.addEventListener('pointermove', function (event) {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (frame) return;
+    frame = requestAnimationFrame(function () {
+      frame = 0;
+      document.querySelectorAll('.map-shell .map-glass').forEach(function (panel) {
+        const rect = panel.getBoundingClientRect();
+        const dx = Math.max(rect.left - pointerX, 0, pointerX - rect.right);
+        const dy = Math.max(rect.top - pointerY, 0, pointerY - rect.bottom);
+        panel.classList.toggle('glass-dim', Math.hypot(dx, dy) > 120);
+      });
+    });
+  }, { passive: true });
+}
+
 function toggleSidebar(force) {
   const side = document.getElementById('sidebar');
   if (!side) return;
@@ -1185,11 +1233,43 @@ function syncSidebar() {
   note.textContent = device
     ? vehicleLabel(device) + (device.engine_blocked ? ' \\u00b7 bloccato' : '')
     : 'nessun mezzo selezionato';
+  const privacy = document.getElementById('side-privacy');
+  const privacyNote = document.getElementById('side-privacy-note');
+  if (privacy && privacyNote) {
+    privacy.disabled = !device || !canManageFleet();
+    privacy.checked = !!(device && device.privacy_mode);
+    privacyNote.textContent = device
+      ? vehicleLabel(device) + (device.privacy_mode ? ' · coordinate oscurate' : '')
+      : 'nessun mezzo selezionato';
+  }
 }
 
 function sideEngineToggle(input) {
   if (!selectedImei) { input.checked = false; return; }
   engineBlock(selectedImei, input.checked, input);
+}
+
+async function sidePrivacyToggle(input) {
+  if (!selectedImei) { input.checked = false; return; }
+  const imei = selectedImei;
+  const enabled = input.checked;
+  const proceed = await askConfirm(
+    enabled ? 'Attivare la modalità privacy?' : 'Disattivare la modalità privacy?',
+    enabled
+      ? 'Le posizioni vengono salvate senza coordinate; odometro e dati CAN restano registrati. Il pulsante SOS conserva la posizione nel record di allarme.'
+      : 'Il mezzo torna a registrare le coordinate di ogni posizione.',
+    enabled ? 'Attiva' : 'Disattiva'
+  );
+  if (!proceed) { input.checked = !enabled; return; }
+  try {
+    await api('/devices/' + encodeURIComponent(imei) + '/privacy?enabled=' + enabled,
+      { method: 'POST' });
+    toast(enabled ? 'Modalità privacy attiva' : 'Modalità privacy disattivata', 'okv');
+    refresh();
+  } catch (error) {
+    input.checked = !enabled;
+    toast('Privacy: ' + error.message, 'bad');
+  }
 }
 
 function addBaseLayer() {
@@ -1280,12 +1360,12 @@ function actionButtons(device, compact) {
   if (blocked) {
     wrap.appendChild(el('button', {
       class: 'ok tiny', text: 'Sblocca',
-      onclick: function () { engineBlock(device.imei, false); }
+      onclick: function () { engineBlock(device.imei, false, null, this); }
     }));
   } else {
     wrap.appendChild(el('button', {
       class: 'danger tiny', text: 'Blocca',
-      onclick: function () { engineBlock(device.imei, true); }
+      onclick: function () { engineBlock(device.imei, true, null, this); }
     }));
   }
   wrap.appendChild(el('button', {
@@ -1313,6 +1393,23 @@ function actionButtons(device, compact) {
     }));
   }
   return wrap;
+}
+
+function showSkeleton() {
+  const tbody = document.getElementById('fleet-body');
+  if (tbody && !tbody.children.length) {
+    for (let i = 0; i < 3; i += 1) {
+      tbody.appendChild(el('tr', {}, [el('td', { colspan: '10' }, [
+        el('div', { class: 'skeleton-glass', style: 'height:16px' })
+      ])]));
+    }
+  }
+  const list = document.getElementById('device-list');
+  if (list && !list.children.length) {
+    for (let j = 0; j < 3; j += 1) {
+      list.appendChild(el('div', { class: 'skeleton-glass', style: 'height:44px;margin-bottom:6px' }));
+    }
+  }
 }
 
 function renderFleet(tbody, compact) {
@@ -1435,16 +1532,104 @@ function renderCensus() {
   });
 }
 
+function hasCoordinates(lat, lon) {
+  return lat !== null && lat !== undefined && lon !== null && lon !== undefined &&
+    Number.isFinite(Number(lat)) && Number.isFinite(Number(lon));
+}
+
+function streetViewUrl(lat, lon) {
+  return 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' +
+    encodeURIComponent(lat) + ',' + encodeURIComponent(lon);
+}
+
+function openStreetView(lat, lon) {
+  if (!hasCoordinates(lat, lon)) {
+    toast('Posizione non disponibile o oscurata dalla modalità privacy', 'bad');
+    return false;
+  }
+  window.open(streetViewUrl(lat, lon), '_blank', 'noopener');
+  return true;
+}
+
+function openSelectedStreetView() {
+  const device = devices.find(function (item) { return item.imei === selectedImei; });
+  if (device) openStreetView(device.latitude, device.longitude);
+}
+
+function updateEmergencyHud(alerts) {
+  const hud = document.getElementById('emergency-hud');
+  if (!hud) return;
+  const critical = (alerts || []).filter(function (alert) {
+    if (alert.acknowledged_at) return false;
+    const severity = String(alert.severity || '').toUpperCase();
+    return severity === 'CRITICAL' || alert.kind === 'SOS' || alert.kind === 'THEFT';
+  })[0];
+  if (!critical) {
+    emergencyAlert = null;
+    dismissedEmergencyAlert = null;
+    hud.hidden = true;
+    return;
+  }
+  if (dismissedEmergencyAlert === critical.id) { hud.hidden = true; return; }
+  emergencyAlert = critical;
+  const device = devices.find(function (item) { return item.imei === critical.imei; });
+  document.getElementById('eh-vehicle').textContent =
+    device ? vehicleLabel(device) : (critical.plate || critical.imei || 'Mezzo');
+  document.getElementById('eh-detail').textContent =
+    (critical.kind || 'ALLARME') + ' · ' + (critical.detail || 'nessun dettaglio') +
+    (critical.created_at ? ' · ' + String(critical.created_at).replace('T', ' ').slice(0, 16) : '');
+  const street = document.getElementById('eh-street');
+  if (street) {
+    const lat = hasCoordinates(critical.latitude, critical.longitude)
+      ? critical.latitude : (device ? device.latitude : null);
+    const lon = hasCoordinates(critical.latitude, critical.longitude)
+      ? critical.longitude : (device ? device.longitude : null);
+    street.disabled = !hasCoordinates(lat, lon);
+    street.title = street.disabled ? 'Coordinate non disponibili' : 'Apri Google Street View';
+  }
+  hud.hidden = false;
+}
+
+function dismissEmergencyHud() {
+  if (emergencyAlert) dismissedEmergencyAlert = emergencyAlert.id;
+  const hud = document.getElementById('emergency-hud');
+  if (hud) hud.hidden = true;
+}
+
+function emergencyBlock() {
+  if (emergencyAlert) engineBlock(emergencyAlert.imei, true);
+}
+
+function emergencyStreetView() {
+  if (!emergencyAlert) return;
+  const device = devices.find(function (item) { return item.imei === emergencyAlert.imei; });
+  const lat = hasCoordinates(emergencyAlert.latitude, emergencyAlert.longitude)
+    ? emergencyAlert.latitude : (device ? device.latitude : null);
+  const lon = hasCoordinates(emergencyAlert.latitude, emergencyAlert.longitude)
+    ? emergencyAlert.longitude : (device ? device.longitude : null);
+  openStreetView(lat, lon);
+}
+
+function emergencyTrack() {
+  if (!emergencyAlert) return;
+  const imei = emergencyAlert.imei;
+  showTab('tab-map', document.querySelector('.dock [data-tab="tab-map"]'));
+  selectVehicle(imei);
+  setTimeout(function () { selectVehicle(imei); replaySelected(); }, 220);
+}
+
 function mapPopup(device) {
   const lat = device.latitude;
   const lon = device.longitude;
-  const maps = 'https://www.google.com/maps?q=' + lat + ',' + lon;
-  const street = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' +
-    lat + ',' + lon;
-  return '<b>' + vehicleLabel(device) + '</b><br>IMEI: ' + device.imei +
-    '<br>' + (lat === null ? '' :
-      '<a href="' + maps + '" target="_blank" rel="noopener">Google Maps 3D</a> · ' +
-      '<a href="' + street + '" target="_blank" rel="noopener">Street View</a>');
+  const head = '<b>' + vehicleLabel(device) + '</b><br>IMEI: ' + device.imei;
+  if (!hasCoordinates(lat, lon)) {
+    return head + '<br><span class="muted">Posizione non disponibile (privacy)</span>';
+  }
+  return head + '<br>' +
+    '<a href="https://www.google.com/maps?q=' + encodeURIComponent(lat) + ',' +
+    encodeURIComponent(lon) + '" target="_blank" rel="noopener">Google Maps 3D</a> · ' +
+    '<a href="' + streetViewUrl(lat, lon) +
+    '" target="_blank" rel="noopener">Street View</a>';
 }
 
 const STATUS_COLORS = {
@@ -1581,7 +1766,8 @@ function renderVehicleCard() {
   if (!device) return;
   const status = deviceStatus(device);
   document.getElementById('vd-plate').textContent = vehicleLabel(device);
-  document.getElementById('vd-model').textContent = (device.model || 'Tracker') + ' · ' + device.imei;
+  document.getElementById('vd-model').textContent = (device.model || 'Tracker') + ' · ' + device.imei +
+    (device.privacy_mode ? ' · privacy attiva' : '');
   const pill = document.getElementById('vd-status');
   pill.textContent = status.label;
   pill.className = 'status-pill ' + status.key;
@@ -1603,6 +1789,15 @@ function renderVehicleCard() {
   if (manage) manage.style.display = canManageFleet() ? '' : 'none';
   updateFollowButton(device);
   loadVehicleAddress(device);
+  const street = document.getElementById('vd-street');
+  if (street) {
+    const available = hasCoordinates(device.latitude, device.longitude);
+    street.disabled = !available;
+    street.textContent = available ? 'Street View' : 'Posizione protetta';
+    street.title = available
+      ? 'Apri Google Street View'
+      : 'Coordinate non disponibili o oscurate dalla modalità privacy';
+  }
 }
 
 function editSelectedDevice() {
@@ -1663,6 +1858,7 @@ async function loadMapAlerts() {
     mapAlertImeis = new Set((data.alerts || []).map(function (alert) {
       return String(alert.imei || alert.device_imei || alert.device_id || '');
     }));
+    updateEmergencyHud(data.alerts || []);
     renderMapMarkers();
     renderMapPanels();
   } catch (error) { /* gli stati restano quelli della telemetria */ }
@@ -1763,15 +1959,20 @@ async function refresh() {
     const alerts = await (await api('/alerts?open_only=true&limit=100')).json();
     const open = (alerts.alerts || []).length;
     const kpiAlerts = document.getElementById('kpi-alerts');
-    if (kpiAlerts) kpiAlerts.textContent = open;
+    if (kpiAlerts) {
+      kpiAlerts.textContent = open;
+      const alertCard = kpiAlerts.closest('.kpi');
+      if (alertCard) alertCard.classList.toggle('card-alert-active', open > 0);
+    }
     const sideSoc = document.getElementById('side-soc-count');
     if (sideSoc) sideSoc.textContent = open;
+    updateEmergencyHud(alerts.alerts || []);
   } catch (error) {
     log('lettura allarmi: ' + error.message, 'err');
   }
 }
 
-async function engineBlock(imei, block, input) {
+async function engineBlock(imei, block, input, button) {
   const proceed = await askConfirm(
     block ? 'Bloccare il motore?' : 'Sbloccare il motore?',
     'Mezzo ' + imei + '. Il blocco viene rifiutato se il veicolo risulta in movimento.',
@@ -1787,7 +1988,9 @@ async function engineBlock(imei, block, input) {
     const data = await response.json();
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + data.command + ' -> ' + data.device_response, 'okv');
     toast((block ? 'Motore bloccato. Risposta del device: ' : 'Motore sbloccato. Risposta del device: ') + data.device_response, 'okv');
-    refresh();
+    // Il pulsante mostra "✓ Completato" prima che il refresh ridisegni la riga.
+    if (button) { triggerActionFeedback(button); setTimeout(refresh, 2000); }
+    else { refresh(); }
   } catch (error) {
     if (input) input.checked = !block;
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + error.message, 'err');
@@ -2279,7 +2482,15 @@ async function loadAlerts() {
         el('td', { text: alert.kind }),
         el('td', {}, [el('span', { class: 'badge warn', text: alert.severity })]),
         el('td', { text: alert.detail || '' }),
-        el('td', {}, [health])
+        el('td', {}, [el('div', { class: 'row', style: 'gap:6px' }, [
+          health,
+          hasCoordinates(alert.latitude, alert.longitude)
+            ? el('a', { class: 'tiny', href: streetViewUrl(alert.latitude, alert.longitude),
+                        target: '_blank', rel: 'noopener', text: 'Street View' })
+            : ['SOS', 'THEFT', 'FUEL_THEFT', 'JAMMING', 'UNPLUG'].indexOf(alert.kind) !== -1
+              ? el('span', { class: 'muted', text: 'posizione non disponibile' })
+              : ''
+        ])])
       ]));
     });
     document.getElementById('soc-empty').style.display = payload.count ? 'none' : 'block';
@@ -2437,11 +2648,11 @@ async function loadEsg() {
       esgChart = new Chart(document.getElementById('esgChart'), {
         type: 'bar',
         data: { labels: labels, datasets: [{ label: 'CO2 kg', data: values,
-          backgroundColor: 'rgba(10,132,255,.55)', hoverBackgroundColor: '#0a84ff',
+          backgroundColor: 'rgba(11,99,206,.6)', hoverBackgroundColor: '#0b63ce',
           borderRadius: 10, borderSkipped: false }] },
-        options: { plugins: { legend: { labels: { color: '#5d5d63' } } },
-          scales: { x: { ticks: { color: '#5d5d63', maxTicksLimit: 10 } },
-                    y: { ticks: { color: '#6e6e73' } } } }
+        options: { plugins: { legend: { labels: { color: '#5a6b82' } } },
+          scales: { x: { ticks: { color: '#5a6b82', maxTicksLimit: 10 } },
+                    y: { ticks: { color: '#66788f' } } } }
       });
     } else {
       esgChart.data.labels = labels;
@@ -2873,6 +3084,11 @@ async function unblockIp(ip) {
 
 function exportDataset(dataset, format) {
   window.location = '/export/' + dataset + '?format=' + format;
+}
+
+function exportTrips(format) {
+  const hours = Number(document.getElementById('activity-hours').value || 24);
+  window.location = '/export/trips?format=' + format + '&hours=' + hours;
 }
 
 function exportPositions(format) {
@@ -3730,6 +3946,28 @@ function fillMaintenanceDevices() {
   if (current) select.value = current;
 }
 
+function maintenanceState(item) {
+  if (item.completed_at) return { cls: 'off', text: 'completato' };
+  if (item.status === 'overdue') return { cls: 'bad', text: 'scaduto' };
+  if (item.due_date) {
+    const due = new Date(item.due_date + 'T00:00:00');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((due - today) / 86400000);
+    if (days >= 0 && days <= 30) {
+      return { cls: 'warn', text: days === 0 ? 'scade oggi' : 'tra ' + days + ' g' };
+    }
+  }
+  if (item.due_odometer_km && item.odometer_km !== null &&
+      item.odometer_km !== undefined) {
+    const left = item.due_odometer_km - item.odometer_km;
+    if (left > 0 && left <= 1000) {
+      return { cls: 'warn', text: 'tra ' + Math.round(left) + ' km' };
+    }
+  }
+  return { cls: 'on', text: 'pianificato' };
+}
+
 async function loadMaintenance() {
   const body = document.getElementById('maint-body');
   const empty = document.getElementById('maint-empty');
@@ -3740,8 +3978,7 @@ async function loadMaintenance() {
     const payload = await response.json();
     body.textContent = '';
     payload.items.forEach(function (item) {
-      const labels = { completed: 'completato', overdue: 'scaduto', planned: 'pianificato' };
-      const classes = { completed: 'on', overdue: 'off', planned: 'on' };
+      const state = maintenanceState(item);
       const cells = [
         el('td', { text: item.plate || item.imei }),
         el('td', { text: item.kind }),
@@ -3752,7 +3989,7 @@ async function loadMaintenance() {
           item.repeat_km ? 'ogni ' + item.repeat_km + ' km' : '',
           item.repeat_months ? 'ogni ' + item.repeat_months + ' mesi' : ''
         ].filter(Boolean).join(' · ') || '\u2014' }),
-        el('td', {}, [el('span', { class: 'badge ' + classes[item.status], text: labels[item.status] })])
+        el('td', {}, [el('span', { class: 'badge ' + state.cls, text: state.text })])
       ];
       if (!item.completed_at) {
         cells.push(el('td', {}, [el('button', { class: 'tiny ok', text: 'Completa',
@@ -4126,10 +4363,8 @@ document.getElementById('modal-input').addEventListener('keydown', function (eve
 });
 
 window.addEventListener('load', function () {
-  if (typeof Chart !== 'undefined') {
-    Chart.defaults.color = '#63574E';
-    Chart.defaults.borderColor = 'rgba(220,211,201,.8)';
-  }
+  initGlassProximity();
+  showSkeleton();
   checkAuth().then(function () { loadSolution(); refresh(); });
   setInterval(function () { refresh(); renderVerticalDashboard(); }, 15000);
   updateOfflineBanner();
@@ -4144,6 +4379,7 @@ window.addEventListener('load', function () {
 """
 
 PAGE = PAGE.replace("</head>", "<style>" + DASHBOARD_CSS + "</style></head>")
+PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
 
 
 def _pending_tabs() -> str:

@@ -63,7 +63,9 @@ def alert_label(kind: str) -> str:
     return ALERT_LABELS.get(kind, kind.replace("_", " ").title())
 
 
-def maps_link(latitude: float, longitude: float) -> str:
+def maps_link(latitude: float | None, longitude: float | None) -> str:
+    if latitude is None or longitude is None:
+        return ""
     return f"https://www.google.com/maps?q={latitude:.5f},{longitude:.5f}"
 
 
@@ -72,8 +74,8 @@ def alert_context(
     settings: Settings,
     imei: str,
     kinds: list[str],
-    latitude: float,
-    longitude: float,
+    latitude: float | None,
+    longitude: float | None,
     ts_ms: int,
 ) -> dict[str, str]:
     device = store.device(imei) or {}
@@ -88,9 +90,10 @@ def alert_context(
         "imei": imei,
         "alarm_type": ", ".join(alert_label(kind) for kind in kinds),
         "time": moment.strftime("%d/%m/%Y %H:%M"),
-        "maps_link": maps_link(latitude, longitude),
-        "latitude": f"{latitude:.5f}",
-        "longitude": f"{longitude:.5f}",
+        "maps_link": maps_link(latitude, longitude)
+        or "non disponibile (modalita' privacy)",
+        "latitude": "" if latitude is None else f"{latitude:.5f}",
+        "longitude": "" if longitude is None else f"{longitude:.5f}",
     }
 
 

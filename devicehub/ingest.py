@@ -136,6 +136,10 @@ class IngestServer:
         finally:
             if link is not None and self._links.get(imei) is link:
                 self._links.pop(imei, None)
+                # Chi attende la risposta di un comando deve sapere subito che
+                # il device e' caduto, non attendere il timeout.
+                if link.pending and not link.pending.done():
+                    link.pending.set_exception(DeviceOffline(imei))
             with contextlib.suppress(Exception):
                 writer.close()
                 await writer.wait_closed()
@@ -170,12 +174,19 @@ class IngestServer:
         await writer.drain()
         return imei
 
-    async def _evaluate_alerts(self, imei: str, record) -> None:
+    async def _evaluate_alerts(
+        self, imei: str, record, privacy: bool = False
+    ) -> None:
         """Apre gli allarmi che dipendono dagli IO del device.
 
         AVL 249 = jamming: 1 allarme, 0 rientro. Il Teltonika non puo'
         avvisare mentre e' disturbato, quindi l'evento arriva al primo
         contatto utile: conta comunque, perche' indica un occultamento.
+
+        Con la modalita' privacy attiva le valutazioni che richiedono le
+        coordinate (geofence, velocita', furto, carburante) restano spente:
+        non devono descrivere dove si trova il mezzo. L'allarme SOS resta
+        attivo e conserva la posizione nel proprio record.
         """
         kinds: list[str] = []
         previous = self._last_speed.get(imei)
@@ -233,6 +244,9 @@ class IngestServer:
                 "CRITICAL",
                 detail,
                 record.timestamp_ms,
+                True,
+                record.latitude,
+                record.longitude,
             )
             if created:
                 kinds.append("SOS")
@@ -251,25 +265,30 @@ class IngestServer:
                 kinds.append("UNPLUG")
                 log.warning("IMEI %s: allarme UNPLUG aperto", imei)
 
-        ignition = int(record.io.get(239, 0) or 0)
-        triggered = await asyncio.to_thread(
-            self.store.evaluate_notifications,
-            imei,
-            record.latitude,
-            record.longitude,
-            record.speed,
-            ignition,
-            record.timestamp_ms,
-            self.settings.fuel_theft_liters,
-        )
-        for kind in triggered:
-            log.warning("IMEI %s: allarme %s aperto", imei, kind)
-        kinds.extend(triggered)
+        if not privacy:
+            ignition = int(record.io.get(239, 0) or 0)
+            triggered = await asyncio.to_thread(
+                self.store.evaluate_notifications,
+                imei,
+                record.latitude,
+                record.longitude,
+                record.speed,
+                ignition,
+                record.timestamp_ms,
+                self.settings.fuel_theft_liters,
+            )
+            for kind in triggered:
+                log.warning("IMEI %s: allarme %s aperto", imei, kind)
+            kinds.extend(triggered)
 
         if kinds:
             details = await asyncio.to_thread(
                 self.store.alert_details, imei, kinds, record.timestamp_ms
             )
+            # Fuori dall'eccezione SOS la privacy vieta di mandare coordinate
+            # fuori dal sistema, nemmeno in un'email o in un webhook.
+            notify_lat = record.latitude if not privacy or "SOS" in kinds else None
+            notify_lon = record.longitude if not privacy or "SOS" in kinds else None
             deliveries = [
                 await asyncio.to_thread(
                     dispatch_email,
@@ -278,8 +297,8 @@ class IngestServer:
                     imei,
                     kinds,
                     details,
-                    record.latitude,
-                    record.longitude,
+                    notify_lat,
+                    notify_lon,
                     record.timestamp_ms,
                 ),
                 await asyncio.to_thread(
@@ -288,8 +307,8 @@ class IngestServer:
                     self.settings,
                     imei,
                     kinds,
-                    record.latitude,
-                    record.longitude,
+                    notify_lat,
+                    notify_lon,
                     record.timestamp_ms,
                 ),
                 await asyncio.to_thread(
@@ -298,8 +317,8 @@ class IngestServer:
                     self.settings,
                     imei,
                     kinds,
-                    record.latitude,
-                    record.longitude,
+                    notify_lat,
+                    notify_lon,
                     record.timestamp_ms,
                 ),
             ]
@@ -329,8 +348,8 @@ class IngestServer:
                 {
                     "imei": imei,
                     "kinds": kinds,
-                    "latitude": record.latitude,
-                    "longitude": record.longitude,
+                    "latitude": notify_lat,
+                    "longitude": notify_lon,
                     "speed": record.speed,
                     "timestamp_ms": record.timestamp_ms,
                     "details": details,
@@ -368,10 +387,29 @@ class IngestServer:
                 await link.writer.drain()
                 continue
 
+            latest = max(packet.records, key=lambda item: item.timestamp_ms)
+            # Il flag privacy puo' arrivare dal portale o dall'ingresso DIN:
+            # va deciso prima del salvataggio, altrimenti il pacchetto che
+            # porta il cambio verrebbe registrato con le coordinate.
+            privacy = await asyncio.to_thread(self.store.privacy_enabled, imei)
+            io_id = self.settings.privacy_io_id
+            if io_id and io_id in latest.io:
+                desired = int(latest.io.get(io_id) or 0) == 1
+                if desired != privacy:
+                    changed = await asyncio.to_thread(
+                        self.store.set_privacy_mode, imei, desired, "device"
+                    )
+                    if changed:
+                        privacy = desired
+                        log.info(
+                            "IMEI %s: modalita' privacy %s da ingresso DIN %d",
+                            imei,
+                            "attiva" if desired else "disattivata",
+                            io_id,
+                        )
             inserted = await asyncio.to_thread(
                 self.store.save_records, imei, packet.records, packet.codec_id
             )
-            latest = max(packet.records, key=lambda item: item.timestamp_ms)
             log.info(
                 "IMEI %s: %d record (nuovi %d), ultimo %.5f/%.5f %.0f km/h",
                 imei,
@@ -389,4 +427,4 @@ class IngestServer:
             link.writer.write(struct.pack(">I", len(packet.records)))
             await link.writer.drain()
 
-            await self._evaluate_alerts(imei, latest)
+            await self._evaluate_alerts(imei, latest, privacy)

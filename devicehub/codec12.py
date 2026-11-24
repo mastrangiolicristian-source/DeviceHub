@@ -13,6 +13,7 @@ Tipo 0x05 = comando dal server, 0x06 = risposta del device.
 from __future__ import annotations
 
 import struct
+import time
 from dataclasses import dataclass
 
 from .teltonika import PREAMBLE, ProtocolError, crc16_ibm
@@ -127,10 +128,25 @@ def relay_command(dout_count: int = 3, on: bool = True, ignition_off: bool = Fal
     return f"{verb} {states}"
 
 
-def block_allowed(last_position: dict | None) -> tuple[bool, str]:
-    """Guardia di sicurezza: si blocca solo un mezzo fermo e noto."""
+def block_allowed(
+    last_position: dict | None, max_age_seconds: float = 120.0
+) -> tuple[bool, str]:
+    """Guardia di sicurezza: si blocca solo un mezzo fermo, noto e con fix recente.
+
+    Senza un fix GPS fresco la velocita' e' quella dell'ultimo contatto e non
+    dice nulla sull'istante del comando: il blocco viene rifiutato.
+    """
     if not last_position:
         return False, "nessuna posizione ricevuta: stato del veicolo sconosciuto"
+
+    ts_ms = last_position.get("ts_ms")
+    if ts_ms:
+        age_seconds = (time.time() * 1000 - float(ts_ms)) / 1000.0
+        if age_seconds > max_age_seconds:
+            return False, (
+                f"ultimo fix GPS vecchio di {age_seconds:.0f}s"
+                f" (limite {max_age_seconds:.0f}s): blocco rifiutato"
+            )
 
     speed = float(last_position.get("speed") or 0)
     if speed > MAX_BLOCK_SPEED_KMH:

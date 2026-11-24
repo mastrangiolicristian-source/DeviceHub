@@ -7,6 +7,7 @@ import shlex
 from dataclasses import dataclass, field
 from email.utils import parseaddr
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .auth import random_secret
 
@@ -112,10 +113,20 @@ class Settings:
     monthly_auto: bool = False
     monthly_hour: int = 3
     monthly_email: bool = True
+    # Mese civile e report: i confini vengono convertiti da questo fuso a UTC.
+    report_timezone: str = "Europe/Rome"
+    # 0 = conserva tutto lo storico delle posizioni.
+    position_retention_days: int = 0
+    # 0 = conserva gli allarmi (e le posizioni SOS) senza scadenza.
+    alert_retention_days: int = 0
+    # Ingresso digitale che attiva la modalita' privacy dal tracker (0 = off).
+    privacy_io_id: int = 0
     link_hours: int = 72
     link_max_uses: int = 25
     link_attempt_limit: int = 10
     link_block_minutes: int = 15
+    login_ip_attempt_limit: int = 20
+    login_ip_block_minutes: int = 15
     alert_emails: str = ""
     fuel_price_eur: float = 1.75
     idle_l_per_hour: float = 2.0
@@ -167,6 +178,13 @@ class Settings:
             "DEVICEHUB_COMPANY", "APP_NAME", default="CM FleetHUD VisionOS"
         )
         environment = _env("ENVIRONMENT", default="production")
+        report_timezone = _env("DEVICEHUB_REPORT_TIMEZONE", default="Europe/Rome")
+        try:
+            ZoneInfo(report_timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(
+                f"DEVICEHUB_REPORT_TIMEZONE non valido: {report_timezone}"
+            ) from exc
         demo_mode = _bool_env(
             "DEVICEHUB_DEMO_MODE", "DEMO_MODE", default=environment == "demo"
         )
@@ -254,6 +272,14 @@ class Settings:
             monthly_auto=_bool("DEVICEHUB_MONTHLY_AUTO", False),
             monthly_hour=int(os.getenv("DEVICEHUB_MONTHLY_HOUR", "3")),
             monthly_email=_bool("DEVICEHUB_MONTHLY_EMAIL", True),
+            report_timezone=report_timezone,
+            position_retention_days=int(
+                os.getenv("DEVICEHUB_POSITION_RETENTION_DAYS", "0")
+            ),
+            alert_retention_days=int(
+                os.getenv("DEVICEHUB_ALERT_RETENTION_DAYS", "0")
+            ),
+            privacy_io_id=int(os.getenv("DEVICEHUB_PRIVACY_IO_ID", "0")),
             link_hours=int(os.getenv("DEVICEHUB_LINK_HOURS", "72")),
             link_max_uses=int(os.getenv("DEVICEHUB_LINK_MAX_USES", "25")),
             link_attempt_limit=int(
@@ -261,6 +287,13 @@ class Settings:
             ),
             link_block_minutes=int(
                 os.getenv("DEVICEHUB_LINK_BLOCK_MINUTES", "15")
+            ),
+            # Tentativi di accesso falliti per indirizzo, prima del blocco.
+            login_ip_attempt_limit=int(
+                os.getenv("DEVICEHUB_LOGIN_IP_ATTEMPT_LIMIT", "20")
+            ),
+            login_ip_block_minutes=int(
+                os.getenv("DEVICEHUB_LOGIN_IP_BLOCK_MINUTES", "15")
             ),
             # Destinatari degli allarmi (geofence, velocita', furto, SOS).
             alert_emails=_env("DEVICEHUB_ALERT_TO", "ALERT_TO", default=""),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 
 from devicehub.profiles import DeviceProfile
 from devicehub.store import TelemetryStore
@@ -70,6 +71,22 @@ def test_writer_waits_for_the_lock_instead_of_failing(tmp_path):
     finally:
         timer.cancel()
         first.close()
+
+
+def test_prune_positions_removes_only_old_records(tmp_path):
+    store = TelemetryStore(str(tmp_path / "retention.db"))
+    imei = "352093086403655"
+    now_ms = int(time.time() * 1000)
+    old_ms = now_ms - 100 * 86_400_000
+    store.save_records(imei, [make_record(old_ms), make_record(old_ms + 60_000)], 8)
+    store.save_records(imei, [make_record(now_ms)], 8)
+
+    # Un lotto per volta: la cancellazione resta breve anche su archivi grandi.
+    removed = store.prune_positions(90, batch_size=1)
+
+    assert removed == 2
+    assert [row["ts_ms"] for row in store.positions(imei)] == [now_ms]
+    assert store.prune_positions(0) == 0
 
 
 def test_store_persists_and_dedupes(tmp_path):

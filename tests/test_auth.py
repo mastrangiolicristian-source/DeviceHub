@@ -34,8 +34,12 @@ def build(tmp_path, **overrides):
     return TestClient(create_app(settings, store)), store, alpha, beta
 
 
-def login(client, username, password):
-    return client.post("/auth/login", json={"username": username, "password": password})
+def login(client, username, password, headers=None):
+    return client.post(
+        "/auth/login",
+        json={"username": username, "password": password},
+        headers=headers,
+    )
 
 
 def test_api_requires_login_when_users_exist(tmp_path):
@@ -52,6 +56,31 @@ def test_wrong_password_is_rejected(tmp_path):
     assert login(client, "admin", "sbagliata").status_code == 401
     assert login(client, "inesistente", "password-admin-1").status_code == 401
     assert client.get("/devices").status_code == 401
+
+
+def test_login_is_rate_limited_per_address(tmp_path):
+    client, *_ = build(tmp_path, login_ip_attempt_limit=3, login_ip_block_minutes=15)
+    blocked_ip = {"X-Real-IP": "203.0.113.7"}
+
+    assert login(client, "inesistente", "x", blocked_ip).status_code == 401
+    assert login(client, "inesistente", "x", blocked_ip).status_code == 401
+    assert login(client, "inesistente", "x", blocked_ip).status_code == 429
+    # Da qui l'indirizzo e' bloccato anche con le credenziali giuste.
+    assert login(client, "admin", "password-admin-1", blocked_ip).status_code == 429
+
+    # Un altro indirizzo non eredita il blocco.
+    other_ip = {"X-Real-IP": "198.51.100.4"}
+    assert login(client, "admin", "password-admin-1", other_ip).status_code == 200
+
+
+def test_successful_login_clears_the_address_failures(tmp_path):
+    client, *_ = build(tmp_path, login_ip_attempt_limit=2, login_ip_block_minutes=15)
+    headers = {"X-Real-IP": "203.0.113.8"}
+
+    assert login(client, "inesistente", "x", headers).status_code == 401
+    assert login(client, "admin", "password-admin-1", headers).status_code == 200
+    assert login(client, "inesistente", "x", headers).status_code == 401
+    assert login(client, "inesistente", "x", headers).status_code == 429
 
 
 def test_login_creates_session(tmp_path):

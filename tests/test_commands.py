@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import struct
+import time
 from dataclasses import replace
 
 import pytest
@@ -85,6 +86,16 @@ def test_block_guard_refuses_moving_vehicle():
     assert block_allowed({"speed": 0.8})[0] is True
 
 
+def test_block_guard_refuses_stale_fix():
+    now_ms = int(time.time() * 1000)
+
+    allowed, reason = block_allowed({"speed": 0.0, "ts_ms": now_ms - 121_000})
+    assert allowed is False
+    assert "fix GPS" in reason
+
+    assert block_allowed({"speed": 0.0, "ts_ms": now_ms - 5_000})[0] is True
+
+
 def test_command_audit_records_refusals(tmp_path):
     store = TelemetryStore(tmp_path / "audit.db")
 
@@ -162,3 +173,67 @@ def test_command_round_trip(tmp_path):
 
     assert seen == ["setdigout 11?"]
     assert response == "OK:setdigout 11?"
+
+
+async def _device_drops_after_command(
+    reader, writer, ready, seen: list[bool]
+) -> None:
+    """Legge il comando e chiude il socket senza rispondere."""
+    writer.write(encode_imei_handshake(IMEI))
+    await writer.drain()
+    assert await reader.readexactly(1) == b"\x01"
+
+    writer.write(
+        encode_avl_packet([make_record(42.3169, 14.0810, 0.0, 0)], codec_id=CODEC_8E)
+    )
+    await writer.drain()
+    await reader.readexactly(4)  # ACK del pacchetto AVL
+    ready.set()
+
+    header = await reader.readexactly(8)
+    length = struct.unpack(">I", header[4:])[0]
+    await reader.readexactly(length + 4)
+    seen.append(True)
+    writer.close()
+    await writer.wait_closed()
+
+
+def test_pending_command_fails_fast_on_disconnect(tmp_path):
+    settings = replace(
+        Settings.from_env(),
+        db_path=str(tmp_path / "disconnect.db"),
+        tcp_host="127.0.0.1",
+        tcp_port=0,
+        idle_timeout=5.0,
+    )
+    store = TelemetryStore(settings.db_path)
+
+    async def scenario():
+        server = await IngestServer(settings, store).start()
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+            ready = asyncio.Event()
+            seen: list[bool] = []
+            device = asyncio.create_task(
+                _device_drops_after_command(reader, writer, ready, seen)
+            )
+
+            for _ in range(200):
+                if server.is_connected(IMEI):
+                    break
+                await asyncio.sleep(0.01)
+            await asyncio.wait_for(ready.wait(), 5)
+
+            started = time.monotonic()
+            with pytest.raises(DeviceOffline):
+                await server.send_command(IMEI, "getinfo", timeout=15)
+            elapsed = time.monotonic() - started
+            await asyncio.wait_for(device, 5)
+            return elapsed, seen
+        finally:
+            await server.close()
+
+    elapsed, seen = asyncio.run(scenario())
+
+    assert seen == [True]
+    assert elapsed < 5

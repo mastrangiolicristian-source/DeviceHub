@@ -13,6 +13,7 @@ from .config import Settings
 from .ingest import IngestServer
 from .monthly import monthly_scheduler
 from .reminders import maintenance_scheduler
+from .retention import retention_scheduler
 from .profiles import DeviceProfile
 from .store import TelemetryStore
 
@@ -72,6 +73,14 @@ async def serve(settings: Settings | None = None) -> None:
             monthly_scheduler(settings, app.state.monthly_job)
         )
     reminder_task = asyncio.create_task(maintenance_scheduler(settings, store))
+    retention_task = None
+    if (
+        settings.position_retention_days > 0
+        or settings.alert_retention_days > 0
+    ):
+        retention_task = asyncio.create_task(
+            retention_scheduler(settings, store)
+        )
     config = uvicorn.Config(
         app, host=settings.api_host, port=settings.api_port, log_level="info"
     )
@@ -93,6 +102,8 @@ async def serve(settings: Settings | None = None) -> None:
     finally:
         if monthly_task is not None:
             monthly_task.cancel()
+        if retention_task is not None:
+            retention_task.cancel()
         reminder_task.cancel()
         await ingest.close()
 

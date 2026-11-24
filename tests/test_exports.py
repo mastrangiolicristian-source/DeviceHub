@@ -97,3 +97,48 @@ def test_maintenance_and_alerts_export(tmp_path):
 
     assert client.get("/export/altro?format=csv").status_code == 404
     assert client.get("/export/devices?format=pdf").status_code == 422
+
+
+def test_trips_xlsx_export(tmp_path):
+    client, store = build(tmp_path)
+    start = int(time.time() * 1000) - 600_000
+    records = [
+        AvlRecord(
+            timestamp_ms=start,
+            priority=1,
+            longitude=14.0,
+            latitude=42.0,
+            altitude=100,
+            angle=0,
+            satellites=9,
+            speed=30.0,
+            event_id=239,
+            io={1: 1, 239: 1, 87: 15_500, 84: 400},
+        ),
+        AvlRecord(
+            timestamp_ms=start + 300_000,
+            priority=1,
+            longitude=14.01,
+            latitude=42.01,
+            altitude=100,
+            angle=0,
+            satellites=9,
+            speed=42.0,
+            event_id=239,
+            io={1: 1, 239: 1, 87: 16_500, 84: 400},
+        ),
+    ]
+    store.save_records(IMEI, records, 8)
+
+    xlsx_response = client.get("/export/trips?format=xlsx&hours=24")
+    assert xlsx_response.status_code == 200
+    assert xlsx_response.content[:2] == b"PK"
+    assert "spreadsheetml" in xlsx_response.headers["content-type"]
+
+    csv_response = client.get("/export/trips?format=csv&hours=24")
+    assert csv_response.status_code == 200
+    text = csv_response.content.decode("utf-8-sig")
+    header = text.splitlines()[0]
+    assert header.startswith("mezzo;imei;inizio;fine;durata_min;km")
+    assert "AB123CD" in text
+    assert "partenza_lat" in header

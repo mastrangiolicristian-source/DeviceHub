@@ -36,7 +36,7 @@ from .codec12 import block_allowed, relay_command
 from .config import Settings
 from .dashboard import render_dashboard
 from .exports import csv_bytes, xlsx_bytes
-from .esg import build_report, month_window
+from .esg import build_report, month_window, previous_period, report_zone
 from .ingest import DeviceOffline, IngestServer
 from .notifications import dispatch_email, dispatch_sms, dispatch_voice
 from .provisioning import teltonika_plan
@@ -540,6 +540,12 @@ def create_app(
 
     @app.post("/auth/login")
     def login(payload: dict, request: Request, response: Response) -> dict:
+        ip = client_ip(request)
+        if store.login_blocked(ip):
+            raise HTTPException(
+                status_code=429,
+                detail="troppi tentativi da questo indirizzo: riprovare piu' tardi",
+            )
         username = str(payload.get("username") or "").strip()
         password = str(payload.get("password") or "")
         user = store.get_user(username)
@@ -552,25 +558,40 @@ def create_app(
         if user and not user["active"]:
             raise HTTPException(status_code=403, detail="Utente disabilitato")
         if user and verify_password(password, user["password_hash"]):
+            store.clear_login_failures(ip)
             store.register_success(username)
             return start_session(store.get_user(username) or user, request, response)
+
+        # Anche gli username inesistenti contano per l'indirizzo: il blocco per
+        # singolo account da solo non ferma il credential stuffing.
+        locked = None
+        detail = "credenziali non valide"
         if user:
             state = store.register_failure(
                 username, settings.max_login_attempts, settings.lock_minutes
             )
-            if state["locked_until"]:
-                raise HTTPException(
-                    status_code=429,
-                    detail=(
-                        "troppi tentativi falliti: account bloccato per"
-                        f" {settings.lock_minutes} minuti"
-                    ),
+            locked = state["locked_until"]
+            if not locked:
+                detail = (
+                    "credenziali non valide"
+                    f" ({state['remaining']} tentativi rimasti)"
                 )
+        if store.register_login_failure(
+            ip, settings.login_ip_attempt_limit, settings.login_ip_block_minutes
+        ):
             raise HTTPException(
-                status_code=401,
-                detail=f"credenziali non valide ({state['remaining']} tentativi rimasti)",
+                status_code=429,
+                detail="troppi tentativi da questo indirizzo: riprovare piu' tardi",
             )
-        raise HTTPException(status_code=401, detail="credenziali non valide")
+        if locked:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    "troppi tentativi falliti: account bloccato per"
+                    f" {settings.lock_minutes} minuti"
+                ),
+            )
+        raise HTTPException(status_code=401, detail=detail)
 
     @app.post("/auth/logout")
     def logout(response: Response) -> dict:
@@ -772,6 +793,29 @@ def create_app(
         )
         return {"status": "success", "imei": imei, "device": store.device(imei)}
 
+    @app.post("/devices/{imei}/privacy")
+    def set_device_privacy(
+        imei: str,
+        enabled: bool = Query(description="true attiva, false disattiva"),
+        user: dict = Depends(current_user),
+    ) -> dict:
+        """Modalita' privacy GDPR: coordinate non salvate, km e CAN invariati.
+
+        Resta l'eccezione SOS: la posizione di emergenza viene conservata
+        nel record dell'allarme, con la sua retention separata.
+        """
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        require_device(user, imei)
+        if not store.set_privacy_mode(imei, enabled, user["username"]):
+            raise HTTPException(status_code=404, detail="IMEI non registrato")
+        return {
+            "status": "success",
+            "imei": imei,
+            "privacy_mode": enabled,
+            "device": store.device(imei),
+        }
+
     @app.delete("/devices/{imei}")
     def delete_device(imei: str, user: dict = Depends(current_user)) -> dict:
         """Elimina il mezzo e i dati collegati. Operazione definitiva."""
@@ -887,7 +931,8 @@ def create_app(
         if ingest is None:
             raise HTTPException(status_code=503, detail="Ingestione non attiva")
 
-        ignition_off = bool(last and not (last.get("ignition") or 0))
+        # Spento solo se il dato lo dice: un None non e' un quadro spento.
+        ignition_off = bool(last and last.get("ignition") == 0)
         command = relay_command(
             dout_count=settings.douts, on=block, ignition_off=ignition_off
         )
@@ -1010,9 +1055,9 @@ def create_app(
             raise HTTPException(status_code=403, detail="Solo amministratore")
         now = datetime.now(timezone.utc)
         if month is None:
-            month = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+            month = previous_period(now, settings.report_timezone)
         try:
-            month_window(month, now)
+            month_window(month, now, settings.report_timezone)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         tenant = tenant_scope(user)
@@ -2165,27 +2210,24 @@ def create_app(
     ) -> dict:
         """Km, litri stimati, costo, minimo e cali anomali del mese."""
         now = datetime.now(timezone.utc)
-        if month:
-            try:
-                start = datetime.strptime(month, "%Y-%m").replace(tzinfo=timezone.utc)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail="mese non valido") from exc
-        else:
-            start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        if start.month == 12:
-            following = start.replace(year=start.year + 1, month=1)
-        else:
-            following = start.replace(month=start.month + 1)
+        if month is None:
+            month = previous_period(now, settings.report_timezone)
+        try:
+            since_ms, until_ms, period = month_window(
+                month, now, settings.report_timezone
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="mese non valido") from exc
         report = store.fuel_report(
-            int(start.timestamp() * 1000),
-            int(following.timestamp() * 1000) - 1,
+            since_ms,
+            until_ms,
             tenant_scope(user),
             settings.fuel_price_eur,
             settings.idle_l_per_hour,
             settings.fuel_l_per_100km,
             settings.fuel_theft_liters,
         )
-        return {"month": start.strftime("%Y-%m"), **report}
+        return {"month": period, **report}
 
     @app.get("/export/{dataset}")
     def export_dataset(
@@ -2252,6 +2294,43 @@ def create_app(
                 ]
                 for point in store.positions_range(imei, since_ms)
             ]
+        elif dataset == "trips":
+            since_ms = int(
+                (datetime.now(timezone.utc) - timedelta(hours=hours)).timestamp()
+                * 1000
+            )
+            zone = report_zone(settings.report_timezone)
+            headers = [
+                "mezzo", "imei", "inizio", "fine", "durata_min", "km",
+                "velocita_max_kmh", "partenza_lat", "partenza_lon",
+                "arrivo_lat", "arrivo_lon",
+            ]
+
+            def local_stamp(ts_ms: int) -> str:
+                return datetime.fromtimestamp(ts_ms / 1000, zone).strftime(
+                    "%d/%m/%Y %H:%M"
+                )
+
+            rows = []
+            for device in store.devices(tenant):
+                hidden = bool(device.get("privacy_mode"))
+                report = store.activity(device["imei"], since_ms)
+                for trip in report["trips"]:
+                    rows.append(
+                        [
+                            device.get("plate") or device["imei"],
+                            device["imei"],
+                            local_stamp(trip["start_ms"]),
+                            local_stamp(trip["end_ms"]),
+                            trip.get("duration_min"),
+                            round((trip.get("distance_m") or 0) / 1000, 2),
+                            round(trip.get("max_speed") or 0, 1),
+                            None if hidden else trip.get("start_latitude"),
+                            None if hidden else trip.get("start_longitude"),
+                            None if hidden else trip.get("end_latitude"),
+                            None if hidden else trip.get("end_longitude"),
+                        ]
+                    )
         elif dataset == "maintenance":
             headers = [
                 "mezzo", "imei", "tipo", "scadenza", "km_previsti",

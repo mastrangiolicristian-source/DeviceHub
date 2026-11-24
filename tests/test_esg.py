@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
 from devicehub.api import create_app
 from devicehub.config import Settings
+from devicehub.esg import month_window, previous_period
 from devicehub.profiles import DeviceProfile
 from devicehub.store import TelemetryStore
 from devicehub.teltonika import AvlRecord
@@ -45,6 +47,42 @@ def record(ts_ms: int, odometer_m: int | None) -> AvlRecord:
         event_id=239,
         io=io,
     )
+
+
+def test_month_window_uses_the_client_timezone():
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+
+    since_ms, until_ms, period = month_window("2026-11", now, "Europe/Rome")
+
+    assert period == "2026-11"
+    # Novembre locale: 31 ottobre 23:00 UTC -> 30 novembre 22:59:59.999 UTC.
+    assert datetime.fromtimestamp(since_ms / 1000, timezone.utc) == datetime(
+        2026, 10, 31, 23, 0, tzinfo=timezone.utc
+    )
+    assert datetime.fromtimestamp(until_ms / 1000, timezone.utc) == datetime(
+        2026, 11, 30, 22, 59, 59, 999_000, tzinfo=timezone.utc
+    )
+
+
+def test_month_window_follows_daylight_saving():
+    now = datetime(2026, 4, 2, tzinfo=timezone.utc)
+
+    since_ms, until_ms, _ = month_window("2026-03", now, "Europe/Rome")
+
+    # Inizio a CET (+1), fine a CEST (+2): un offset fisso sbaglierebbe uno dei due.
+    assert datetime.fromtimestamp(since_ms / 1000, timezone.utc) == datetime(
+        2026, 2, 28, 23, 0, tzinfo=timezone.utc
+    )
+    assert datetime.fromtimestamp(until_ms / 1000, timezone.utc) == datetime(
+        2026, 3, 31, 21, 59, 59, 999_000, tzinfo=timezone.utc
+    )
+
+
+def test_previous_period_uses_the_local_month():
+    # A Roma e' gia' il 1° dicembre, in UTC e' ancora il 30 novembre.
+    now = datetime(2026, 11, 30, 23, 30, tzinfo=timezone.utc)
+
+    assert previous_period(now, "Europe/Rome") == "2026-11"
 
 
 def test_esg_estimates_from_odometer(tmp_path):

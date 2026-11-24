@@ -267,6 +267,15 @@ sudo systemctl restart devicehub
 - Il database cresce con le posizioni: con 10 mezzi a un record ogni 30 s sono
   ~29 000 righe al giorno. Pianificare una pulizia o una partizione per mese
   quando si supera il milione di righe.
+- `DEVICEHUB_POSITION_RETENTION_DAYS` e `DEVICEHUB_ALERT_RETENTION_DAYS` (default
+  `0`, storico illimitato) cancellano a lotti con il servizio attivo. La
+  cancellazione libera pagine interne a SQLite, non il file: per ridurre il
+  disco serve `VACUUM` a servizio fermo, con spazio libero temporaneo pari
+  circa alla dimensione del database. La procedura e' al passo 12 della
+  checklist.
+- L'indice `idx_positions_ts` viene creato all'avvio solo se manca. Su una
+  tabella `positions` gia' grande va creato prima, a servizio fermo: la
+  creazione blocca le scritture per tutta la sua durata.
 - Un solo processo puo' essere in ascolto sulla 5027: non avviare due istanze
   ne' in sviluppo ne' in produzione.
 - Se il server cambia IP, aggiornare il record DNS: i GPS continuano a

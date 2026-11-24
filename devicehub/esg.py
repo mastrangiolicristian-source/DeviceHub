@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .config import Settings
 from .store import TelemetryStore
@@ -146,15 +147,52 @@ def build_report(
     }
 
 
-def month_window(month: str, now: datetime | None = None) -> tuple[int, int, str]:
-    """Confini del mese richiesto ('YYYY-MM'), troncati a oggi se in corso."""
+DEFAULT_REPORT_TIMEZONE = "Europe/Rome"
+
+
+def report_zone(timezone_name: str | None) -> ZoneInfo:
+    """Fuso del cliente, con un errore chiaro se il nome non esiste."""
+    try:
+        return ZoneInfo(timezone_name or DEFAULT_REPORT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("fuso orario non valido") from exc
+
+
+def month_window(
+    month: str,
+    now: datetime | None = None,
+    timezone_name: str = DEFAULT_REPORT_TIMEZONE,
+) -> tuple[int, int, str]:
+    """Confini del mese civile nel fuso del cliente, in millisecondi UTC.
+
+    Un report di novembre per un cliente italiano parte dal 1° novembre alle
+    00:00 locali (31 ottobre 23:00 UTC) e non dalla mezzanotte UTC: cosi' i
+    viaggi notturni finiscono nel mese giusto anche quando l'ora legale cambia.
+    """
     now = now or datetime.now(timezone.utc)
-    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=timezone.utc)
-    end = (start + timedelta(days=31)).replace(day=1) - timedelta(milliseconds=1)
-    if start > now:
+    zone = report_zone(timezone_name)
+    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=zone)
+    following = (
+        start.replace(year=start.year + 1, month=1)
+        if start.month == 12
+        else start.replace(month=start.month + 1)
+    )
+    start_utc = start.astimezone(timezone.utc)
+    end_utc = following.astimezone(timezone.utc) - timedelta(milliseconds=1)
+    if start_utc > now:
         raise ValueError("mese futuro")
     return (
-        int(start.timestamp() * 1000),
-        int(min(end, now).timestamp() * 1000),
+        int(start_utc.timestamp() * 1000),
+        int(min(end_utc, now).timestamp() * 1000),
         start.strftime("%Y-%m"),
     )
+
+
+def previous_period(
+    now: datetime | None = None,
+    timezone_name: str = DEFAULT_REPORT_TIMEZONE,
+) -> str:
+    """Mese da chiudere quando non ne viene indicato uno: quello precedente."""
+    zone = report_zone(timezone_name)
+    local = (now or datetime.now(timezone.utc)).astimezone(zone)
+    return (local.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")

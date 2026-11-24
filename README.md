@@ -146,7 +146,8 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/maintenance` | interventi con stato e chilometraggio attuale |
 | POST | `/maintenance` | pianifica un intervento (data o km) |
 | POST | `/maintenance/{id}/complete` | chiude un intervento |
-| GET | `/export/{dataset}` | CSV o XLSX di `devices`, `positions`, `maintenance`, `alerts`, `fuel` |
+| GET | `/export/{dataset}` | CSV o XLSX di `devices`, `positions`, `trips`, `maintenance`, `alerts`, `fuel` |
+| POST | `/devices/{imei}/privacy?enabled=true\|false` | modalita' privacy GDPR: coordinate oscurate, odometro e CAN conservati |
 | GET | `/activity/{imei}` | tragitti e soste delle ultime ore |
 | GET | `/fuel/report` | km, litri stimati, costo, minimo e cali del mese |
 | GET | `/safety/checks` | controlli di sicurezza con riepilogo |
@@ -159,7 +160,7 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/sms/receipts` | ultime ricevute SMS (admin) |
 | GET | `/devices` | dispositivi visti, con ultima posizione |
 | POST | `/devices/{imei}/activate?plate=&model=` | abilita un IMEI |
-| POST | `/devices/{imei}/engine_block?block=true` | blocco/sblocco relè (rifiutato se in movimento) |
+| POST | `/devices/{imei}/engine_block?block=true` | blocco/sblocco relè (rifiutato se in movimento o senza fix GPS recente) |
 | GET | `/devices/{imei}/commands` | audit dei comandi inviati |
 | GET | `/commands?limit=` | audit di tutti i mezzi visibili |
 | GET | `/alerts?open_only=true` | allarmi SOC (jamming, presa in carico) |
@@ -218,6 +219,12 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_LINK_MAX_USES` | `25` | aperture massime di un link con token |
 | `DEVICEHUB_LINK_ATTEMPT_LIMIT` | `10` | tentativi falliti prima del blocco temporaneo |
 | `DEVICEHUB_LINK_BLOCK_MINUTES` | `15` | durata del blocco per indirizzo |
+| `DEVICEHUB_REPORT_TIMEZONE` | `Europe/Rome` | fuso del mese civile: i confini di report e report carburante vengono convertiti in UTC |
+| `DEVICEHUB_POSITION_RETENTION_DAYS` | `0` | elimina a lotti le posizioni più vecchie di N giorni (`0` = storico completo) |
+| `DEVICEHUB_ALERT_RETENTION_DAYS` | `0` | retention separata di allarmi e posizioni SOS (`0` = nessuna scadenza) |
+| `DEVICEHUB_PRIVACY_IO_ID` | `0` | ingresso digitale che attiva la modalita' privacy dal tracker (`0` = disabilitato) |
+| `DEVICEHUB_LOGIN_IP_ATTEMPT_LIMIT` | `20` | accessi falliti dallo stesso indirizzo prima del blocco del login |
+| `DEVICEHUB_LOGIN_IP_BLOCK_MINUTES` | `15` | durata del blocco login per indirizzo |
 | `DEVICEHUB_ALERT_TO` / `ALERT_TO` | vuoto | email per geofence, velocita', furto, SOS e manutenzione; in `local_preview` senza destinatari usa il mittente come casella demo |
 | `DEVICEHUB_SOS_IO_ID` | `251` | AVL ID del pulsante SOS, da confermare sul dispositivo |
 | `DEVICEHUB_FUEL_PRICE_EUR` | `1.75` | prezzo al litro per il report costi |
@@ -423,7 +430,8 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
 ## Stato e limiti noti
 
 - Fatto: ingestione e dashboard nello stesso servizio, blocco motore con
-  guardia (rifiuto se velocità > 1 km/h) e audit con operatore, login a
+  guardia (rifiuto se velocità > 1 km/h o ultimo fix GPS più vecchio di 2
+  minuti) e audit con operatore, login a
   sessione, isolamento per cliente, allarmi jamming con presa in carico,
   cambio e reset password con blocco dopo N tentativi, stima ESG dal CAN.
 - Manca: fascicolo documentale, video, logistica, tachigrafo, chat autisti,
@@ -485,10 +493,18 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   chi ha chiuso l'intervento. Un controllo periodico apre `MAINTENANCE_DUE`
   per gli interventi scaduti; il promemoria email parte se `DEVICEHUB_ALERT_TO`
   e SMTP sono configurati.
-- **Export CSV e XLSX** per flotta, posizioni, manutenzione, allarmi e
-  carburante (`GET /export/{dataset}?format=csv|xlsx`), con isolamento per
+- **Export CSV e XLSX** per flotta, posizioni, tragitti, manutenzione, allarmi
+  e carburante (`GET /export/{dataset}?format=csv|xlsx`), con isolamento per
   cliente. Il CSV usa il punto e virgola e la codifica UTF-8 con BOM, per
-  aprirsi in Excel con gli accenti corretti.
+  aprirsi in Excel con gli accenti corretti. `trips` accetta `hours` e
+  restituisce inizio, fine, durata, km, velocita' massima e coordinate di
+  partenza/arrivo; la dashboard lo scarica dalla scheda Mappa.
+- **Modalita' privacy (GDPR)**: si attiva dal portale o da un ingresso DIN del
+  tracker (`DEVICEHUB_PRIVACY_IO_ID`). Le posizioni continuano a registrare
+  odometro e dati CAN, ma `latitude` e `longitude` restano NULL; geofence,
+  velocita', furto e carburante non vengono valutati. Il pulsante SOS fa
+  eccezione: la posizione finisce nel record dell'allarme, con la sua
+  retention (`DEVICEHUB_ALERT_RETENTION_DAYS`).
 - La scheda Mappa mostra **tragitti e soste** delle ultime ore (soglia 3 km/h,
   soste da 5 minuti) e ogni mezzo ha i link a Google Maps e Street View.
 - **Costi e carburante**: km da odometro, litri stimati (consumo del mezzo o di

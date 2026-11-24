@@ -62,6 +62,11 @@ DEVICEHUB_SESSION_SECRET=sostituire-con-il-segreto-generato
 DEVICEHUB_SESSION_TTL_HOURS=12
 DEVICEHUB_MAX_LOGIN_ATTEMPTS=5
 DEVICEHUB_LOCK_MINUTES=15
+DEVICEHUB_LOGIN_IP_ATTEMPT_LIMIT=20
+DEVICEHUB_LOGIN_IP_BLOCK_MINUTES=15
+# 0 = storico illimitato; la retention libera pagine, non il file su disco.
+DEVICEHUB_POSITION_RETENTION_DAYS=0
+DEVICEHUB_ALERT_RETENTION_DAYS=0
 DEVICEHUB_FUEL_L_PER_100KM=8.0
 DEVICEHUB_CO2_KG_PER_LITER=2.65
 DEVICEHUB_SIGNING_KEY=/opt/devicehub/esg-signing-key.pem
@@ -119,6 +124,8 @@ sudo systemctl enable --now devicehub
 - [ ] `systemctl status devicehub` mostra `active (running)`.
 - [ ] `journalctl -u devicehub -n 20 --no-pager` non mostra traceback.
 - [ ] `curl -s http://127.0.0.1:8010/health` risponde `ok`.
+- [ ] `ss -ltnp | grep 5027` mostra `0.0.0.0:5027`: i tracker esterni devono raggiungerlo.
+- [ ] `ss -ltnp | grep 8010` mostra `127.0.0.1:8010`: l'API non e' esposta direttamente.
 
 ## 6. HTTPS con nginx
 
@@ -156,6 +163,7 @@ nc -vz gps.tuodominio.it 5027
 - [ ] La connessione si apre.
 - [ ] `curl https://api.tuodominio.it:5027` **non** risponde HTTP: e' normale, la 5027 e' binaria.
 - [ ] `sudo ufw status` non mostra la 8010 aperta.
+- [ ] nginx inoltra `X-Real-IP` e `X-Forwarded-For`; il rate limit login usa quell'indirizzo (con la 8010 su loopback l'header non e' falsificabile dall'esterno).
 
 ## 8. Collaudo della catena
 
@@ -187,7 +195,7 @@ curl -s -X POST -H "X-Api-Key: <token>" \
 ## 10. Chiave di firma
 
 - [ ] `ls -l /opt/devicehub/esg-signing-key.pem` mostra `-rw-------`.
-- [ ] Chiave privata inclusa nel backup (vedi passo 11).
+- [ ] Chiave privata inclusa nel backup (vedi passo 13).
 - [ ] Chiave pubblica esportata e consegnata al cliente:
 
 ```bash
@@ -263,8 +271,12 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 - [ ] Zona creata con raggio: uscita e ingresso generano un allarme nella scheda SOC.
 - [ ] Regole velocità e furto salvate; un superamento apre un solo allarme finché resta aperto.
 - [ ] Intervento con data passata risulta "scaduto"; "Completa" lo chiude e resta nello storico.
-- [ ] CSV e XLSX scaricati per flotta, posizioni, manutenzione e allarmi; il CSV si apre in Excel con gli accenti corretti.
+- [ ] CSV e XLSX scaricati per flotta, posizioni, tragitti, manutenzione e allarmi; il CSV si apre in Excel con gli accenti corretti.
+- [ ] Pulsante "Tragitti XLSX" nella scheda Mappa: il file contiene inizio, fine, durata, km, velocita' massima e coordinate di partenza/arrivo.
+- [ ] Badge manutenzione: rosso per scaduto, arancione entro 30 giorni o 1000 km, verde per pianificato.
 - [ ] Un manager di un altro cliente non vede zone, interventi o righe di export del cliente estraneo.
+- [ ] Modalita' privacy attivata dal portale (switch nella sidebar) o da ingresso DIN: nelle nuove posizioni `latitude`/`longitude` sono NULL, mentre odometro e CAN continuano a crescere.
+- [ ] Con privacy attiva un SOS apre l'allarme con la posizione nel record; gli altri allarmi non inviano coordinate nelle notifiche.
 
 ## 11.5 SMS, sicurezza e interfaccia
 
@@ -274,7 +286,42 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 - [ ] Google Maps in embed e i link 3D/Street View si aprono dal mezzo selezionato.
 - [ ] Tema chiaro su desktop e telefono: tabelle leggibili, dock scorrevole, nessun testo chiaro su fondo chiaro.
 
-## 12. Backup e ripristino
+## 12. Manutenzione del database SQLite
+
+L'indice su `positions(ts_ms)` viene creato all'avvio con `CREATE INDEX IF
+NOT EXISTS`. Su un database gia' grande va creato a servizio fermo, altrimenti
+il primo avvio blocca le scritture per tutta la durata della creazione.
+
+```bash
+sudo systemctl stop devicehub
+sudo -u devicehub sqlite3 /opt/devicehub/devicehub.db \
+  "CREATE INDEX IF NOT EXISTS idx_positions_ts ON positions (ts_ms);"
+sudo -u devicehub sqlite3 /opt/devicehub/devicehub.db \
+  "PRAGMA index_list(positions);"
+sudo systemctl start devicehub
+```
+
+- [ ] `PRAGMA index_list(positions)` elenca `idx_positions_ts`.
+- [ ] `/health` torna 200 dopo il riavvio.
+
+La retention elimina righe e libera pagine interne a SQLite, ma **non riduce
+il file**. Con `DEVICEHUB_POSITION_RETENTION_DAYS=0` (default) non cancella
+nulla; `DEVICEHUB_ALERT_RETENTION_DAYS=0` fa lo stesso per gli allarmi e le
+posizioni SOS. Per recuperare spazio su disco pianificare un `VACUUM` a
+servizio fermo, dopo aver verificato lo spazio libero (serve circa la
+dimensione del database, piu' il margine del filesystem):
+
+```bash
+sudo systemctl stop devicehub
+sudo -u devicehub sqlite3 /opt/devicehub/devicehub.db \
+  "PRAGMA wal_checkpoint(TRUNCATE); VACUUM;"
+sudo systemctl start devicehub
+```
+
+- [ ] `du -h /opt/devicehub/devicehub.db` mostra la dimensione attesa dopo il `VACUUM`.
+- [ ] Backup notturno gia' eseguito prima dell'operazione.
+
+## 13. Backup e ripristino
 
 ```bash
 sudo -u devicehub mkdir -p /opt/devicehub/backup
@@ -295,14 +342,14 @@ sudo -u devicehub /opt/devicehub/backup.sh
 - [ ] Prova di ripristino su una copia: aprire il backup con `sqlite3` e contare le posizioni, senza toccare il database in uso.
 - [ ] Prova di verifica di uno snapshot usando la chiave pubblica del backup.
 
-## 13. Monitoraggio
+## 14. Monitoraggio
 
 - [ ] `systemctl is-enabled devicehub` risponde `enabled`.
 - [ ] Controllo periodico di `/health` (uptime robot o cron con curl) e allarme se non risponde 200.
 - [ ] `df -h /opt` sotto il 70%: il database cresce con le posizioni.
 - [ ] Rotazione dei log di systemd configurata dal sistema (`journalctl --disk-usage`).
 
-## 14. Aggiornamento e ripristino
+## 15. Aggiornamento e ripristino
 
 ```bash
 cd /opt/devicehub
@@ -313,7 +360,7 @@ sudo systemctl restart devicehub
 - [ ] `/health` di nuovo 200 e login funzionante.
 - [ ] Se qualcosa non torna: `sudo systemctl stop devicehub`, ripristinare il `.db` dal backup, riavviare, verificare `/health` e almeno uno snapshot.
 
-## 15. Igiene finale
+## 16. Igiene finale
 
 - [ ] `.env` mai nel repository ne' in chat.
 - [ ] Chiave `X-Api-Key` solo negli script, mai nel browser di un cliente.

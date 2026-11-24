@@ -13,7 +13,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from .config import Settings
-from .esg import build_report, month_window
+from .esg import build_report, month_window, previous_period
 from .links import create_link
 from .pdf import render_report_pdf
 from .mailer import (
@@ -39,8 +39,10 @@ def close_month(
     """Congela e firma il mese. Se esiste gia', non lo ricrea."""
     now = datetime.now(timezone.utc)
     if period is None:
-        period = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-    since_ms, until_ms, period = month_window(period, now)
+        period = previous_period(now, settings.report_timezone)
+    since_ms, until_ms, period = month_window(
+        period, now, settings.report_timezone
+    )
     report = build_report(store, settings, tenant, since_ms, until_ms)
     payload = json.dumps(
         {

@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS devices (
     note        TEXT,
     driver_badge  TEXT,
     trailer_plate TEXT,
-    trailer_type  TEXT
+    trailer_type  TEXT,
+    privacy_mode  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS positions (
@@ -71,6 +72,8 @@ CREATE TABLE IF NOT EXISTS positions (
 
 CREATE INDEX IF NOT EXISTS idx_positions_imei_ts
     ON positions (imei, ts_ms DESC);
+-- Retention: ricerca globale per data, non per singolo mezzo.
+CREATE INDEX IF NOT EXISTS idx_positions_ts ON positions (ts_ms);
 
 CREATE TABLE IF NOT EXISTS command_audit (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,6 +113,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     severity        TEXT NOT NULL DEFAULT 'HIGH',
     detail          TEXT,
     ts_ms           INTEGER,
+    latitude        REAL,
+    longitude       REAL,
     created_at      TEXT NOT NULL,
     acknowledged_at TEXT,
     acknowledged_by TEXT
@@ -183,6 +188,14 @@ CREATE TABLE IF NOT EXISTS tenant_branding (
 
 -- Tentativi falliti sui link, per indirizzo: serve al blocco temporaneo.
 CREATE TABLE IF NOT EXISTS link_attempts (
+    ip            TEXT PRIMARY KEY,
+    failures      INTEGER NOT NULL DEFAULT 0,
+    first_at      TEXT NOT NULL,
+    blocked_until TEXT
+);
+
+-- Tentativi di accesso falliti per indirizzo, separati dai link pubblici.
+CREATE TABLE IF NOT EXISTS auth_attempts (
     ip            TEXT PRIMARY KEY,
     failures      INTEGER NOT NULL DEFAULT 0,
     first_at      TEXT NOT NULL,
@@ -439,6 +452,11 @@ class TelemetryStore:
                 "driver_badge": "TEXT",
                 "trailer_plate": "TEXT",
                 "trailer_type": "TEXT",
+                "privacy_mode": "INTEGER NOT NULL DEFAULT 0",
+            },
+            "alerts": {
+                "latitude": "REAL",
+                "longitude": "REAL",
             },
             "esg_snapshots": {
                 "signature": "TEXT",
@@ -503,8 +521,16 @@ class TelemetryStore:
                 " VALUES (?, 'pending', ?)",
                 (imei, now),
             )
+            privacy = conn.execute(
+                "SELECT privacy_mode FROM devices WHERE imei = ?", (imei,)
+            ).fetchone()
+            hide_position = bool(privacy and privacy["privacy_mode"])
             for record in records:
                 normalized = self.profile.normalize(record)
+                # Modalita' privacy: si salva tutto tranne la posizione, cosi'
+                # odometro e CAN continuano a contare per km e report ESG.
+                latitude = None if hide_position else normalized["latitude"]
+                longitude = None if hide_position else normalized["longitude"]
                 cursor = conn.execute(
                     "INSERT OR IGNORE INTO positions ("
                     " imei, ts_ms, received_at, latitude, longitude, speed, altitude,"
@@ -516,8 +542,8 @@ class TelemetryStore:
                         imei,
                         record.timestamp_ms,
                         now,
-                        normalized["latitude"],
-                        normalized["longitude"],
+                        latitude,
+                        longitude,
                         normalized["speed"],
                         record.altitude,
                         record.angle,
@@ -538,11 +564,15 @@ class TelemetryStore:
             conn.execute(
                 "UPDATE devices SET last_seen = ? WHERE imei = ?", (now, imei)
             )
-            self._push_to_vehicles(conn, imei, records)
+            self._push_to_vehicles(conn, imei, records, hide_position)
         return inserted
 
     def _push_to_vehicles(
-        self, conn: sqlite3.Connection, imei: str, records: list[AvlRecord]
+        self,
+        conn: sqlite3.Connection,
+        imei: str,
+        records: list[AvlRecord],
+        hide_position: bool = False,
     ) -> None:
         """Aggiorna la riga del mezzo nella tabella usata dalla dashboard."""
         columns = {
@@ -555,8 +585,10 @@ class TelemetryStore:
         latest = max(records, key=lambda item: item.timestamp_ms)
         normalized = self.profile.normalize(latest)
 
-        updates: dict[str, object] = {"latitude": normalized["latitude"]}
-        updates["longitude"] = normalized["longitude"]
+        updates: dict[str, object] = {}
+        if not hide_position:
+            updates["latitude"] = normalized["latitude"]
+            updates["longitude"] = normalized["longitude"]
         if normalized["battery_voltage"] is not None:
             updates["battery_voltage"] = normalized["battery_voltage"]
         if normalized["odometer_m"] is not None:
@@ -899,17 +931,19 @@ class TelemetryStore:
             )
         return cursor.rowcount > 0
 
-    def link_blocked(self, ip: str) -> str | None:
+    # --- blocco per indirizzo: link pubblici e accessi ---------------------
+
+    def _ip_blocked(self, table: str, ip: str) -> str | None:
         with self._session() as conn:
             row = conn.execute(
-                "SELECT blocked_until FROM link_attempts WHERE ip = ?", (ip,)
+                f"SELECT blocked_until FROM {table} WHERE ip = ?", (ip,)
             ).fetchone()
         if row is None or not row["blocked_until"]:
             return None
         return row["blocked_until"] if row["blocked_until"] > _utcnow() else None
 
-    def register_link_failure(
-        self, ip: str, limit: int, block_minutes: int
+    def _register_ip_failure(
+        self, table: str, ip: str, limit: int, block_minutes: int
     ) -> bool:
         """Registra un tentativo fallito; True se l'indirizzo va bloccato."""
         now = _utcnow()
@@ -918,11 +952,11 @@ class TelemetryStore:
         ).isoformat(timespec="seconds")
         with self._session() as conn:
             row = conn.execute(
-                "SELECT failures, first_at FROM link_attempts WHERE ip = ?", (ip,)
+                f"SELECT failures, first_at FROM {table} WHERE ip = ?", (ip,)
             ).fetchone()
             if row is None:
                 conn.execute(
-                    "INSERT INTO link_attempts (ip, failures, first_at, blocked_until)"
+                    f"INSERT INTO {table} (ip, failures, first_at, blocked_until)"
                     " VALUES (?, 1, ?, NULL)",
                     (ip, now),
                 )
@@ -932,7 +966,7 @@ class TelemetryStore:
                 minutes=block_minutes
             ):
                 conn.execute(
-                    "UPDATE link_attempts SET failures = 1, first_at = ?,"
+                    f"UPDATE {table} SET failures = 1, first_at = ?,"
                     " blocked_until = NULL WHERE ip = ?",
                     (now, ip),
                 )
@@ -940,19 +974,42 @@ class TelemetryStore:
             failures = row["failures"] + 1
             if failures >= max(1, limit):
                 conn.execute(
-                    "UPDATE link_attempts SET failures = ?, blocked_until = ?"
+                    f"UPDATE {table} SET failures = ?, blocked_until = ?"
                     " WHERE ip = ?",
                     (failures, blocked_until, ip),
                 )
                 return True
             conn.execute(
-                "UPDATE link_attempts SET failures = ? WHERE ip = ?", (failures, ip)
+                f"UPDATE {table} SET failures = ? WHERE ip = ?", (failures, ip)
             )
             return False
 
-    def clear_link_failures(self, ip: str) -> None:
+    def _clear_ip_failures(self, table: str, ip: str) -> None:
         with self._session() as conn:
-            conn.execute("DELETE FROM link_attempts WHERE ip = ?", (ip,))
+            conn.execute(f"DELETE FROM {table} WHERE ip = ?", (ip,))
+
+    def link_blocked(self, ip: str) -> str | None:
+        return self._ip_blocked("link_attempts", ip)
+
+    def register_link_failure(
+        self, ip: str, limit: int, block_minutes: int
+    ) -> bool:
+        return self._register_ip_failure("link_attempts", ip, limit, block_minutes)
+
+    def clear_link_failures(self, ip: str) -> None:
+        self._clear_ip_failures("link_attempts", ip)
+
+    def login_blocked(self, ip: str) -> str | None:
+        """Blocco temporaneo dopo troppi accessi falliti dallo stesso indirizzo."""
+        return self._ip_blocked("auth_attempts", ip)
+
+    def register_login_failure(
+        self, ip: str, limit: int, block_minutes: int
+    ) -> bool:
+        return self._register_ip_failure("auth_attempts", ip, limit, block_minutes)
+
+    def clear_login_failures(self, ip: str) -> None:
+        self._clear_ip_failures("auth_attempts", ip)
 
     def link_blocks(self) -> list[dict]:
         """Indirizzi con tentativi registrati, bloccati o in osservazione."""
@@ -1640,12 +1697,18 @@ class TelemetryStore:
                         trip["max_speed"], point.get("speed") or 0
                     )
                     last = trip["_last"]
-                    trip["distance_m"] += _haversine_m(
-                        last["latitude"],
-                        last["longitude"],
-                        point["latitude"],
-                        point["longitude"],
-                    )
+                    # Con la modalita' privacy le coordinate sono assenti:
+                    # la distanza resta quella dell'odometro, senza geometria.
+                    if (
+                        last.get("latitude") is not None
+                        and point.get("latitude") is not None
+                    ):
+                        trip["distance_m"] += _haversine_m(
+                            last["latitude"],
+                            last["longitude"],
+                            point["latitude"],
+                            point["longitude"],
+                        )
                     trip["_last"] = point
             else:
                 if trip is not None:
@@ -2182,8 +2245,15 @@ class TelemetryStore:
         detail: str,
         ts_ms: int | None = None,
         dedupe: bool = True,
+        latitude: float | None = None,
+        longitude: float | None = None,
     ) -> bool:
-        """Apre un allarme; con dedupe evita doppioni finche' quello resta aperto."""
+        """Apre un allarme; con dedupe evita doppioni finche' quello resta aperto.
+
+        Le coordinate sono opzionali e servono all'eccezione SOS: con la
+        modalita' privacy attiva il dettaglio dell'allarme resta l'unico
+        posto in cui la posizione istantanea viene conservata.
+        """
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with self._session() as conn:
             if dedupe:
@@ -2195,9 +2265,10 @@ class TelemetryStore:
                 if existing:
                     return False
             conn.execute(
-                "INSERT INTO alerts (imei, kind, severity, detail, ts_ms, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (imei, kind, severity, detail, ts_ms, now),
+                "INSERT INTO alerts (imei, kind, severity, detail, ts_ms,"
+                " latitude, longitude, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (imei, kind, severity, detail, ts_ms, latitude, longitude, now),
             )
         return True
 
@@ -2210,14 +2281,15 @@ class TelemetryStore:
         with self._session() as conn:
             if ts_ms is None:
                 rows = conn.execute(
-                    "SELECT id, kind, severity, detail FROM alerts"
-                    " WHERE imei = ? ORDER BY id DESC LIMIT 20",
+                    "SELECT id, kind, severity, detail, latitude, longitude"
+                    " FROM alerts WHERE imei = ? ORDER BY id DESC LIMIT 20",
                     (imei,),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT id, kind, severity, detail FROM alerts"
-                    " WHERE imei = ? AND ts_ms = ? ORDER BY id DESC LIMIT 20",
+                    "SELECT id, kind, severity, detail, latitude, longitude"
+                    " FROM alerts WHERE imei = ? AND ts_ms = ?"
+                    " ORDER BY id DESC LIMIT 20",
                     (imei, int(ts_ms)),
                 ).fetchall()
         wanted = set(kinds)
@@ -2420,6 +2492,62 @@ class TelemetryStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def prune_positions(self, retention_days: int, batch_size: int = 5000) -> int:
+        """Elimina a lotti le posizioni piu' vecchie di N giorni.
+
+        Ogni lotto e' una transazione breve: il lock di scrittura non resta
+        aperto per tutta la cancellazione. Gli snapshot ESG sono payload gia'
+        congelati e non vengono toccati. Con 0 giorni non cancella nulla.
+        """
+        if retention_days <= 0:
+            return 0
+        cutoff_ms = int(
+            (
+                datetime.now(timezone.utc) - timedelta(days=retention_days)
+            ).timestamp()
+            * 1000
+        )
+        size = max(1, batch_size)
+        deleted = 0
+        while True:
+            with self._session() as conn:
+                cursor = conn.execute(
+                    "DELETE FROM positions WHERE id IN ("
+                    " SELECT id FROM positions WHERE ts_ms < ?"
+                    " ORDER BY ts_ms LIMIT ?)",
+                    (cutoff_ms, size),
+                )
+                removed = cursor.rowcount
+            deleted += removed
+            if removed < size:
+                return deleted
+
+    def prune_alerts(self, retention_days: int, batch_size: int = 5000) -> int:
+        """Elimina gli allarmi piu' vecchi di N giorni (retention separata).
+
+        Le posizioni SOS vivono nel record dell'allarme: questa retention
+        decide per quanto restano consultabili. Con 0 giorni non cancella.
+        """
+        if retention_days <= 0:
+            return 0
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(days=retention_days)
+        ).isoformat(timespec="seconds")
+        size = max(1, batch_size)
+        deleted = 0
+        while True:
+            with self._session() as conn:
+                cursor = conn.execute(
+                    "DELETE FROM alerts WHERE id IN ("
+                    " SELECT id FROM alerts WHERE created_at < ?"
+                    " ORDER BY created_at LIMIT ?)",
+                    (cutoff, size),
+                )
+                removed = cursor.rowcount
+            deleted += removed
+            if removed < size:
+                return deleted
+
     def last_position(self, imei: str) -> dict | None:
         """Ultima posizione nota: serve alla guardia sul blocco motore."""
         with self._session() as conn:
@@ -2472,6 +2600,48 @@ class TelemetryStore:
                 (plate, model, imei),
             )
         return cursor.rowcount > 0
+
+    def privacy_enabled(self, imei: str) -> bool:
+        """True se il mezzo e' in modalita' privacy (coordinate non salvate)."""
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT privacy_mode FROM devices WHERE imei = ?", (imei,)
+            ).fetchone()
+        return bool(row and row["privacy_mode"])
+
+    def set_privacy_mode(
+        self, imei: str, enabled: bool, updated_by: str | None = None
+    ) -> bool:
+        """Accende o spegne la privacy; ritorna False se l'IMEI non esiste."""
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE devices SET privacy_mode = ? WHERE imei = ?",
+                (1 if enabled else 0, imei),
+            )
+            if cursor.rowcount == 0:
+                return False
+            if enabled and conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table'"
+                " AND name = 'vehicles'"
+            ).fetchone():
+                # La dashboard non deve continuare a mostrare l'ultima
+                # posizione nota del mezzo finita in modalita' privacy.
+                conn.execute(
+                    "UPDATE vehicles SET latitude = NULL, longitude = NULL"
+                    " WHERE device_imei = ?",
+                    (imei,),
+                )
+            conn.execute(
+                "INSERT INTO admin_audit (actor, action, target, detail,"
+                " created_at) VALUES (?, 'privacy_mode', ?, ?, ?)",
+                (
+                    updated_by or "sistema",
+                    imei,
+                    "on" if enabled else "off",
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                ),
+            )
+        return True
 
     def update_device(
         self,

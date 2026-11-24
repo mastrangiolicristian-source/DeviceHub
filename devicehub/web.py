@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import BASE_CSS, LOGIN_CSS
+from .theme import BASE_CSS, LOGIN_CSS, THEME_JS
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -28,6 +28,7 @@ PAGE = """<!DOCTYPE html>
     <div class="sub">ingestione TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; __DOUTS__ uscite digitali</div>
   </div>
   <div class="row">
+    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
     <span class="sub">token API</span>
     <input id="token" type="password" placeholder="X-Api-Key" style="width:210px">
     <button onclick="saveToken()">Salva</button>
@@ -73,6 +74,7 @@ const IMEI_RE = /^\\d{14,16}$/;
 let timer = null;
 let provisioningText = '';
 
+__THEME_JS__
 function el(tag, props, children) {
   const node = document.createElement(tag);
   Object.entries(props || {}).forEach(function (entry) {
@@ -166,8 +168,8 @@ function renderDevices(data) {
     if (device.status !== 'active') {
       actions.appendChild(el('button', { class: 'ok', text: 'Abilita', onclick: function () { activate(device.imei); } }));
     }
-    actions.appendChild(el('button', { class: 'danger', text: 'Blocca', onclick: function () { engineBlock(device.imei, true); } }));
-    actions.appendChild(el('button', { text: 'Sblocca', onclick: function () { engineBlock(device.imei, false); } }));
+    actions.appendChild(el('button', { class: 'danger', text: 'Blocca', onclick: function () { engineBlock(device.imei, true, this); } }));
+    actions.appendChild(el('button', { text: 'Sblocca', onclick: function () { engineBlock(device.imei, false, this); } }));
     actions.appendChild(el('button', { text: 'SMS', onclick: function () {
       document.getElementById('p_imei').value = device.imei;
       loadProvisioning();
@@ -190,7 +192,7 @@ function renderDevices(data) {
   const table = el('table');
   table.appendChild(el('thead', {}, [head]));
   table.appendChild(body);
-  box.appendChild(table);
+  box.appendChild(el('div', { class: 'table-wrap' }, [table]));
   box.appendChild(el('div', { class: 'sub', style: 'margin-top:10px' },
     [el('span', { text: data.count + ' dispositivi' })]));
 }
@@ -210,7 +212,7 @@ async function activate(imei) {
   }
 }
 
-async function engineBlock(imei, block) {
+async function engineBlock(imei, block, button) {
   const question = block
     ? 'Bloccare il motore di ' + imei + '?\\n\\nIl comando viene rifiutato se il mezzo risulta in movimento.'
     : 'Sbloccare il motore di ' + imei + '?';
@@ -220,7 +222,8 @@ async function engineBlock(imei, block) {
       '/engine_block?block=' + block + '&requested_by=ui', { method: 'POST' });
     const data = await response.json();
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + data.command + ' -> ' + data.device_response, 'okv');
-    refresh();
+    if (button) { triggerActionFeedback(button); setTimeout(refresh, 2000); }
+    else { refresh(); }
   } catch (error) {
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ' rifiutato: ' + error.message, 'err');
   }
@@ -311,6 +314,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
+<button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
 <form class="card" id="form">
   <h1>__COMPANY__</h1>
   <div class="sub">Accesso alla piattaforma flotta</div>
@@ -325,6 +329,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
   </div>
 </form>
 <script>
+__THEME_JS__
 document.getElementById('form').addEventListener('submit', async function (event) {
   event.preventDefault();
   const errorBox = document.getElementById('error');
@@ -356,7 +361,9 @@ document.getElementById('form').addEventListener('submit', async function (event
 """
 
 PAGE = PAGE.replace("</head>", "<style>" + BASE_CSS + "</style></head>")
+PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
 LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + "</style></head>")
+LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_JS__", THEME_JS)
 
 
 def render_login(settings: Settings) -> str:
