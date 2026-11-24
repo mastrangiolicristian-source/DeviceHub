@@ -185,8 +185,25 @@ function initCanvasBuild() {
   }, 1300);
 }
 
+// Lo sfondo aziendale esiste solo con --custom-bg-image impostata: la classe
+// accende il velo, cosi' senza immagine il tema non cambia di un pixel.
+function syncCustomBg() {
+  const body = document.body;
+  if (!body) return;
+  const image = getComputedStyle(body).getPropertyValue('--custom-bg-image').trim();
+  body.classList.toggle('has-custom-bg', !!image && image !== 'none');
+}
+
+document.addEventListener('dh:theme', syncCustomBg);
+if (window.MutationObserver) {
+  new MutationObserver(syncCustomBg).observe(document.body, {
+    attributes: true, attributeFilter: ['style', 'class']
+  });
+}
+
 applyTheme(document.body.classList.contains('dark'), false);
 initRipple();
+syncCustomBg();
 initCanvasBuild();
 """
 
@@ -194,11 +211,11 @@ BASE_CSS = TOKENS + """
   * { box-sizing:border-box; }
   html { background:#E8FFF2; }
   body {
-    /* Sfondo aziendale (white-label): basta impostare sul body
+    /* Sfondo aziendale (white-label): imposta solo
          style="--custom-bg-image:url('/static/sfondo.jpg')"
-       L'opacita' --custom-bg-fade lascia trasparire il gradiente del tema sotto
-       la foto, cosi' testi, tacche e bordi restano leggibili in entrambi i temi. */
-    --custom-bg-image:none; --custom-bg-fade:.26;
+       Il velo --custom-bg-veil, del colore del tema, copre la foto quanto basta
+       perche' il contrasto dei testi non dipenda dall'immagine scelta. */
+    --custom-bg-image:none; --custom-bg-veil:rgba(232,255,242,.86);
     margin:0; min-height:100vh; color:var(--text);
     /* Contesto di stacking: lo sfondo aziendale (::before, z-index:-1) sta
        sopra il gradiente del tema ma sotto ogni contenuto. */
@@ -209,11 +226,16 @@ BASE_CSS = TOKENS + """
                linear-gradient(150deg,#E8FFF2 0%,#F7FFFB 52%,#DFF9EC 100%) fixed;
     background-color:#E8FFF2;
   }
-  body::before {
+  /* Il livello dipinge solo quando c'e' un'immagine: senza, il tema resta intatto. */
+  body.has-custom-bg::before {
     content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
-    background-image:var(--custom-bg-image);
-    background-position:center; background-size:cover; background-repeat:no-repeat;
-    opacity:var(--custom-bg-fade); filter:blur(1px) saturate(.95);
+    background-image:
+      linear-gradient(var(--custom-bg-veil), var(--custom-bg-veil)),
+      var(--custom-bg-image);
+    background-position:center, center;
+    background-size:cover, cover;
+    background-repeat:no-repeat, no-repeat;
+    filter:saturate(.96);
   }
   h1, h2, h3 {
     font-family:inherit; color:var(--text); letter-spacing:-.02em;
@@ -289,7 +311,7 @@ BASE_CSS = TOKENS + """
     outline:none; border-color:var(--accent);
     box-shadow:0 0 0 4px var(--accent-soft);
   }
-  input::placeholder, textarea::placeholder { color:rgba(16,52,42,.48); }
+  input::placeholder, textarea::placeholder { color:rgba(16,52,42,.7); }
   input[type=file]::file-selector-button {
     margin-right:10px; padding:7px 12px; border-radius:10px;
     border:1px solid rgba(255,255,255,.8); background:rgba(255,255,255,.8);
@@ -421,7 +443,7 @@ BASE_CSS = TOKENS + """
     --ok:#34D399; --warn:#FBBF24; --bad:#FB7185;
     --surface:rgba(16,19,26,.38); --bg:#10131A;
     --surface-hover:rgba(28,33,44,.55);
-    --custom-bg-fade:.22;
+    --custom-bg-veil:rgba(16,19,26,.84);
     --field:rgba(22,27,38,.72); --field-line:rgba(239,255,79,.18);
     --control:rgba(38,45,60,.72); --control-hover:rgba(50,59,76,.84);
     --shadow:0 20px 45px rgba(0,0,0,.42), inset 0 1px 0 rgba(239,255,79,.06);
@@ -449,7 +471,7 @@ BASE_CSS = TOKENS + """
     border-color:var(--field-line);
     box-shadow:inset 0 1px 0 rgba(239,255,79,.05);
   }
-  body.dark input::placeholder, body.dark textarea::placeholder { color:rgba(199,209,224,.56); }
+  body.dark input::placeholder, body.dark textarea::placeholder { color:rgba(199,209,224,.64); }
   body.dark button {
     background:var(--control); color:var(--text);
     border-color:rgba(239,255,79,.14);
@@ -499,7 +521,7 @@ BASE_CSS = TOKENS + """
   body.dark .status-text.alarm, body.dark .status-pill.alarm { color:#FDA4AF; }
   body.dark .emergency-kicker { color:#FDA4AF; }
   body.dark .side-group-title { color:rgba(199,209,224,.55); }
-  body.dark .map-search-panel input::placeholder { color:rgba(199,209,224,.5); }
+  body.dark .map-search-panel input::placeholder { color:rgba(199,209,224,.64); }
   body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip {
     background:rgba(22,27,38,.97); color:var(--text);
     border-color:var(--glass-line);
@@ -1030,7 +1052,7 @@ DASHBOARD_CSS = BASE_CSS + """
     color:var(--text); backdrop-filter:none; -webkit-backdrop-filter:none;
   }
   .map-search-panel input:focus { background:transparent; border:0; box-shadow:none; }
-  .map-search-panel input::placeholder { color:rgba(16,52,42,.48); }
+  .map-search-panel input::placeholder { color:rgba(16,52,42,.7); }
   .search-icon {
     width:11px; height:11px; flex:0 0 auto; position:relative;
     border:2px solid var(--accent); border-radius:50%; box-shadow:none;
