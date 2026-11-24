@@ -7,6 +7,9 @@ piu' fogli di stile inline: importano ``DASHBOARD_CSS``, ``LOGIN_CSS``,
 ``REPORT_CSS``, ``VERIFY_CSS`` o ``EXPIRED_CSS``.
 """
 
+import html
+import re
+
 TOKENS = """
   :root {
     /* Giorno: Forest Code su Mini Fog. */
@@ -462,6 +465,25 @@ BASE_CSS = TOKENS + """
   body.dark .kpi {
     background:linear-gradient(155deg,rgba(28,34,45,.55),rgba(16,19,26,.4));
     border-color:var(--glass-line);
+  }
+  /* Con lo sfondo aziendale la foto si vede di piu' (velo leggero), quindi il
+     vetro diventa piu' denso: il testo dei pannelli resta sopra AA qualunque
+     immagine venga caricata. Senza immagine questi valori non si applicano. */
+  body.has-custom-bg {
+    --custom-bg-veil:rgba(232,255,242,.62);
+    --surface:rgba(255,255,255,.74);
+    --surface-hover:rgba(255,255,255,.84);
+  }
+  body.has-custom-bg .kpi {
+    background:linear-gradient(155deg,rgba(255,255,255,.88),rgba(255,255,255,.74));
+  }
+  body.dark.has-custom-bg {
+    --custom-bg-veil:rgba(16,19,26,.6);
+    --surface:rgba(16,19,26,.68);
+    --surface-hover:rgba(28,33,44,.78);
+  }
+  body.dark.has-custom-bg .kpi {
+    background:linear-gradient(155deg,rgba(28,34,45,.84),rgba(16,19,26,.7));
   }
   body.dark header, body.dark .topbar {
     background:var(--surface); border-color:var(--glass-line);
@@ -1640,3 +1662,31 @@ EXPIRED_CSS = BASE_CSS + """
   .card h1 { font-size:17px; margin:0 0 8px; }
   .card p { color:var(--muted); font-size:13px; margin:6px 0; }
 """
+
+
+_SAFE_CUSTOM_BG = re.compile(r"[A-Za-z0-9_./:%?&=+~#@-]+\Z")
+
+
+def custom_bg_attrs(settings: object) -> str:
+    """Attributi del <body> per lo sfondo aziendale configurato lato server.
+
+    La classe ``has-custom-bg`` viaggia nell'HTML: il primo paint ha gia' foto
+    e velo (niente lampo senza sfondo) e il livello funziona anche sulle pagine
+    pubbliche che non caricano lo script del tema.
+    """
+    raw = str(getattr(settings, "custom_bg_image", "") or "").strip()
+    if not raw or not _SAFE_CUSTOM_BG.match(raw):
+        return ""
+    return (
+        ' class="has-custom-bg" style="--custom-bg-image:url(&quot;'
+        + html.escape(raw, quote=True)
+        + '&quot;)"'
+    )
+
+
+def with_custom_bg(page: str, settings: object) -> str:
+    """Inserisce gli attributi dello sfondo nel primo <body> della pagina."""
+    attrs = custom_bg_attrs(settings)
+    if not attrs:
+        return page
+    return page.replace("<body>", "<body" + attrs + ">", 1)

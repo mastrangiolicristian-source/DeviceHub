@@ -199,6 +199,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_FUEL_L_PER_100KM` | `8.0` | consumo usato dalla stima ESG |
 | `DEVICEHUB_CO2_KG_PER_LITER` | `2.65` | fattore di emissione del gasolio |
 | `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome mostrato nella dashboard |
+| `DEVICEHUB_CUSTOM_BG_IMAGE` | vuoto | sfondo aziendale: URL dell'immagine dietro il vetro, con velo del tema e pannelli piu' densi; la classe arriva nell'HTML, anche su `/report` e `/verify` |
 | `DEVICEHUB_UPDATE_URL` | vuoto | manifest JSON del canale di rilascio (`http(s)` o `file://`) |
 | `DEVICEHUB_UPDATE_DIR` | cartella dell'app | destinazione dei file del pacchetto, per installazioni separate |
 | `DEVICEHUB_SIGNING_KEY` | accanto al database | chiave privata Ed25519 per firmare gli snapshot: va salvata nei backup |

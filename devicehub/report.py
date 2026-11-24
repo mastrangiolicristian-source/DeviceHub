@@ -6,7 +6,7 @@ import html
 from urllib.parse import quote
 
 from .config import Settings
-from .theme import EXPIRED_CSS, REPORT_CSS
+from .theme import EXPIRED_CSS, REPORT_CSS, with_custom_bg
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -177,17 +177,18 @@ PAGE = PAGE.replace("</head>", "<style>" + REPORT_CSS + "</style></head>")
 
 
 def render_report_page(settings: Settings, snapshot_id: int) -> str:
-    return (
+    page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__SNAPSHOT_ID__", str(int(snapshot_id)))
         .replace("__DATA_URL__", f"/esg/snapshots/{int(snapshot_id)}")
         .replace("__PDF_URL__", f"/esg/snapshots/{int(snapshot_id)}/pdf")
     )
+    return with_custom_bg(page, settings)
 
 
 def render_token_page(settings: Settings, token: str) -> str:
     """Report aperto da un link con token: si legge senza account."""
-    return (
+    page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__SNAPSHOT_ID__", "0")
         .replace("__DATA_URL__", "/public/report/" + quote(token, safe=""))
@@ -195,6 +196,7 @@ def render_token_page(settings: Settings, token: str) -> str:
             "__PDF_URL__", "/public/report/" + quote(token, safe="") + "/pdf"
         )
     )
+    return with_custom_bg(page, settings)
 
 
 def render_expired_page(settings: Settings) -> str:
@@ -204,10 +206,11 @@ def render_expired_page(settings: Settings) -> str:
 
 
 def render_unavailable_page(settings: Settings, reason: str) -> str:
-    return (
+    page = (
         EXPIRED_PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__REASON__", html.escape(reason))
     )
+    return with_custom_bg(page, settings)
 
 
 EXPIRED_PAGE = """<!DOCTYPE html>

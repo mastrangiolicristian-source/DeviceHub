@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import VERIFY_CSS
+from .theme import VERIFY_CSS, with_custom_bg
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -274,4 +274,5 @@ PAGE = PAGE.replace("</head>", "<style>" + VERIFY_CSS + "</style></head>")
 
 
 def render_verify_page(settings: Settings) -> str:
-    return PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = PAGE.replace("__COMPANY__", html.escape(settings.company))
+    return with_custom_bg(page, settings)

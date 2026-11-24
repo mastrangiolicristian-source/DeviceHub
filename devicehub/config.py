@@ -84,6 +84,9 @@ class Settings:
     douts: int
     company: str
     app_name: str = ""
+    # Sfondo aziendale (white-label): URL dell'immagine dietro il vetro.
+    # La classe che accende il livello entra nell'HTML, non arriva dallo script.
+    custom_bg_image: str = ""
     environment: str = "production"
     demo_mode: bool = False
     demo_trigger_token: str = ""
@@ -230,6 +233,9 @@ class Settings:
             douts=int(os.getenv("DEVICEHUB_DOUTS", "3")),
             company=company,
             app_name=app_name or company,
+            custom_bg_image=_env(
+                "DEVICEHUB_CUSTOM_BG_IMAGE", "APP_BG_IMAGE", default=""
+            ).strip(),
             environment=environment,
             demo_mode=demo_mode,
             # Se impostato, il trigger demo richiede l'header X-Demo-Token.

@@ -10,7 +10,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import DASHBOARD_CSS, THEME_JS
+from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -4466,7 +4466,7 @@ def _pending_tabs() -> str:
 
 
 def render_dashboard(settings: Settings) -> str:
-    return (
+    page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace("__TCP_PORT__", str(settings.tcp_port))
         .replace("__API_PORT__", str(settings.api_port))
@@ -4475,3 +4475,4 @@ def render_dashboard(settings: Settings) -> str:
         .replace("__APN__", html.escape(settings.apn))
         .replace("__PENDING_TABS__", _pending_tabs())
     )
+    return with_custom_bg(page, settings)

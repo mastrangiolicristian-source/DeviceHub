@@ -45,3 +45,36 @@ def test_verify_script_exposes_checker(tmp_path):
 
     assert "window.__verifySnapshot" in page
     assert "devicehub-esg-snapshot/1" in page
+
+
+def test_body_carries_the_background_class_from_the_server(tmp_path):
+    """Lo sfondo aziendale arriva con l'HTML: nessun lampo senza foto."""
+    settings = replace(
+        Settings.from_env(),
+        db_path=str(tmp_path / "bg.db"),
+        session_secret="k",
+        custom_bg_image="https://cdn.example.it/sfondo.jpg",
+    )
+    page = TestClient(create_app(settings, TelemetryStore(settings.db_path))).get("/verify").text
+
+    assert '<body class="has-custom-bg"' in page
+    assert "--custom-bg-image" in page
+
+
+def test_body_has_no_background_class_without_an_image(tmp_path):
+    page = client_for(tmp_path).get("/verify").text
+
+    assert "<body>" in page
+    assert 'class="has-custom-bg"' not in page
+
+
+def test_unsafe_background_value_is_ignored(tmp_path):
+    settings = replace(
+        Settings.from_env(),
+        db_path=str(tmp_path / "bg2.db"),
+        session_secret="k",
+        custom_bg_image='url(x);background:red"',
+    )
+    page = TestClient(create_app(settings, TelemetryStore(settings.db_path))).get("/verify").text
+
+    assert "<body>" in page

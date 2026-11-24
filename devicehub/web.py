@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import BASE_CSS, LOGIN_CSS, THEME_JS
+from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -295,7 +295,7 @@ window.addEventListener('load', function () {
 
 
 def render_control_page(settings: Settings) -> str:
-    return (
+    page = (
         PAGE.replace("__TCP_PORT__", str(settings.tcp_port))
         .replace("__API_PORT__", str(settings.api_port))
         .replace("__DOUTS__", str(settings.douts))
@@ -303,6 +303,7 @@ def render_control_page(settings: Settings) -> str:
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))
     )
+    return with_custom_bg(page, settings)
 
 
 LOGIN_PAGE = """<!DOCTYPE html>
@@ -367,4 +368,5 @@ LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_JS__", THEME_JS)
 
 
 def render_login(settings: Settings) -> str:
-    return LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
+    return with_custom_bg(page, settings)
