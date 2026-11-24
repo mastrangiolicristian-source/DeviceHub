@@ -256,7 +256,7 @@ def test_background_is_per_tenant_and_rendered_by_the_server(tmp_path):
     assert "/statici/cliente.jpg" in body_tag(manager.get("/verify").text)
 
 
-def test_uploaded_background_is_served_publicly_with_a_signature(tmp_path):
+def test_uploaded_background_is_served_with_a_signature(tmp_path):
     client, store, _ = build(tmp_path)
 
     uploaded = client.post(
