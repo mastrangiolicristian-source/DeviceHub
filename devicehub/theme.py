@@ -9,6 +9,7 @@ piu' fogli di stile inline: importano ``DASHBOARD_CSS``, ``LOGIN_CSS``,
 
 import html
 import re
+from urllib.parse import urlsplit
 
 TOKENS = """
   :root {
@@ -188,25 +189,8 @@ function initCanvasBuild() {
   }, 1300);
 }
 
-// Lo sfondo aziendale esiste solo con --custom-bg-image impostata: la classe
-// accende il velo, cosi' senza immagine il tema non cambia di un pixel.
-function syncCustomBg() {
-  const body = document.body;
-  if (!body) return;
-  const image = getComputedStyle(body).getPropertyValue('--custom-bg-image').trim();
-  body.classList.toggle('has-custom-bg', !!image && image !== 'none');
-}
-
-document.addEventListener('dh:theme', syncCustomBg);
-if (window.MutationObserver) {
-  new MutationObserver(syncCustomBg).observe(document.body, {
-    attributes: true, attributeFilter: ['style', 'class']
-  });
-}
-
 applyTheme(document.body.classList.contains('dark'), false);
 initRipple();
-syncCustomBg();
 initCanvasBuild();
 """
 
@@ -1664,7 +1648,35 @@ EXPIRED_CSS = BASE_CSS + """
 """
 
 
-_SAFE_CUSTOM_BG = re.compile(r"[A-Za-z0-9_./:%?&=+~#@-]+\Z")
+_CUSTOM_BG_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _custom_bg_url(raw: str) -> str:
+    """URL utilizzabile in ``url("...")``, oppure vuoto se non e' un'immagine.
+
+    Accetta URL assoluti (http/https), protocollo-relativi (//cdn/...),
+    percorsi assoluti (/statici/...), relativi (statici/sfondo.jpg) e
+    ``data:image/...``. Rifiuta gli altri schemi e i caratteri di controllo.
+    Le virgolette e la barra rovesciata vengono protette, perche' chiuderebbero
+    la stringa CSS; il valore resta comunque confinato dentro ``url()``.
+    """
+    value = raw.strip()
+    if not value or _CUSTOM_BG_CONTROL.search(value):
+        return ""
+    parts = urlsplit(value)
+    scheme = parts.scheme.lower()
+    if scheme not in ("", "http", "https", "data"):
+        return ""
+    if scheme in ("http", "https") and not parts.netloc:
+        return ""
+    is_data = value[:11].lower().startswith("data:image/")
+    if scheme == "data" and not is_data:
+        return ""
+    # Parentesi e punti e virgola non servono in un URL vero: senza questa
+    # regola un valore come "url(x);background:red" passerebbe per un percorso.
+    if not is_data and any(ch in value for ch in "();"):
+        return ""
+    return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
 def custom_bg_attrs(settings: object) -> str:
@@ -1674,12 +1686,12 @@ def custom_bg_attrs(settings: object) -> str:
     e velo (niente lampo senza sfondo) e il livello funziona anche sulle pagine
     pubbliche che non caricano lo script del tema.
     """
-    raw = str(getattr(settings, "custom_bg_image", "") or "").strip()
-    if not raw or not _SAFE_CUSTOM_BG.match(raw):
+    url = _custom_bg_url(str(getattr(settings, "custom_bg_image", "") or ""))
+    if not url:
         return ""
     return (
         ' class="has-custom-bg" style="--custom-bg-image:url(&quot;'
-        + html.escape(raw, quote=True)
+        + html.escape(url, quote=True)
         + '&quot;)"'
     )
 

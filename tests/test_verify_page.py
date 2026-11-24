@@ -78,3 +78,36 @@ def test_unsafe_background_value_is_ignored(tmp_path):
     page = TestClient(create_app(settings, TelemetryStore(settings.db_path))).get("/verify").text
 
     assert "<body>" in page
+
+
+def test_background_url_accepts_real_image_locations():
+    """Assoluti, protocollo-relativi, percorsi statici e data:image passano."""
+    from devicehub.theme import custom_bg_attrs
+
+    settings = replace(Settings.from_env(), custom_bg_image="")
+    for value in (
+        "https://cdn.example.it/sfondo.jpg?a=1&b=2",
+        "http://10.0.0.5:8000/img/sfondo.png",
+        "//cdn.example.it/sfondo.avif",
+        "/statici/sfondo.jpg",
+        "statici/sfondo.webp",
+        "data:image/png;base64,iVBORw0KGgo=",
+    ):
+        attrs = custom_bg_attrs(replace(settings, custom_bg_image=value))
+        assert 'class="has-custom-bg"' in attrs, value
+        assert value.replace("&", "&amp;") in attrs, value
+
+
+def test_background_url_rejects_non_image_values():
+    from devicehub.theme import custom_bg_attrs
+
+    settings = replace(Settings.from_env(), custom_bg_image="")
+    for value in (
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "data:text/html;base64,PHNjcmlwdD4=",
+        "https://",
+        "url(x);background:red",
+        "   ",
+    ):
+        assert custom_bg_attrs(replace(settings, custom_bg_image=value)) == "", value
