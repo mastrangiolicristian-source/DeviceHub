@@ -21,6 +21,7 @@ PAGE = """<!DOCTYPE html>
 <title>DeviceHub - Controllo flotta</title>
 </head>
 <body>
+<script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
 <header>
   <div>
     <h1>DeviceHub &middot; Controllo flotta</h1>
@@ -309,6 +310,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <title>__COMPANY__ &middot; Accesso</title>
 </head>
 <body>
+<script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
 <form class="card" id="form">
   <h1>__COMPANY__</h1>
   <div class="sub">Accesso alla piattaforma flotta</div>

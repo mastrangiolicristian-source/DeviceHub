@@ -23,6 +23,7 @@ PAGE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
+<script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
