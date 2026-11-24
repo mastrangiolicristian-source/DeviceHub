@@ -53,6 +53,11 @@ sudo -u devicehub find /opt/devicehub -maxdepth 2 -name '*.db' -not -path '*/bac
 ```
 
 - [ ] L'archivio distribuito non contiene `artifacts/`: se c'e', rimuoverlo prima del primo avvio (`rm -rf /opt/devicehub/artifacts`).
+- [ ] L'archivio non contiene segreti ne' chiavi: il comando seguente non deve stampare nulla.
+
+```bash
+unzip -l /opt/devicehub/devicehub-src-*.zip | grep -E '\.env$|\.pem$|devicehub\.db$'
+```
 
 ## 3. Configurazione
 
@@ -133,7 +138,8 @@ sudo systemctl enable --now devicehub
 - [ ] `journalctl -u devicehub -n 20 --no-pager` non mostra traceback.
 - [ ] `curl -s http://127.0.0.1:8010/health` risponde `ok`.
 - [ ] `ss -ltnp | grep 5027` mostra `0.0.0.0:5027`: i tracker esterni devono raggiungerlo.
-- [ ] `ss -ltnp | grep 8010` mostra `127.0.0.1:8010`: l'API non e' esposta direttamente.
+- [ ] `ss -ltnp | grep 8010` mostra `127.0.0.1:8010`: l'API non e' esposta direttamente; l'accesso pubblico passa solo dal proxy al passo 6.
+- [ ] `systemctl is-enabled devicehub` risponde `enabled` (riavvio automatico dopo crash o reboot).
 
 ## 6. HTTPS con nginx
 
@@ -203,6 +209,8 @@ curl -s -X POST -H "X-Api-Key: <token>" \
 ## 10. Chiave di firma
 
 - [ ] `ls -l /opt/devicehub/esg-signing-key.pem` mostra `-rw-------`.
+- [ ] La chiave privata e' stata **generata su questo server** (al primo avvio o con `POST /esg/signing-key/rotate`) e non copiata dall'ambiente di prova: `DEVICEHUB_SIGNING_KEY` punta a un file che non esisteva nell'archivio distribuito.
+- [ ] `DEVICEHUB_SESSION_SECRET` e' il segreto generato al passo 0, diverso da quello della demo: dopo un riavvio la sessione resta valida.
 - [ ] Chiave privata inclusa nel backup (vedi passo 13).
 - [ ] Chiave pubblica esportata e consegnata al cliente:
 
@@ -250,6 +258,18 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 - [ ] Con `SMS_MODE=live`, `DEVICEHUB_SMS_URL` e i destinatari sono configurati; un errore del gateway produce una riga `failed`, non un crash del servizio.
 - [ ] Il provider vocale live non è configurato: la voce resta `simulated` finché non si integra un adattatore.
 
+## 11.1.2 Passaggio ai canali reali prima del go-live
+
+Con `SMTP_MODE=local_preview` e `SMS_MODE=simulated` i messaggi restano
+nell'outbox: è corretto in demo, non in produzione.
+
+- [ ] `GET /notifications` mostra email `live` e SMS `live`; se un canale resta spento è una scelta esplicita del cliente, annotata nell'ordine di servizio.
+- [ ] `DEVICEHUB_SMTP_MODE=live`, host, porta e credenziali reali: un allarme di prova arriva nella casella del cliente e nell'outbox la riga è `sent`, non `preview`.
+- [ ] `DEVICEHUB_SMS_MODE=live` con `DEVICEHUB_SMS_URL` e token del gateway: l'SMS di prova arriva e la riga è `sent`.
+- [ ] `DEVICEHUB_ALERT_TO` e i destinatari per cliente sono indirizzi e numeri reali, non quelli demo.
+- [ ] Con `DEVICEHUB_SMS_RECEIPT_TOKEN` impostato, `POST /sms/receipts` accetta una ricevuta del gateway e la si vede in `GET /sms/receipts`.
+- [ ] Un invio fallito lascia la riga `failed` e non blocca il tentativo successivo (il cooldown parte solo dopo un invio riuscito).
+
 ## 11.2 Chiusura automatica e link
 
 - [ ] `DEVICEHUB_MONTHLY_AUTO=1` e `DEVICEHUB_MONTHLY_HOUR=3` nel `.env`.
@@ -289,6 +309,7 @@ python3 scripts/verify_snapshot.py snapshot.json --public-key chiave-cliente.pem
 - [ ] Un manager di un altro cliente non vede zone, interventi o righe di export del cliente estraneo.
 - [ ] Modalita' privacy attivata dal portale (switch nella sidebar) o da ingresso DIN: nelle nuove posizioni `latitude`/`longitude` sono NULL, mentre odometro e CAN continuano a crescere.
 - [ ] Con privacy attiva un SOS apre l'allarme con la posizione nel record; gli altri allarmi non inviano coordinate nelle notifiche.
+- [ ] Con privacy attiva l'accensione fuori orario non viene valutata (come velocità, furto e calo carburante): nessun `Accensione fuori orario` finché il mezzo resta in privacy.
 
 ## 11.5 SMS, sicurezza e interfaccia
 

@@ -513,7 +513,9 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   apre l'allarme, con deduplicazione attiva: resta un solo allarme aperto per
   mezzo finche' non viene preso in carico, quindi nessuna raffica di eventi.
   Senza configurazione la regola resta spenta; un cliente senza fascia propria
-  eredita quella globale.
+  eredita quella globale. Con la modalita' privacy attiva la regola non viene
+  valutata, come velocita', furto e calo carburante: nessun allarme finche' il
+  mezzo resta in privacy.
 - Le righe del **SOC** mostrano Street View come fallback sicuro sull'ultima
   posizione nota del veicolo: la posizione dell'allarme vale per l'SOS, per gli
   altri tipi si usa quella del mezzo. In modalita' privacy GDPR il
