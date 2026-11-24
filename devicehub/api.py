@@ -56,6 +56,7 @@ from .track_export import gpx_bytes, kml_bytes
 from .verticals import VERTICAL_IDS, vertical_details
 from .version import __version__
 from .branding import (
+    BG_EXTENSIONS,
     DEFAULT_COLOR,
     MAX_BG_BYTES,
     MAX_LOGO_BYTES,
@@ -310,30 +311,25 @@ def create_app(
         ).hexdigest()[:20]
 
     def background_url(tenant_key: str) -> str:
-        """Sfondo effettivo del tenant secondo la sua modalita' esplicita.
+        """Sfondo effettivo del tenant: decide la modalita', senza eccezioni.
 
-        'none' non risale al predefinito: e' il modo per avere il tema pulito
-        anche quando il server configura uno sfondo per tutti.
+        - 'default': eredita il predefinito del server (anche se il cliente ha
+          un contenuto salvato, che resta in attesa);
+        - 'none': nessuno sfondo, qualunque cosa sia salvata;
+        - 'custom': il contenuto del cliente, file caricato se c'e', altrimenti
+          l'URL salvato.
         """
         row = store.tenant_branding(tenant_key) or {}
         mode = str(row.get("bg_mode") or "default")
+        if mode == "default":
+            return settings.custom_bg_image or ""
         if mode == "none":
             return ""
-        if mode == "custom" and not row.get("bg_data"):
-            return str(row.get("bg_image") or "")
-        if mode != "custom":
-            return settings.custom_bg_image or ""
         if row.get("bg_data"):
-            mime = row.get("bg_mime") or "image/png"
-            ext = {
-                "image/png": "png",
-                "image/jpeg": "jpg",
-                "image/webp": "webp",
-            }.get(mime, "png")
-            slot = tenant_key or "0"
+            ext = BG_EXTENSIONS.get(row.get("bg_mime") or "", "png")
             stamp = background_stamp(tenant_key, row.get("updated_at"))
-            return f"/bg/{slot}/{stamp}.{ext}"
-        return ""
+            return f"/bg/{tenant_key or '0'}/{stamp}.{ext}"
+        return str(row.get("bg_image") or "")
 
     def cookie_options(request: Request) -> dict:
         forwarded = request.headers.get("x-forwarded-proto", "")

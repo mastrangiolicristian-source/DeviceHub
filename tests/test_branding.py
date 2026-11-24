@@ -425,9 +425,9 @@ def test_none_keeps_the_saved_url_and_restores_it_without_retyping(tmp_path):
 
 def test_none_keeps_the_uploaded_file_and_restores_it_without_a_new_upload(tmp_path):
     client, _, _ = build(tmp_path)
-    original = client.post(
+    client.post(
         "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
-    ).json()["bg_url"]
+    )
 
     client.post("/branding/background", json={"mode": "none"})
     saved = client.get("/branding").json()
@@ -442,8 +442,6 @@ def test_none_keeps_the_uploaded_file_and_restores_it_without_a_new_upload(tmp_p
     assert served.status_code == 200
     assert served.content == PNG
     assert restored["bg_url"] in body_tag(client.get("/").text)
-    # la firma cambia con l'aggiornamento, ma l'immagine e' la stessa
-    assert original != restored["bg_url"] or original == restored["bg_url"]
 
 
 def test_reactivation_needs_a_saved_background(tmp_path):
@@ -511,3 +509,44 @@ def test_report_and_token_link_stay_clean_while_the_background_is_off(tmp_path):
     assert TestClient(client.app).get(restored["bg_url"]).content == PNG
     assert restored["bg_url"] in body_tag(manager.get(report).text)
     assert restored["bg_url"] in body_tag(anonymous.get(token_page).text)
+
+    # 'default' scala al globale su report e link, ignorando il file salvato
+    manager.post("/branding/background", json={"mode": "default"})
+    for page in (manager.get(report).text, anonymous.get(token_page).text):
+        assert "/statici/rete.jpg" in body_tag(page)
+        assert restored["bg_url"] not in page
+
+    # di nuovo 'custom': il file salvato torna attivo, senza nuovo upload
+    again = manager.post("/branding/background", json={"mode": "custom"}).json()
+    assert TestClient(client.app).get(again["bg_url"]).content == PNG
+    assert again["bg_url"] in body_tag(manager.get(report).text)
+    assert again["bg_url"] in body_tag(anonymous.get(token_page).text)
+
+
+def test_background_modes_have_no_grey_zones(tmp_path):
+    """default, custom e none non si sovrappongono mai nel risultato."""
+    client, _, _ = build(tmp_path, custom_bg_image="/statici/rete.jpg")
+
+    # default: fallback globale finche' il cliente non sceglie
+    assert "/statici/rete.jpg" in body_tag(client.get("/").text)
+
+    client.post("/branding/background", json={"url": "/statici/mio.jpg"})
+    tag = body_tag(client.get("/").text)
+    assert "/statici/mio.jpg" in tag and "rete.jpg" not in tag
+
+    # none: vuoto anche se l'URL resta salvato, senza fallback al server
+    client.post("/branding/background", json={"mode": "none"})
+    page = client.get("/").text
+    assert 'class="has-custom-bg"' not in body_tag(page)
+    assert "mio.jpg" not in page and "rete.jpg" not in page
+
+    # default esplicito: torna il globale, non il contenuto del cliente
+    client.post("/branding/background", json={"mode": "default"})
+    page = client.get("/").text
+    assert "/statici/rete.jpg" in body_tag(page)
+    assert "mio.jpg" not in page
+
+    # custom: torna il contenuto del cliente, senza risalire al globale
+    client.post("/branding/background", json={"mode": "custom"})
+    tag = body_tag(client.get("/").text)
+    assert "/statici/mio.jpg" in tag and "rete.jpg" not in tag

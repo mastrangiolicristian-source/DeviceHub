@@ -20,6 +20,8 @@ BG_MAGIC = {
     "image/png": b"\x89PNG\r\n\x1a\n",
     "image/jpeg": b"\xff\xd8",
 }
+# Estensione usata nell'URL pubblico dell'immagine caricata.
+BG_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
 
 def normalize_color(value: str | None) -> str | None:
