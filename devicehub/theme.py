@@ -15,13 +15,13 @@ TOKENS = """
     --accent:#075E46; --accent-2:#0C8F6B; --accent-ink:#FFFFFF;
     --accent-soft:rgba(7,94,70,.12); --accent-line:rgba(7,94,70,.34);
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
-    --paper:rgba(255,255,255,.7); --bg:#E8FFF2;
-    --surface:rgba(255,255,255,.7); --surface-hover:rgba(255,255,255,.86);
+    --paper:rgba(255,255,255,.45); --bg:#E8FFF2;
+    --surface:rgba(255,255,255,.45); --surface-hover:rgba(255,255,255,.62);
     --field:rgba(255,255,255,.78); --field-line:rgba(7,94,70,.18);
     --control:rgba(255,255,255,.72); --control-hover:rgba(255,255,255,.86);
     --shadow:0 20px 45px rgba(4,42,31,.08), inset 0 1px 1px rgba(255,255,255,.95);
     --shadow-float:0 24px 54px rgba(4,42,31,.1), inset 0 1px 1px rgba(255,255,255,.98);
-    --blur:blur(24px) saturate(165%);
+    --blur:blur(24px) saturate(180%);
   }
 """
 
@@ -194,12 +194,26 @@ BASE_CSS = TOKENS + """
   * { box-sizing:border-box; }
   html { background:#E8FFF2; }
   body {
+    /* Sfondo aziendale (white-label): basta impostare sul body
+         style="--custom-bg-image:url('/static/sfondo.jpg')"
+       L'opacita' --custom-bg-fade lascia trasparire il gradiente del tema sotto
+       la foto, cosi' testi, tacche e bordi restano leggibili in entrambi i temi. */
+    --custom-bg-image:none; --custom-bg-fade:.3;
     margin:0; min-height:100vh; color:var(--text);
+    /* Contesto di stacking: lo sfondo aziendale (::before, z-index:-1) sta
+       sopra il gradiente del tema ma sotto ogni contenuto. */
+    position:relative; isolation:isolate;
     font:14px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Segoe UI',Roboto,sans-serif;
     -webkit-font-smoothing:antialiased;
     background:radial-gradient(900px 620px at 6% -10%, rgba(7,94,70,.1), transparent 62%),
                linear-gradient(150deg,#E8FFF2 0%,#F7FFFB 52%,#DFF9EC 100%) fixed;
     background-color:#E8FFF2;
+  }
+  body::before {
+    content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background-image:var(--custom-bg-image);
+    background-position:center; background-size:cover; background-repeat:no-repeat;
+    opacity:var(--custom-bg-fade); filter:blur(1px) saturate(.95);
   }
   h1, h2, h3 {
     font-family:inherit; color:var(--text); letter-spacing:-.02em;
@@ -249,7 +263,7 @@ BASE_CSS = TOKENS + """
   .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
   .kpi {
     padding:16px; border-radius:18px;
-    background:linear-gradient(155deg,rgba(255,255,255,.9),rgba(255,255,255,.7));
+    background:linear-gradient(155deg,rgba(255,255,255,.62),rgba(255,255,255,.42));
     border:1px solid var(--glass-line);
     box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.9);
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
@@ -404,8 +418,9 @@ BASE_CSS = TOKENS + """
     --accent:#EFFF4F; --accent-2:#C8E23A; --accent-ink:#10131A;
     --accent-soft:rgba(239,255,79,.1); --accent-line:rgba(239,255,79,.32);
     --ok:#34D399; --warn:#FBBF24; --bad:#FB7185;
-    --paper:rgba(22,27,38,.65); --surface:rgba(22,27,38,.65); --bg:#10131A;
-    --surface-hover:rgba(32,39,52,.78);
+    --paper:rgba(16,19,26,.38); --surface:rgba(16,19,26,.38); --bg:#10131A;
+    --surface-hover:rgba(28,33,44,.55);
+    --custom-bg-fade:.26;
     --field:rgba(22,27,38,.72); --field-line:rgba(239,255,79,.18);
     --control:rgba(38,45,60,.72); --control-hover:rgba(50,59,76,.84);
     --shadow:0 20px 45px rgba(0,0,0,.42), inset 0 1px 0 rgba(239,255,79,.06);
@@ -422,7 +437,7 @@ BASE_CSS = TOKENS + """
     box-shadow:0 28px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(239,255,79,.1);
   }
   body.dark .kpi {
-    background:linear-gradient(155deg,rgba(32,39,52,.9),rgba(22,27,38,.78));
+    background:linear-gradient(155deg,rgba(28,34,45,.55),rgba(16,19,26,.4));
     border-color:var(--glass-line);
   }
   body.dark header, body.dark .topbar {
@@ -1373,6 +1388,14 @@ DASHBOARD_CSS = BASE_CSS + """
   .playback-foot > span { font-size:9px; color:var(--muted); white-space:nowrap; }
 
   /* Adattamenti */
+  @media (min-width:1200px) {
+    /* Sette card in 4+3: niente ultima riga con due card e spazio vuoto. */
+    .kpis { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+    /* I gruppi da tre restano a piena larghezza invece di lasciare una cella vuota. */
+    .kpis:has(> .kpi:nth-child(3):last-child) {
+      grid-template-columns:repeat(3, minmax(0, 1fr));
+    }
+  }
   @media (min-width:1101px) {
     .topbar { justify-content:space-between; }
   }
