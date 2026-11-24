@@ -10,12 +10,12 @@ piu' fogli di stile inline: importano ``DASHBOARD_CSS``, ``LOGIN_CSS``,
 TOKENS = """
   :root {
     /* Giorno: Forest Code su Mini Fog. */
-    --text:#0E1F1A; --ink:#0E1F1A; --muted:rgba(16,52,42,.66);
+    --text:#0E1F1A; --ink:#0E1F1A; --muted:rgba(16,52,42,.74);
     --line:rgba(7,94,70,.16); --glass-line:rgba(7,94,70,.14);
     --accent:#075E46; --accent-2:#0C8F6B; --accent-ink:#FFFFFF;
     --accent-soft:rgba(7,94,70,.12); --accent-line:rgba(7,94,70,.34);
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
-    --paper:rgba(255,255,255,.45); --bg:#E8FFF2;
+    --bg:#E8FFF2;
     --surface:rgba(255,255,255,.45); --surface-hover:rgba(255,255,255,.62);
     --field:rgba(255,255,255,.78); --field-line:rgba(7,94,70,.18);
     --control:rgba(255,255,255,.72); --control-hover:rgba(255,255,255,.86);
@@ -198,7 +198,7 @@ BASE_CSS = TOKENS + """
          style="--custom-bg-image:url('/static/sfondo.jpg')"
        L'opacita' --custom-bg-fade lascia trasparire il gradiente del tema sotto
        la foto, cosi' testi, tacche e bordi restano leggibili in entrambi i temi. */
-    --custom-bg-image:none; --custom-bg-fade:.3;
+    --custom-bg-image:none; --custom-bg-fade:.26;
     margin:0; min-height:100vh; color:var(--text);
     /* Contesto di stacking: lo sfondo aziendale (::before, z-index:-1) sta
        sopra il gradiente del tema ma sotto ogni contenuto. */
@@ -234,11 +234,13 @@ BASE_CSS = TOKENS + """
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
     position:sticky; top:12px; z-index:50;
   }
+  .panel, .card, .kpi {
+    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
+  }
   .panel, .card {
     background:var(--surface); color:var(--text);
     border:1px solid var(--glass-line); border-radius:24px; padding:24px;
     box-shadow:var(--shadow);
-    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
     transition:background .25s ease, box-shadow .25s ease, border-color .25s ease;
   }
   .panel:hover, .card:hover, .kpi:hover {
@@ -250,7 +252,6 @@ BASE_CSS = TOKENS + """
     font-variant-numeric:tabular-nums;
     font-feature-settings:"tnum";
   }
-  .card { border-radius:24px; }
   .card button {
     background:var(--accent); color:var(--accent-ink); font-weight:700;
     border-color:var(--accent-line);
@@ -266,8 +267,8 @@ BASE_CSS = TOKENS + """
     background:linear-gradient(155deg,rgba(255,255,255,.62),rgba(255,255,255,.42));
     border:1px solid var(--glass-line);
     box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.9);
-    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
     color:var(--text);
+    transition:transform .2s ease, box-shadow .2s ease;
   }
   .kpi .label {
     font-size:10.5px; font-weight:600; text-transform:uppercase;
@@ -413,14 +414,14 @@ BASE_CSS = TOKENS + """
   /* ===== Tema notturno (Night Shift + Laser Lemon) ===== */
   body.dark {
     color-scheme:dark;
-    --text:#EDF1F7; --ink:#EDF1F7; --muted:rgba(199,209,224,.68);
+    --text:#EDF1F7; --ink:#EDF1F7; --muted:rgba(199,209,224,.72);
     --line:rgba(239,255,79,.18); --glass-line:rgba(239,255,79,.18);
     --accent:#EFFF4F; --accent-2:#C8E23A; --accent-ink:#10131A;
     --accent-soft:rgba(239,255,79,.1); --accent-line:rgba(239,255,79,.32);
     --ok:#34D399; --warn:#FBBF24; --bad:#FB7185;
-    --paper:rgba(16,19,26,.38); --surface:rgba(16,19,26,.38); --bg:#10131A;
+    --surface:rgba(16,19,26,.38); --bg:#10131A;
     --surface-hover:rgba(28,33,44,.55);
-    --custom-bg-fade:.26;
+    --custom-bg-fade:.22;
     --field:rgba(22,27,38,.72); --field-line:rgba(239,255,79,.18);
     --control:rgba(38,45,60,.72); --control-hover:rgba(50,59,76,.84);
     --shadow:0 20px 45px rgba(0,0,0,.42), inset 0 1px 0 rgba(239,255,79,.06);
@@ -878,9 +879,6 @@ DASHBOARD_CSS = BASE_CSS + """
   .tab.active { display:block; }
   .tab-inner { display:flex; flex-direction:column; gap:18px; }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
-    .kpi {
-    transition:transform .2s ease, box-shadow .2s ease;
-  }
   .kpi:hover {
     transform:translateY(-2px);
     box-shadow:0 26px 54px rgba(4,42,31,.16);
