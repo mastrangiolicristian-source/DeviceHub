@@ -76,6 +76,8 @@ from .verify_page import render_verify_page
 from .web import render_control_page, render_login
 
 CAN_BLOCK = ("admin", "manager", "soc")
+# Lo sfondo caricato non va in cache condivisa e va rivalidato a ogni uso.
+BACKGROUND_CACHE = "private, max-age=0, must-revalidate"
 
 
 def snapshot_head(row: dict) -> dict:
@@ -416,11 +418,13 @@ def create_app(
         )
 
     @app.get("/bg/{tenant}/{stamp}.{ext}", include_in_schema=False)
-    def background_image(tenant: str, stamp: str, ext: str) -> Response:
+    def background_image(tenant: str, stamp: str, ext: str, request: Request) -> Response:
         """Sfondo del cliente: firmato e servito solo mentre la modalita' e' custom.
 
-        Con 'none' o 'default' l'immagine salvata non e' scaricabile nemmeno
-        conoscendo l'URL: risponde 404 come per una firma sbagliata.
+        Lo stato del tenant viene controllato prima di ogni altra cosa: con
+        'none' o 'default' la risposta e' 404 anche con un If-None-Match
+        valido. Quando lo sfondo e' attivo, l'ETag sul contenuto permette al
+        browser di ricevere 304 invece dell'immagine.
         """
         key = "" if tenant in ("0", "globale") else tenant
         row = store.tenant_branding(key) or {}
@@ -431,12 +435,19 @@ def create_app(
             or stamp != background_stamp(key, row.get("bg_stamp"))
         ):
             raise HTTPException(status_code=404, detail="sfondo inesistente")
+        etag = '"' + str(row.get("bg_stamp") or "") + '"'
+        headers = {"Cache-Control": BACKGROUND_CACHE, "ETag": etag}
+        sent = {
+            part.strip()
+            for part in (request.headers.get("if-none-match") or "").split(",")
+            if part.strip()
+        }
+        if etag in sent or "W/" + etag in sent:
+            return Response(status_code=304, headers=headers)
         return Response(
             content=data,
             media_type=row.get("bg_mime") or "image/png",
-            # Niente cache condivisa: proxy e CDN non devono conservare
-            # l'immagine, e ogni richiesta rivalida lo stato del tenant.
-            headers={"Cache-Control": "private, max-age=0, must-revalidate"},
+            headers=headers,
         )
 
     @app.get("/login", response_class=HTMLResponse)

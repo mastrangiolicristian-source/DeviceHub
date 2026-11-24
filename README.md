@@ -483,7 +483,8 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   salvato senza un nuovo caricamento. L'ultimo salvataggio fra URL e file vince
   e sostituisce l'altro. L'immagine caricata e' servita da `/bg/...` solo con
   modalita' `custom` (404 con `none` o `default`), con `Cache-Control:
-  private, max-age=0, must-revalidate` perche' nessun proxy conservi l'asset.
+  private, max-age=0, must-revalidate` perche' nessun proxy conservi l'asset;
+  l'`ETag` sul contenuto evita di ritrasmettere l'immagine a ogni refresh.
   La firma dell'URL dipende dal contenuto, quindi cambiare modalita' non
   invalida la cache del browser. Viene
   reso dal server nel `<body>` di dashboard, report e verifica del cliente,

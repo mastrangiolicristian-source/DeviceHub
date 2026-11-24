@@ -601,3 +601,56 @@ def test_uploaded_background_is_unreachable_while_mode_is_off(tmp_path):
     assert different["bg_url"] != url
     assert anonymous.get(different["bg_url"]).status_code == 200
     assert anonymous.get(url).status_code == 404
+
+
+def test_uploaded_background_etag_and_304(tmp_path):
+    """ETag sul contenuto: 304 al refresh, 404 se lo sfondo e' spento."""
+    client, _, _ = build(tmp_path)
+    url = client.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()["bg_url"]
+    anonymous = TestClient(client.app)
+
+    first = anonymous.get(url)
+    assert first.status_code == 200
+    assert first.content == PNG
+    etag = first.headers["etag"]
+    assert etag.startswith('"') and etag.endswith('"')
+    assert first.headers["cache-control"] == "private, max-age=0, must-revalidate"
+
+    cached = anonymous.get(url, headers={"If-None-Match": etag})
+    assert cached.status_code == 304
+    assert cached.content == b""
+    assert cached.headers["etag"] == etag
+
+    assert anonymous.get(url, headers={"If-None-Match": '"altro"'}).status_code == 200
+
+    # contenuto nuovo: ETag nuovo, e il conditional nuovo torna 304
+    moved = client.post(
+        "/branding/background/file",
+        content=PNG + b"x",
+        headers={"Content-Type": "image/png"},
+    ).json()
+    fresh = anonymous.get(moved["bg_url"], headers={"If-None-Match": etag})
+    assert fresh.status_code == 200
+    new_etag = fresh.headers["etag"]
+    assert new_etag != etag
+    assert anonymous.get(
+        moved["bg_url"], headers={"If-None-Match": new_etag}
+    ).status_code == 304
+
+    # la modalita' vince sull'ETag: spento resta 404 anche col conditional giusto
+    client.post("/branding/background", json={"mode": "none"})
+    assert anonymous.get(
+        moved["bg_url"], headers={"If-None-Match": new_etag}
+    ).status_code == 404
+    client.post("/branding/background", json={"mode": "default"})
+    assert anonymous.get(
+        moved["bg_url"], headers={"If-None-Match": new_etag}
+    ).status_code == 404
+
+    # riaccendendo, ETag invariato (contenuto identico) e 304 di nuovo possibile
+    client.post("/branding/background", json={"mode": "custom"})
+    back = anonymous.get(moved["bg_url"], headers={"If-None-Match": new_etag})
+    assert back.status_code == 304
+    assert back.headers["etag"] == new_etag
