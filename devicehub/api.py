@@ -303,9 +303,13 @@ def create_app(
             return ""
         return str(user.get("tenant_id") or "")
 
-    def background_stamp(tenant_key: str, updated_at: str | None) -> str:
-        """Firma breve dell'immagine caricata: URL pubblico ma non indovinabile."""
-        message = f"bg|{tenant_key}|{updated_at or ''}".encode()
+    def background_stamp(tenant_key: str, content_stamp: str | None) -> str:
+        """Firma breve dell'immagine caricata: URL pubblico ma non indovinabile.
+
+        Dipende dal contenuto, non dalla riga: cambiare modalita' non cambia la
+        firma, quindi la cache del browser resta valida.
+        """
+        message = f"bg|{tenant_key}|{content_stamp or ''}".encode()
         return hmac.new(
             settings.session_secret.encode(), message, hashlib.sha256
         ).hexdigest()[:20]
@@ -327,7 +331,7 @@ def create_app(
             return ""
         if row.get("bg_data"):
             ext = BG_EXTENSIONS.get(row.get("bg_mime") or "", "png")
-            stamp = background_stamp(tenant_key, row.get("updated_at"))
+            stamp = background_stamp(tenant_key, row.get("bg_stamp"))
             return f"/bg/{tenant_key or '0'}/{stamp}.{ext}"
         return str(row.get("bg_image") or "")
 
@@ -413,11 +417,19 @@ def create_app(
 
     @app.get("/bg/{tenant}/{stamp}.{ext}", include_in_schema=False)
     def background_image(tenant: str, stamp: str, ext: str) -> Response:
-        """Sfondo caricato dal cliente: pubblico ma con firma, cosi' non si enumera."""
+        """Sfondo del cliente: firmato e servito solo mentre la modalita' e' custom.
+
+        Con 'none' o 'default' l'immagine salvata non e' scaricabile nemmeno
+        conoscendo l'URL: risponde 404 come per una firma sbagliata.
+        """
         key = "" if tenant in ("0", "globale") else tenant
         row = store.tenant_branding(key) or {}
         data = row.get("bg_data")
-        if not data or stamp != background_stamp(key, row.get("updated_at")):
+        if (
+            not data
+            or row.get("bg_mode") != "custom"
+            or stamp != background_stamp(key, row.get("bg_stamp"))
+        ):
             raise HTTPException(status_code=404, detail="sfondo inesistente")
         return Response(
             content=data,

@@ -481,7 +481,9 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   scheda Branding, `none` lascia il tema pulito e blocca il predefinito del
   server senza cancellare niente: il pulsante "Riattiva sfondo" rimette quello
   salvato senza un nuovo caricamento. L'ultimo salvataggio fra URL e file vince
-  e sostituisce l'altro. Viene
+  e sostituisce l'altro. L'immagine caricata e' servita da `/bg/...` solo con
+  modalita' `custom` (404 con `none` o `default`) e la firma dell'URL dipende
+  dal contenuto, quindi cambiare modalita' non invalida la cache del browser. Viene
   reso dal server nel `<body>` di dashboard, report e verifica del cliente,
   con un velo del tema che tiene il contrasto dei testi sopra 4.5:1 su
   qualunque foto.

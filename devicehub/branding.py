@@ -6,6 +6,7 @@ il branding globale (amministratore senza cliente).
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 DEFAULT_COLOR = "#0e7490"
@@ -22,6 +23,19 @@ BG_MAGIC = {
 }
 # Estensione usata nell'URL pubblico dell'immagine caricata.
 BG_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+
+
+def content_digest(data: bytes | None, url: str | None) -> str:
+    """Impronta del contenuto dello sfondo.
+
+    Dipende solo dall'immagine o dall'URL: cambiare modalita' non la tocca,
+    quindi la firma dell'URL resta valida e la cache del browser non cade.
+    """
+    if data:
+        return hashlib.sha256(data).hexdigest()
+    if url:
+        return hashlib.sha256(url.encode("utf-8")).hexdigest()
+    return ""
 
 
 def normalize_color(value: str | None) -> str | None:

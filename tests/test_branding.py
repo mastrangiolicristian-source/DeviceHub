@@ -425,9 +425,9 @@ def test_none_keeps_the_saved_url_and_restores_it_without_retyping(tmp_path):
 
 def test_none_keeps_the_uploaded_file_and_restores_it_without_a_new_upload(tmp_path):
     client, _, _ = build(tmp_path)
-    client.post(
+    original = client.post(
         "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
-    )
+    ).json()["bg_url"]
 
     client.post("/branding/background", json={"mode": "none"})
     saved = client.get("/branding").json()
@@ -436,7 +436,8 @@ def test_none_keeps_the_uploaded_file_and_restores_it_without_a_new_upload(tmp_p
     assert 'class="has-custom-bg"' not in body_tag(client.get("/").text)
 
     restored = client.post("/branding/background", json={"mode": "custom"}).json()
-    assert restored["bg_url"].startswith("/bg/0/")
+    # firma sul contenuto: la modalita' cambia, l'URL no
+    assert restored["bg_url"] == original
     assert restored["has_saved_bg"] is True
     served = TestClient(client.app).get(restored["bg_url"])
     assert served.status_code == 200
@@ -518,6 +519,7 @@ def test_report_and_token_link_stay_clean_while_the_background_is_off(tmp_path):
 
     # di nuovo 'custom': il file salvato torna attivo, senza nuovo upload
     again = manager.post("/branding/background", json={"mode": "custom"}).json()
+    assert again["bg_url"] == restored["bg_url"]
     assert TestClient(client.app).get(again["bg_url"]).content == PNG
     assert again["bg_url"] in body_tag(manager.get(report).text)
     assert again["bg_url"] in body_tag(anonymous.get(token_page).text)
@@ -550,3 +552,48 @@ def test_background_modes_have_no_grey_zones(tmp_path):
     client.post("/branding/background", json={"mode": "custom"})
     tag = body_tag(client.get("/").text)
     assert "/statici/mio.jpg" in tag and "rete.jpg" not in tag
+
+
+def test_uploaded_background_is_unreachable_while_mode_is_off(tmp_path):
+    """La route /bg serve l'immagine solo mentre la modalita' e' custom."""
+    client, _, _ = build(tmp_path)
+    url = client.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()["bg_url"]
+    anonymous = TestClient(client.app)
+    served = anonymous.get(url)
+    assert served.status_code == 200
+    assert served.content == PNG
+    assert served.headers["cache-control"] == "public, max-age=86400"
+
+    client.post("/branding/background", json={"mode": "none"})
+    assert anonymous.get(url).status_code == 404
+    page = client.get("/").text
+    assert 'class="has-custom-bg"' not in body_tag(page)
+    assert url not in page
+    assert client.get("/branding").json()["has_bg_file"] is True  # resta salvato
+
+    client.post("/branding/background", json={"mode": "default"})
+    assert anonymous.get(url).status_code == 404
+
+    # riattivazione: stessa firma, immagine di nuovo servita
+    assert client.post(
+        "/branding/background", json={"mode": "custom"}
+    ).json()["bg_url"] == url
+    assert anonymous.get(url).content == PNG
+
+    # stesso file ricaricato: firma identica, nessuna invalidazione di cache
+    again = client.post(
+        "/branding/background/file", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()
+    assert again["bg_url"] == url
+
+    # contenuto diverso: firma diversa, vecchio URL irraggiungibile
+    different = client.post(
+        "/branding/background/file",
+        content=PNG + b"x",
+        headers={"Content-Type": "image/png"},
+    ).json()
+    assert different["bg_url"] != url
+    assert anonymous.get(different["bg_url"]).status_code == 200
+    assert anonymous.get(url).status_code == 404

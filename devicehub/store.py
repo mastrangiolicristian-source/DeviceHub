@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .branding import content_digest
 from .profiles import VEHICLE_FIELD_MAP, DeviceProfile
 from .geofence import (
     DEFAULT_TIMEZONE,
@@ -188,6 +189,9 @@ CREATE TABLE IF NOT EXISTS tenant_branding (
     bg_image      TEXT,
     bg_data       BLOB,
     bg_mime       TEXT,
+    -- Impronta del contenuto: firma l'URL pubblico e cambia solo quando
+    -- cambia l'immagine, non quando cambia la modalita'.
+    bg_stamp      TEXT,
     updated_at    TEXT,
     updated_by    TEXT
 );
@@ -439,6 +443,17 @@ class TelemetryStore:
                 " ELSE 'default' END"
                 " WHERE bg_mode IS NULL"
             )
+            # Impronta delle righe salvate prima che esistesse: calcolata dal
+            # contenuto, cosi' gli URL firmati restano gli stessi.
+            for row in conn.execute(
+                "SELECT tenant_key, bg_image, bg_data FROM tenant_branding"
+                " WHERE bg_stamp IS NULL"
+                " AND (bg_data IS NOT NULL OR bg_image IS NOT NULL)"
+            ).fetchall():
+                conn.execute(
+                    "UPDATE tenant_branding SET bg_stamp = ? WHERE tenant_key = ?",
+                    (content_digest(row["bg_data"], row["bg_image"]), row["tenant_key"]),
+                )
 
     def _add_missing_columns(self, conn: sqlite3.Connection) -> None:
         """Migrazioni idempotenti per i database creati da versioni precedenti."""
@@ -448,6 +463,7 @@ class TelemetryStore:
                 "bg_image": "TEXT",
                 "bg_data": "BLOB",
                 "bg_mime": "TEXT",
+                "bg_stamp": "TEXT",
             },
             "geofences": {
                 "shape": "TEXT NOT NULL DEFAULT 'circle'",
@@ -1140,8 +1156,8 @@ class TelemetryStore:
             if new_content:
                 conn.execute(
                     "UPDATE tenant_branding SET bg_image = ?, bg_data = ?,"
-                    " bg_mime = ? WHERE tenant_key = ?",
-                    (url, data, mime, tenant_key),
+                    " bg_mime = ?, bg_stamp = ? WHERE tenant_key = ?",
+                    (url, data, mime, content_digest(data, url), tenant_key),
                 )
 
     def touch_report_token(self, token_hash: str) -> None:
