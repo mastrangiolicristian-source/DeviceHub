@@ -68,7 +68,7 @@ git archive --format=zip -o "$ARCHIVE" HEAD
 
 # Elenco delle voci, usato dai controlli successivi.
 ENTRIES="$(mktemp)"
-trap 'rm -f "$ENTRIES"' EXIT
+trap 'rm -f "$ENTRIES" "$ENTRIES.lf"' EXIT
 if command -v unzip >/dev/null 2>&1; then
     unzip -Z1 "$ARCHIVE" > "$ENTRIES"
 elif command -v python3 >/dev/null 2>&1; then
@@ -81,6 +81,9 @@ PY
 else
     fail "serve unzip oppure python3 per leggere l'archivio"
 fi
+# Normalizza i fine riga: su Windows python3 scrive CRLF e il match esatto
+# dei nomi fallirebbe.
+tr -d '\r' < "$ENTRIES" > "$ENTRIES.lf" && mv "$ENTRIES.lf" "$ENTRIES"
 COUNT="$(wc -l < "$ENTRIES" | tr -d ' ')"
 [ "$COUNT" -gt 0 ] || fail "archivio senza voci"
 
