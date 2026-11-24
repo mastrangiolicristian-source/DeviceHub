@@ -11,7 +11,7 @@ Segnare le caselle man mano; se un controllo non passa, fermarsi li'.
 - [ ] Dominio con record A `api.tuodominio.it` che punta all'IP del VPS (gia' propagato: `dig +short api.tuodominio.it`).
 - [ ] Dominio con record A `gps.tuodominio.it` che punta allo stesso IP.
 - [ ] IP statico e console del provider a portata di mano.
-- [ ] Archivio del codice `devicehub-src-*.zip` (dalla cartella `dist/`).
+- [ ] Archivio del codice `devicehub-release.zip` (dalla cartella `dist/`), con il suo `devicehub-release.zip.sha256` per il controllo d'integrità.
 - [ ] Password e chiavi generate, non scelte a mano:
 
 ```bash
@@ -37,7 +37,7 @@ sudo apt update && sudo apt install -y python3 python3-venv python3-pip nginx sq
 ```bash
 cd /opt/devicehub
 # copiare qui l'archivio (scp o SFTP), poi:
-sudo -u devicehub unzip -o devicehub-src-*.zip -d /opt/devicehub
+sudo -u devicehub unzip -o devicehub-release.zip -d /opt/devicehub
 sudo chown -R devicehub:devicehub /opt/devicehub
 sudo -u devicehub python3 -m venv .venv
 sudo -u devicehub ./.venv/bin/pip install -r requirements.txt
@@ -56,7 +56,7 @@ sudo -u devicehub find /opt/devicehub -maxdepth 2 -name '*.db' -not -path '*/bac
 - [ ] L'archivio non contiene segreti ne' chiavi: il comando seguente non deve stampare nulla.
 
 ```bash
-unzip -l /opt/devicehub/devicehub-src-*.zip | grep -E '\.env$|\.pem$|devicehub\.db$'
+unzip -l /opt/devicehub/devicehub-release.zip | grep -E '\.env$|\.pem$|devicehub\.db$'
 ```
 
 ## 3. Configurazione
