@@ -13,19 +13,27 @@ from urllib.parse import urlsplit
 
 TOKENS = """
   :root {
-    /* Giorno: Forest Code su Mini Fog. */
-    --text:#0E1F1A; --ink:#0E1F1A; --muted:rgba(16,52,42,.74);
-    --line:rgba(7,94,70,.16); --glass-line:rgba(7,94,70,.14);
-    --accent:#075E46; --accent-2:#0C8F6B; --accent-ink:#FFFFFF;
-    --accent-soft:rgba(7,94,70,.12); --accent-line:rgba(7,94,70,.34);
+    /* Giorno: Glass Amber su Warm Fog. */
+    --text:#1A1512; --ink:#1A1512; --muted:rgba(52,42,34,.74);
+    --line:rgba(120,72,40,.16); --glass-line:rgba(120,72,40,.14);
+    --accent:#B4501A; --accent-2:#FF9A4D; --accent-ink:#FFFFFF;
+    --accent-soft:rgba(255,154,77,.16); --accent-line:rgba(180,80,26,.32);
+    --warm:#FF9A4D; --warm-line:rgba(255,190,130,.55);
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
-    --bg:#E8FFF2;
-    --surface:rgba(255,255,255,.45); --surface-hover:rgba(255,255,255,.62);
-    --field:rgba(255,255,255,.78); --field-line:rgba(7,94,70,.18);
-    --control:rgba(255,255,255,.72); --control-hover:rgba(255,255,255,.86);
-    --shadow:0 20px 45px rgba(4,42,31,.08), inset 0 1px 1px rgba(255,255,255,.95);
-    --shadow-float:0 24px 54px rgba(4,42,31,.1), inset 0 1px 1px rgba(255,255,255,.98);
+    --bg:#FBF7F2;
+    --surface:rgba(255,255,255,.55); --surface-hover:rgba(255,255,255,.74);
+    --surface-solid:rgba(255,253,250,.92);
+    --field:rgba(255,255,255,.82); --field-line:rgba(120,72,40,.18);
+    --control:rgba(255,255,255,.8); --control-hover:rgba(255,255,255,.94);
+    --shadow:0 20px 45px rgba(64,36,18,.1), inset 0 1px 1px rgba(255,255,255,.95);
+    --shadow-float:0 24px 54px rgba(64,36,18,.12), inset 0 1px 1px rgba(255,255,255,.98);
     --blur:blur(24px) saturate(180%);
+    /* Vetro pieno (dashboard) e vetro leggero (sezioni operative). */
+    --glass-blur:blur(20px) saturate(150%);
+    --glass-blur-soft:blur(6px) saturate(110%);
+    --glass-shadow:0 18px 44px rgba(64,36,18,.12), inset 0 1px 0 rgba(255,255,255,.9);
+    --glass-shadow-soft:0 6px 18px rgba(64,36,18,.08);
+    --code-chip:rgba(255,255,255,.7);
   }
 """
 
@@ -46,7 +54,7 @@ function applyTheme(dark, persist) {
     Chart.defaults.color = styles.getPropertyValue('--muted').trim()
       || (dark ? '#C7D1E0' : '#103429');
     Chart.defaults.borderColor = styles.getPropertyValue('--line').trim()
-      || (dark ? 'rgba(239,255,79,.18)' : 'rgba(7,94,70,.16)');
+      || (dark ? 'rgba(255,154,77,.18)' : 'rgba(120,72,40,.16)');
   }
   // I grafici si ridisegnano con l'accento appena applicato.
   document.dispatchEvent(new CustomEvent('dh:theme', { detail: { dark: !!dark } }));
@@ -131,7 +139,7 @@ function initCanvasBuild() {
   });
   const last = route.length - 1;
   const agents = [
-    { label: 'UI-Glass', color: '#EFFF4F', start: [-70, 130], path: [0, Math.min(1, last)] },
+    { label: 'UI-Glass', color: '#FF9A4D', start: [-70, 130], path: [0, Math.min(1, last)] },
     { label: 'SOC-Core', color: '#7DD3FC', start: [window.innerWidth + 30, window.innerHeight * 0.5], path: [Math.min(1, last), 0] },
     { label: 'Telemetry', color: '#86EFAC', start: [window.innerWidth * 0.6, window.innerHeight + 40], path: [Math.min(2, last), Math.min(1, last)] }
   ];
@@ -146,7 +154,7 @@ function initCanvasBuild() {
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     arrow.setAttribute('d', 'M1 1 L1 15 L5 11.5 L7.5 17 L10 15.8 L7.6 10.5 L12.5 10.2 Z');
     arrow.setAttribute('fill', agent.color);
-    arrow.setAttribute('stroke', '#10131A');
+    arrow.setAttribute('stroke', '#0E1016');
     arrow.setAttribute('stroke-width', '1');
     svg.appendChild(arrow);
     const tag = document.createElement('span');
@@ -196,22 +204,22 @@ initCanvasBuild();
 
 BASE_CSS = TOKENS + """
   * { box-sizing:border-box; }
-  html { background:#E8FFF2; }
+  html { background:#FBF7F2; }
   body {
     /* Sfondo aziendale (white-label): imposta solo
          style="--custom-bg-image:url('/static/sfondo.jpg')"
        Il velo --custom-bg-veil, del colore del tema, copre la foto quanto basta
        perche' il contrasto dei testi non dipenda dall'immagine scelta. */
-    --custom-bg-image:none; --custom-bg-veil:rgba(232,255,242,.86);
+    --custom-bg-image:none; --custom-bg-veil:rgba(251,247,242,.84);
     margin:0; min-height:100vh; color:var(--text);
     /* Contesto di stacking: lo sfondo aziendale (::before, z-index:-1) sta
        sopra il gradiente del tema ma sotto ogni contenuto. */
     position:relative; isolation:isolate;
     font:14px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Segoe UI',Roboto,sans-serif;
     -webkit-font-smoothing:antialiased;
-    background:radial-gradient(900px 620px at 6% -10%, rgba(7,94,70,.1), transparent 62%),
-               linear-gradient(150deg,#E8FFF2 0%,#F7FFFB 52%,#DFF9EC 100%) fixed;
-    background-color:#E8FFF2;
+    background:radial-gradient(900px 620px at 6% -10%, rgba(255,154,77,.14), transparent 62%),
+               linear-gradient(150deg,#FBF7F2 0%,#FFFCF8 52%,#F4EBE2 100%) fixed;
+    background-color:#FBF7F2;
   }
   /* Il livello dipinge solo quando c'e' un'immagine: senza, il tema resta intatto. */
   body.has-custom-bg::before {
@@ -243,18 +251,19 @@ BASE_CSS = TOKENS + """
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
     position:sticky; top:12px; z-index:50;
   }
+  /* Base pulita: le sezioni operative leggono dati densi, quindi superficie
+     quasi piena e blur minimo. La dashboard riaccende il vetro pieno sotto. */
   .panel, .card, .kpi {
-    backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
+    backdrop-filter:var(--glass-blur-soft); -webkit-backdrop-filter:var(--glass-blur-soft);
   }
   .panel, .card {
-    background:var(--surface); color:var(--text);
-    border:1px solid var(--glass-line); border-radius:24px; padding:24px;
-    box-shadow:var(--shadow);
+    background:var(--surface-solid); color:var(--text);
+    border:1px solid var(--glass-line); border-radius:22px; padding:24px;
+    box-shadow:var(--glass-shadow-soft);
     transition:background .25s ease, box-shadow .25s ease, border-color .25s ease;
   }
   .panel:hover, .card:hover, .kpi:hover {
-    background:var(--surface-hover);
-    box-shadow:0 28px 60px rgba(4,42,31,.12), inset 0 1px 1px rgba(255,255,255,.98);
+    box-shadow:var(--shadow);
   }
   table, .kpi .value, .badge, .count, .status-pill, .vehicle-grid strong,
   .playback-kpis strong, .map-count, .emergency-kpis strong {
@@ -273,9 +282,9 @@ BASE_CSS = TOKENS + """
   .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
   .kpi {
     padding:16px; border-radius:18px;
-    background:linear-gradient(155deg,rgba(255,255,255,.62),rgba(255,255,255,.42));
+    background:var(--surface-solid);
     border:1px solid var(--glass-line);
-    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.9);
+    box-shadow:var(--glass-shadow-soft);
     color:var(--text);
     transition:transform .2s ease, box-shadow .2s ease;
   }
@@ -334,9 +343,9 @@ BASE_CSS = TOKENS + """
   th {
     text-align:left; color:var(--muted); font-size:10.5px; font-weight:600;
     text-transform:uppercase; letter-spacing:.07em;
-    padding:8px; border-bottom:1px solid rgba(7,94,70,.14);
+    padding:8px; border-bottom:1px solid rgba(120,72,40,.14);
   }
-  td { padding:10px 8px; border-bottom:1px solid rgba(7,94,70,.1); }
+  td { padding:10px 8px; border-bottom:1px solid rgba(120,72,40,.1); }
   tbody tr:hover { background:rgba(255,255,255,.35); }
   code { color:var(--accent); }
   .badge {
@@ -366,7 +375,7 @@ BASE_CSS = TOKENS + """
   }
   pre#prov {
     display:none; margin:12px 0 0; padding:14px; border-radius:14px;
-    background:rgba(255,255,255,.7); border:1px solid rgba(255,255,255,.8);
+    background:var(--field); border:1px solid var(--glass-line);
     font-size:11.5px; white-space:pre-wrap; overflow:auto; color:var(--text);
   }
   .err { color:var(--bad); }
@@ -404,7 +413,7 @@ BASE_CSS = TOKENS + """
   .theme-toggle {
     width:36px; height:36px; padding:0; border-radius:12px;
     font-size:15px; line-height:1; flex:0 0 auto;
-    background:rgba(255,255,255,.92); border-color:var(--field-line);
+    background:var(--control-hover); border-color:var(--field-line);
   }
   body.dark .theme-toggle {
     background:var(--control-hover); border-color:rgba(255,255,255,.2);
@@ -423,51 +432,50 @@ BASE_CSS = TOKENS + """
   /* ===== Tema notturno (Night Shift + Laser Lemon) ===== */
   body.dark {
     color-scheme:dark;
-    --text:#EDF1F7; --ink:#EDF1F7; --muted:rgba(199,209,224,.72);
-    --line:rgba(239,255,79,.18); --glass-line:rgba(239,255,79,.18);
-    --accent:#EFFF4F; --accent-2:#C8E23A; --accent-ink:#10131A;
-    --accent-soft:rgba(239,255,79,.1); --accent-line:rgba(239,255,79,.32);
+    --text:#F3EEE8; --ink:#F3EEE8; --muted:rgba(232,222,212,.72);
+    --line:rgba(255,190,130,.18); --glass-line:rgba(255,255,255,.14);
+    --accent:#FF9A4D; --accent-2:#FFB173; --accent-ink:#1A1207;
+    --accent-soft:rgba(255,154,77,.12); --accent-line:rgba(255,154,77,.32);
     --ok:#34D399; --warn:#FBBF24; --bad:#FB7185;
-    --surface:rgba(16,19,26,.38); --bg:#10131A;
-    --surface-hover:rgba(28,33,44,.55);
-    --custom-bg-veil:rgba(16,19,26,.84);
-    --field:rgba(22,27,38,.72); --field-line:rgba(239,255,79,.18);
-    --control:rgba(38,45,60,.72); --control-hover:rgba(50,59,76,.84);
-    --shadow:0 20px 45px rgba(0,0,0,.42), inset 0 1px 0 rgba(239,255,79,.06);
-    --shadow-float:0 24px 54px rgba(0,0,0,.5), inset 0 1px 0 rgba(239,255,79,.08);
-    background:radial-gradient(1100px 640px at 10% -12%, rgba(239,255,79,.06), transparent 62%),
-               linear-gradient(160deg,#10131A 0%,#151A26 55%,#0B0E14 100%) fixed;
-    background-color:#10131A;
+    --surface:rgba(18,20,28,.55); --bg:#0E1016;
+    --surface-hover:rgba(26,29,38,.68);
+    --surface-solid:rgba(16,18,25,.9);
+    --custom-bg-veil:rgba(12,14,20,.7);
+    --field:rgba(20,23,31,.78); --field-line:rgba(255,190,130,.2);
+    --control:rgba(30,34,44,.74); --control-hover:rgba(40,45,57,.86);
+    --shadow:0 20px 45px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+    --shadow-float:0 24px 54px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.1);
+    --glass-shadow:0 18px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
+    --glass-shadow-soft:0 6px 18px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+    --code-chip:rgba(255,255,255,.06);
+    background:radial-gradient(1100px 640px at 10% -12%, rgba(255,154,77,.08), transparent 62%),
+               linear-gradient(160deg,#0E1016 0%,#14161E 55%,#090A0F 100%) fixed;
+    background-color:#0E1016;
   }
   body.dark .panel, body.dark .card {
-    background:var(--surface); border-color:var(--glass-line);
+    background:var(--surface-solid); border-color:var(--glass-line);
   }
   body.dark .panel:hover, body.dark .card:hover, body.dark .kpi:hover {
-    background:var(--surface-hover);
-    box-shadow:0 28px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(239,255,79,.1);
+    box-shadow:0 28px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,154,77,.1);
   }
   body.dark .kpi {
-    background:linear-gradient(155deg,rgba(28,34,45,.55),rgba(16,19,26,.4));
+    background:var(--surface-solid);
     border-color:var(--glass-line);
   }
   /* Con lo sfondo aziendale la foto si vede di piu' (velo leggero), quindi il
      vetro diventa piu' denso: il testo dei pannelli resta sopra AA qualunque
      immagine venga caricata. Senza immagine questi valori non si applicano. */
   body.has-custom-bg {
-    --custom-bg-veil:rgba(232,255,242,.62);
-    --surface:rgba(255,255,255,.74);
-    --surface-hover:rgba(255,255,255,.84);
-  }
-  body.has-custom-bg .kpi {
-    background:linear-gradient(155deg,rgba(255,255,255,.88),rgba(255,255,255,.74));
+    --custom-bg-veil:rgba(251,247,242,.6);
+    --surface:rgba(255,255,255,.78);
+    --surface-hover:rgba(255,255,255,.88);
+    --surface-solid:rgba(255,253,250,.94);
   }
   body.dark.has-custom-bg {
-    --custom-bg-veil:rgba(16,19,26,.6);
-    --surface:rgba(16,19,26,.68);
-    --surface-hover:rgba(28,33,44,.78);
-  }
-  body.dark.has-custom-bg .kpi {
-    background:linear-gradient(155deg,rgba(28,34,45,.84),rgba(16,19,26,.7));
+    --custom-bg-veil:rgba(12,14,20,.58);
+    --surface:rgba(18,20,28,.72);
+    --surface-hover:rgba(26,29,38,.82);
+    --surface-solid:rgba(16,18,25,.94);
   }
   body.dark header, body.dark .topbar {
     background:var(--surface); border-color:var(--glass-line);
@@ -475,27 +483,27 @@ BASE_CSS = TOKENS + """
   body.dark input, body.dark select, body.dark textarea {
     background:var(--field); color:var(--text);
     border-color:var(--field-line);
-    box-shadow:inset 0 1px 0 rgba(239,255,79,.05);
+    box-shadow:inset 0 1px 0 rgba(255,154,77,.05);
   }
   body.dark input::placeholder, body.dark textarea::placeholder { color:rgba(199,209,224,.64); }
   body.dark button {
     background:var(--control); color:var(--text);
-    border-color:rgba(239,255,79,.14);
-    box-shadow:0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(239,255,79,.06);
+    border-color:rgba(255,154,77,.14);
+    box-shadow:0 8px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,154,77,.06);
   }
   body.dark button:hover { background:var(--control-hover); }
   body.dark button.ok {
     background:var(--accent); color:var(--accent-ink);
     border-color:var(--accent-line); font-weight:700;
-    box-shadow:0 10px 26px rgba(239,255,79,.24);
+    box-shadow:0 10px 26px rgba(255,154,77,.24);
   }
   body.dark .card button {
     background:var(--accent); color:var(--accent-ink);
     border-color:var(--accent-line); font-weight:700;
-    box-shadow:0 10px 26px rgba(239,255,79,.22);
+    box-shadow:0 10px 26px rgba(255,154,77,.22);
   }
   body.dark button.danger { background:rgba(248,113,113,.16); color:#fda4af; }
-  body.dark table th { border-color:rgba(239,255,79,.14); }
+  body.dark table th { border-color:rgba(255,154,77,.14); }
   body.dark table td { border-color:rgba(255,255,255,.07); }
   body.dark tbody tr:hover { background:rgba(255,255,255,.05); }
   body.dark a, body.dark code { color:var(--accent); }
@@ -517,11 +525,11 @@ BASE_CSS = TOKENS + """
   body.dark .badge.bad { color:#fda4af; background:rgba(251,113,133,.18); }
   /* Chip e stati: senza override il vetro bianco restava sotto testo chiaro. */
   body.dark .chip {
-    background:rgba(239,255,79,.06); border-color:rgba(239,255,79,.16); color:var(--muted);
+    background:rgba(255,154,77,.06); border-color:rgba(255,154,77,.16); color:var(--muted);
   }
   body.dark .chip.live { border-color:rgba(52,199,89,.5); color:#6EE7A0; }
   body.dark .chip.partial { border-color:rgba(251,191,36,.5); color:#FCD34D; }
-  body.dark .chip.hardware { border-color:rgba(239,255,79,.4); color:var(--accent); }
+  body.dark .chip.hardware { border-color:rgba(255,154,77,.4); color:var(--accent); }
   body.dark .status-text.moving, body.dark .status-pill.moving { color:#6EE7A0; }
   body.dark .status-text.stopped, body.dark .status-pill.stopped { color:#FCD34D; }
   body.dark .status-text.alarm, body.dark .status-pill.alarm { color:#FDA4AF; }
@@ -529,13 +537,13 @@ BASE_CSS = TOKENS + """
   body.dark .side-group-title { color:rgba(199,209,224,.55); }
   body.dark .map-search-panel input::placeholder { color:rgba(199,209,224,.64); }
   body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip {
-    background:rgba(22,27,38,.97); color:var(--text);
+    background:rgba(16,18,25,.97); color:var(--text);
     border-color:var(--glass-line);
   }
   body.dark pre#prov, body.dark .drop {
     background:var(--field); border-color:rgba(255,255,255,.16);
   }
-  body.dark .side-results { background:rgba(22,27,38,.97); }
+  body.dark .side-results { background:rgba(16,18,25,.97); }
   body.dark .side-results button { color:var(--text); }
 
   /* Conferma di invio per i comandi critici (blocco motore, ecc.).
@@ -565,13 +573,13 @@ BASE_CSS = TOKENS + """
   .canvas-overlay.out { opacity:0; }
   .canvas-box {
     position:absolute; display:block; box-sizing:border-box;
-    border:1px solid rgba(7,94,70,.55); border-radius:14px;
+    border:1px solid rgba(120,72,40,.55); border-radius:14px;
     box-shadow:0 0 0 1px rgba(255,255,255,.5) inset;
     animation:canvasBox 1.32s ease forwards;
   }
   body.dark .canvas-box {
-    border-color:rgba(239,255,79,.6);
-    box-shadow:0 0 0 1px rgba(239,255,79,.14) inset;
+    border-color:rgba(255,154,77,.6);
+    box-shadow:0 0 0 1px rgba(255,154,77,.14) inset;
   }
   .canvas-box i {
     position:absolute; width:6px; height:6px; border-radius:1px;
@@ -581,7 +589,7 @@ BASE_CSS = TOKENS + """
   .canvas-box i:nth-child(2) { top:-3px; right:-3px; }
   .canvas-box i:nth-child(3) { bottom:-3px; left:-3px; }
   .canvas-box i:nth-child(4) { bottom:-3px; right:-3px; }
-  body.dark .canvas-box i { box-shadow:0 0 0 1.5px #10131A; }
+  body.dark .canvas-box i { box-shadow:0 0 0 1.5px #0E1016; }
   @keyframes canvasBox {
     0% { opacity:0; transform:scale(.95); }
     16% { opacity:1; transform:scale(1); }
@@ -595,13 +603,68 @@ BASE_CSS = TOKENS + """
   .canvas-cursor svg { width:13px; height:17px; display:block; }
   .canvas-cursor span {
     font-size:9.5px; font-weight:700; letter-spacing:.02em; white-space:nowrap;
-    padding:2px 6px; border-radius:999px; color:#10131A;
-    background:var(--tag, #EFFF4F);
+    padding:2px 6px; border-radius:999px; color:#0E1016;
+    background:var(--tag, #FF9A4D);
     box-shadow:0 4px 12px rgba(0,0,0,.25);
   }
   @media (prefers-reduced-motion:reduce) {
     .canvas-assemble { animation:none; }
     .canvas-overlay { display:none; }
+  }
+
+  /* ===== Gerarchia del vetro ===== */
+  /* Dashboard: vetro pieno, blur ampio, bordi luminosi sul bordo attivo. */
+  #tab-dashboard .panel, #tab-dashboard .card {
+    background:var(--surface);
+    border-color:var(--glass-line);
+    border-radius:24px;
+    box-shadow:var(--glass-shadow);
+    backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
+  }
+  #tab-dashboard .kpi {
+    background:linear-gradient(155deg,var(--surface-hover),var(--surface));
+    border-color:var(--glass-line);
+    box-shadow:var(--glass-shadow);
+    backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
+  }
+  #tab-dashboard .panel:hover, #tab-dashboard .card:hover, #tab-dashboard .kpi:hover {
+    background:var(--surface-hover);
+    box-shadow:var(--shadow-float);
+  }
+  #tab-dashboard .panel:focus-within, #tab-dashboard .card:focus-within {
+    border-color:var(--warm-line);
+  }
+
+  /* Sezioni operative: nessun blur sui dati densi, righe leggibili, hover caldo. */
+  .tab:not(#tab-dashboard) th { border-bottom:1px solid var(--line); }
+  .tab:not(#tab-dashboard) td { border-bottom:1px solid var(--line); }
+  .tab:not(#tab-dashboard) tbody tr:hover { background:var(--accent-soft); }
+  .tab:not(#tab-dashboard) input,
+  .tab:not(#tab-dashboard) select,
+  .tab:not(#tab-dashboard) textarea,
+  .tab:not(#tab-dashboard) button {
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  .tab:not(#tab-dashboard) .kpi { border-radius:16px; }
+
+  /* Fallback: senza backdrop-filter il vetro diventa superficie piena. */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
+    .modal-card, #toast, .playback-panel, .side-results {
+      background:var(--surface-solid);
+    }
+  }
+  /* Trasparenza ridotta: stessa gerarchia, senza velo sfocato. */
+  @media (prefers-reduced-transparency:reduce) {
+    .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
+    .modal-card, #toast, .playback-panel, .side-results,
+    #tab-dashboard .panel, #tab-dashboard .card, #tab-dashboard .kpi {
+      background:var(--surface-solid);
+      backdrop-filter:none; -webkit-backdrop-filter:none;
+    }
+  }
+  button:focus-visible, a:focus-visible, .side-nav button:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px;
   }
 
   @media print {
@@ -619,7 +682,7 @@ BASE_CSS = TOKENS + """
 DASHBOARD_CSS = BASE_CSS + """
   /* ===== Anteprima dello sfondo nelle impostazioni del cliente ===== */
   .bg-preview {
-    --preview-veil:rgba(232,255,242,.62);
+    --preview-veil:rgba(251,247,242,.62);
     margin-top:12px; height:132px; border-radius:18px; overflow:hidden;
     border:1px solid var(--glass-line); background-color:var(--surface);
     background-image:
@@ -628,7 +691,7 @@ DASHBOARD_CSS = BASE_CSS + """
     background-size:cover; background-position:center;
     display:flex; align-items:flex-end; padding:10px 12px;
   }
-  body.dark .bg-preview { --preview-veil:rgba(16,19,26,.6); }
+  body.dark .bg-preview { --preview-veil:rgba(14,16,22,.6); }
   .bg-preview-chip {
     padding:6px 12px; border-radius:12px; font-size:11.5px;
     background:var(--surface); border:1px solid var(--glass-line);
@@ -651,7 +714,7 @@ DASHBOARD_CSS = BASE_CSS + """
     display:flex; justify-content:space-between; align-items:center;
     gap:14px; flex-wrap:wrap;
     margin:14px 16px 0; padding:12px 20px;
-    background:rgba(255,255,255,.76);
+    background:var(--surface);
     border:1px solid var(--glass-line); border-radius:24px;
     box-shadow:var(--shadow-float);
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
@@ -664,8 +727,8 @@ DASHBOARD_CSS = BASE_CSS + """
     box-shadow:0 8px 20px var(--accent-line);
   }
   body.dark .brand-mark {
-    background:linear-gradient(135deg,#EFFF4F,#B9E23A);
-    box-shadow:0 0 18px rgba(239,255,79,.35);
+    background:linear-gradient(135deg,#FF9A4D,#FFB173);
+    box-shadow:0 0 18px rgba(255,154,77,.35);
   }
   .brand h1 { font-size:15px; margin:0; color:var(--text); }
   .brand .sub { font-size:11.5px; }
@@ -684,15 +747,15 @@ DASHBOARD_CSS = BASE_CSS + """
     z-index:1300; display:flex; flex-direction:column; gap:7px; padding:18px 14px;
     overflow-y:auto; margin:0; transform:translateX(-102%);
     transition:transform .24s cubic-bezier(.2,.8,.2,1);
-    background:rgba(250,255,252,.86);
+    background:var(--surface-solid);
     border-right:1px solid var(--glass-line); border-radius:0 24px 24px 0;
     box-shadow:var(--shadow-float), inset 0 1px 0 rgba(255,255,255,.9);
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
-    scrollbar-width:thin; scrollbar-color:rgba(7,94,70,.26) transparent;
+    scrollbar-width:thin; scrollbar-color:rgba(120,72,40,.26) transparent;
   }
   .sidebar.open { transform:none; }
   .sidebar::-webkit-scrollbar { width:6px; }
-  .sidebar::-webkit-scrollbar-thumb { background:rgba(7,94,70,.22); border-radius:999px; }
+  .sidebar::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
   .sidebar::-webkit-scrollbar-track { background:transparent; }
   .sidebar .brand { padding:2px 6px 8px; }
   .sidebar-search { position:relative; margin-bottom:2px; }
@@ -700,7 +763,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .side-results {
     position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:400;
     display:none; overflow:hidden;
-    background:rgba(251,253,255,.97);
+    background:var(--surface-solid);
     border:1px solid rgba(255,255,255,.6); border-radius:16px;
     box-shadow:var(--shadow-float);
     backdrop-filter:blur(16px) saturate(150%);
@@ -718,8 +781,8 @@ DASHBOARD_CSS = BASE_CSS + """
   .side-results .side-empty { padding:9px 12px; font-size:12px; color:var(--muted); }
   .side-user {
     display:flex; align-items:center; gap:12px; padding:12px 14px;
-    background:rgba(255,255,255,.66);
-    border:1px solid rgba(255,255,255,.55); border-radius:18px;
+    background:var(--surface);
+    border:1px solid var(--glass-line); border-radius:18px;
   }
   .side-avatar {
     width:38px; height:38px; flex:0 0 38px; border-radius:50%;
@@ -729,13 +792,13 @@ DASHBOARD_CSS = BASE_CSS + """
     box-shadow:0 8px 18px var(--accent-line);
   }
   body.dark .side-avatar {
-    background:linear-gradient(135deg,#EFFF4F,#B9E23A); color:#10131A;
+    background:linear-gradient(135deg,#FF9A4D,#FFB173); color:#0E1016;
   }
   .side-user h4 { margin:0; font-size:13.5px; color:var(--text); }
   .side-user p { margin:2px 0 0; font-size:11px; color:var(--muted); }
   .side-group-title {
     padding:9px 10px 1px; font-size:10.5px; font-weight:600;
-    text-transform:uppercase; letter-spacing:.12em; color:rgba(7,94,70,.55);
+    text-transform:uppercase; letter-spacing:.12em; color:rgba(120,72,40,.55);
   }
   .side-nav { display:flex; flex-direction:column; gap:2px; }
   .side-nav button, .side-status {
@@ -764,7 +827,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .side-toggle-row {
     display:flex; align-items:center; justify-content:space-between; gap:10px;
     padding:9px 11px; border-radius:16px;
-    background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.7);
+    background:var(--surface); border:1px solid var(--glass-line);
     font-size:12.5px; font-weight:500; color:var(--text);
   }
   .side-toggle-row small {
@@ -800,7 +863,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   #side-scrim {
     position:fixed; inset:0; z-index:1290; display:none;
-    background:rgba(15,28,52,.32);
+    background:rgba(9,10,12,.32);
     backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
   }
   #side-scrim.open { display:block; }
@@ -832,7 +895,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .dock .ico { font-size:17px; line-height:1.15; filter:saturate(.9); }
   .dock button:hover {
-    background:rgba(255,255,255,.72); color:var(--text); transform:translateY(-2px);
+    background:var(--control); color:var(--text); transform:translateY(-2px);
   }
   .dock button.active {
     background:var(--accent-soft); color:var(--accent);
@@ -855,7 +918,7 @@ DASHBOARD_CSS = BASE_CSS + """
 
   /* Dark Liquid Glass: superfici specifiche della dashboard */
   body.dark .sidebar {
-    background:rgba(22,27,38,.96); border-color:var(--glass-line);
+    background:rgba(16,18,25,.96); border-color:var(--glass-line);
   }
   body.dark .side-nav button, body.dark .side-status { color:var(--muted); }
   body.dark .side-nav button:hover {
@@ -869,14 +932,14 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   body.dark .dock {
     background:var(--surface); border-color:var(--glass-line);
-    box-shadow:0 24px 54px rgba(0,0,0,.55), inset 0 1px 0 rgba(239,255,79,.1);
+    box-shadow:0 24px 54px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,154,77,.1);
   }
   body.dark .dock button { color:var(--muted); }
-  body.dark .dock button:hover { background:rgba(239,255,79,.08); color:var(--text); }
+  body.dark .dock button:hover { background:rgba(255,154,77,.08); color:var(--text); }
   body.dark .dock button.active {
     background:var(--accent-soft); color:var(--accent);
     border-color:var(--accent-line);
-    box-shadow:0 0 22px rgba(239,255,79,.18);
+    box-shadow:0 0 22px rgba(255,154,77,.18);
   }
   body.dark .map-glass {
     background:var(--surface); border-color:var(--glass-line);
@@ -896,7 +959,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   body.dark .vehicle-actions button.ok {
     background:var(--accent); color:var(--accent-ink);
-    box-shadow:0 8px 24px rgba(239,255,79,.24);
+    box-shadow:0 8px 24px rgba(255,154,77,.24);
   }
   body.dark .status-pill.offline { color:var(--muted); }
   body.dark .map-controls button { background:var(--control); color:var(--text); border-color:rgba(255,255,255,.16); }
@@ -908,11 +971,11 @@ DASHBOARD_CSS = BASE_CSS + """
     filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.6);
   }
   body.dark .emergency-hud {
-    background:rgba(22,27,38,.9); border-color:rgba(255,255,255,.2);
+    background:rgba(16,18,25,.9); border-color:rgba(255,255,255,.2);
     box-shadow:0 28px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(251,113,133,.16);
   }
-  body.dark .modal-card { background:rgba(17,28,51,.97); border-color:rgba(255,255,255,.16); }
-  body.dark #toast { background:rgba(22,27,38,.96); border-color:rgba(255,255,255,.16); }
+  body.dark .modal-card { background:rgba(16,18,25,.97); border-color:rgba(255,255,255,.16); }
+  body.dark #toast { background:rgba(16,18,25,.96); border-color:rgba(255,255,255,.16); }
   body.dark .playback-kpis div, body.dark .playback-speed {
     background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.12);
   }
@@ -949,8 +1012,8 @@ DASHBOARD_CSS = BASE_CSS + """
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .chip {
     font-size:12px; padding:6px 10px; border-radius:999px;
-    background:rgba(255,255,255,.62);
-    border:1px solid rgba(255,255,255,.7); color:var(--muted);
+    background:var(--surface);
+    border:1px solid var(--glass-line); color:var(--muted);
   }
   .chip.live { border-color:rgba(52,199,89,.5); color:#1c7c34; }
   .chip.partial { border-color:rgba(255,159,10,.5); color:#9a5b00; }
@@ -965,13 +1028,13 @@ DASHBOARD_CSS = BASE_CSS + """
   /* Dialoghi e messaggi */
   .modal {
     position:fixed; inset:0; display:none; align-items:center; justify-content:center;
-    padding:20px; z-index:1400; background:rgba(15,28,52,.3);
+    padding:20px; z-index:1400; background:rgba(9,10,12,.3);
     backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
   }
   .modal.open { display:flex; }
   .modal-card {
     width:100%; max-width:420px; padding:20px; border-radius:20px;
-    background:rgba(252,253,255,.96); border:1px solid rgba(255,255,255,.7);
+    background:var(--surface-solid); border:1px solid var(--glass-line);
     box-shadow:0 24px 60px rgba(4,42,31,.22),
                inset 0 1px 0 rgba(255,255,255,.95);
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
@@ -981,8 +1044,8 @@ DASHBOARD_CSS = BASE_CSS + """
   #toast {
     position:fixed; left:50%; bottom:112px;
     transform:translateX(-50%) translateY(18px);
-    background:rgba(252,253,255,.96); color:var(--text);
-    border:1px solid rgba(255,255,255,.6); border-radius:14px;
+    background:var(--surface-solid); color:var(--text);
+    border:1px solid var(--glass-line); border-radius:14px;
     padding:11px 16px; font-size:12.5px; max-width:72vw;
     opacity:0; pointer-events:none; transition:.22s; z-index:1350;
     box-shadow:var(--shadow-float);
@@ -1102,10 +1165,10 @@ DASHBOARD_CSS = BASE_CSS + """
   .device-list {
     overflow:auto; display:flex; flex-direction:column; gap:6px;
     padding-right:2px; scrollbar-width:thin;
-    scrollbar-color:rgba(7,94,70,.26) transparent;
+    scrollbar-color:rgba(120,72,40,.26) transparent;
   }
   .device-list::-webkit-scrollbar { width:6px; }
-  .device-list::-webkit-scrollbar-thumb { background:rgba(7,94,70,.22); border-radius:999px; }
+  .device-list::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
   .device-item {
     display:flex; align-items:center; gap:10px; width:100%; text-align:left;
     padding:9px 10px; border-radius:16px;
@@ -1139,10 +1202,10 @@ DASHBOARD_CSS = BASE_CSS + """
   .vehicle-card {
     top:auto; bottom:96px; right:20px; width:340px;
     max-height:calc(100% - 120px); overflow:auto; padding:18px;
-    scrollbar-width:thin; scrollbar-color:rgba(7,94,70,.26) transparent;
+    scrollbar-width:thin; scrollbar-color:rgba(120,72,40,.26) transparent;
   }
   .vehicle-card::-webkit-scrollbar { width:6px; }
-  .vehicle-card::-webkit-scrollbar-thumb { background:rgba(7,94,70,.22); border-radius:999px; }
+  .vehicle-card::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
   .vehicle-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   .vehicle-plate {
     font-size:24px; font-weight:800; letter-spacing:-.03em; color:var(--text);
@@ -1163,7 +1226,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .vehicle-grid div {
     padding:9px 10px; border-radius:14px;
-    background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.65);
+    background:var(--surface); border:1px solid var(--glass-line);
   }
   .vehicle-grid span {
     display:block; font-size:8.5px; text-transform:uppercase;
@@ -1174,8 +1237,8 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .vehicle-address {
     margin-top:10px; padding:10px 12px; border-radius:14px;
-    background:rgba(255,255,255,.62);
-    border:1px solid rgba(255,255,255,.65);
+    background:var(--surface);
+    border:1px solid var(--glass-line);
   }
   .vehicle-address > span {
     display:block; font-size:8.5px; text-transform:uppercase;
@@ -1190,7 +1253,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .vehicle-actions button {
     flex:1; min-height:38px; padding:6px 8px; border-radius:12px;
     font-size:11px; font-weight:700;
-    background:rgba(255,255,255,.66); color:var(--accent);
+    background:var(--control); color:var(--accent);
     border:1px solid var(--accent-line); box-shadow:none;
   }
   .vehicle-actions button:hover {
@@ -1231,7 +1294,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .map-controls button {
     padding:6px 11px; font-size:11.5px; border-radius:10px;
-    background:rgba(255,255,255,.72); color:var(--text);
+    background:var(--control); color:var(--text);
     border:1px solid rgba(255,255,255,.5);
   }
   .map-controls button:hover { background:#fff; }
@@ -1254,13 +1317,13 @@ DASHBOARD_CSS = BASE_CSS + """
   .gps-marker {
     position:relative; width:38px; height:38px; border-radius:50%;
     display:grid; place-items:center; background:#fff;
-    border:2.5px solid var(--state, #075E46);
-    box-shadow:0 0 16px var(--state, #075E46), 0 5px 16px rgba(4,42,31,.38);
+    border:2.5px solid var(--state, #B4501A);
+    box-shadow:0 0 16px var(--state, #B4501A), 0 5px 16px rgba(4,42,31,.38);
     transition:border-color .25s ease, box-shadow .25s ease, transform .2s ease;
   }
   .gps-marker:hover { transform:scale(1.08); }
   .gps-marker svg.gps-arrow {
-    width:17px; height:17px; fill:var(--state, #075E46);
+    width:17px; height:17px; fill:var(--state, #B4501A);
     transition:transform .55s cubic-bezier(.2,.8,.2,1);
   }
   .gps-marker.selected {
@@ -1280,8 +1343,8 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .history-stop { filter:drop-shadow(0 0 6px rgba(255,159,10,.75)); }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip {
-    background:rgba(252,253,255,.96); color:var(--text);
-    border:1px solid rgba(255,255,255,.6); border-radius:14px;
+    background:var(--surface-solid); color:var(--text);
+    border:1px solid var(--glass-line); border-radius:14px;
     box-shadow:var(--shadow-float);
     backdrop-filter:blur(16px) saturate(150%);
   }
@@ -1289,12 +1352,12 @@ DASHBOARD_CSS = BASE_CSS + """
   .leaflet-popup-content a { color:var(--accent); }
   .leaflet-container a.leaflet-popup-close-button { color:var(--muted); }
   .leaflet-bar a {
-    background:rgba(255,255,255,.85); color:var(--text);
-    border-color:rgba(7,94,70,.14);
+    background:var(--control); color:var(--text);
+    border-color:rgba(120,72,40,.14);
   }
   .leaflet-bar a:hover { background:#fff; }
   .leaflet-control-attribution {
-    background:rgba(249,252,255,.86); color:var(--muted);
+    background:var(--surface-solid); color:var(--muted);
     border-radius:8px 0 0 0; padding:2px 6px;
   }
   .leaflet-control-attribution a { color:var(--accent); }
@@ -1312,7 +1375,7 @@ DASHBOARD_CSS = BASE_CSS + """
     left:50%; bottom:20px; transform:translateX(-50%);
     width:min(820px, calc(100% - 120px)); padding:16px 18px 13px;
     z-index:680; animation:none;
-    background:rgba(252,253,255,.92);
+    background:var(--surface);
     border:1px solid rgba(255,255,255,.6);
     border-top-color:rgba(255,255,255,.95);
     border-radius:20px;
@@ -1339,7 +1402,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .playback-kpis div {
     padding:7px 10px; border-radius:12px;
-    background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.7);
+    background:var(--surface); border:1px solid var(--glass-line);
   }
   .playback-kpis span {
     display:block; font-size:8px; text-transform:uppercase;
@@ -1352,7 +1415,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .playback-exit {
     min-height:34px; padding:7px 12px; border-radius:11px;
     font-size:10.5px; font-weight:700;
-    background:rgba(255,255,255,.66); color:var(--accent);
+    background:var(--control); color:var(--accent);
     border:1px solid var(--accent-line);
   }
   .playback-exit:hover {
@@ -1425,7 +1488,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .playback-dates input[type="date"] {
     width:120px; min-height:27px; padding:3px 6px; font-size:10px;
-    background:rgba(255,255,255,.55); color:var(--text);
+    background:var(--field); color:var(--text);
     border:1px solid rgba(255,255,255,.75); border-radius:8px;
     color-scheme:light;
   }
@@ -1448,7 +1511,7 @@ DASHBOARD_CSS = BASE_CSS + """
     .sidebar {
       position:fixed; top:0; bottom:0; left:0; height:100vh; margin:0;
       width:min(88vw,320px); z-index:1300;
-      background:rgba(250,255,252,.94);
+      background:var(--surface-solid);
       border-right:1px solid var(--glass-line); border-radius:0 24px 24px 0;
       box-shadow:var(--shadow-float);
       transform:translateX(-102%); transition:transform .22s ease;
@@ -1456,7 +1519,7 @@ DASHBOARD_CSS = BASE_CSS + """
     .sidebar.open { transform:none; }
     .side-close { display:inline-flex; }
     #side-scrim {
-      position:fixed; inset:0; z-index:1290; background:rgba(15,28,52,.32);
+      position:fixed; inset:0; z-index:1290; background:rgba(9,10,12,.32);
       backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
     }
     #side-scrim.open { display:block; }
@@ -1639,19 +1702,19 @@ VERIFY_CSS = BASE_CSS + """
   }
   input[type=file] {
     width:100%; padding:14px; font-size:13px; cursor:pointer;
-    background:rgba(255,255,255,.7); border:1px dashed rgba(7,94,70,.3);
+    background:rgba(255,255,255,.7); border:1px dashed rgba(120,72,40,.3);
   }
   input[type=file]:hover { border-color:var(--accent); }
   .drop {
     margin-top:10px; padding:22px; border-radius:16px; text-align:center;
     color:var(--muted); background:rgba(255,255,255,.62);
-    border:2px dashed rgba(7,94,70,.2);
+    border:2px dashed rgba(120,72,40,.2);
   }
   .drop.on { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
   th { width:34%; }
   td { word-break:break-word; }
   tr:last-child td, tr:last-child th { border-bottom:none; }
-  .note { border-left:3px solid rgba(7,94,70,.2); padding:6px 0 6px 12px; margin-top:14px; }
+  .note { border-left:3px solid rgba(120,72,40,.2); padding:6px 0 6px 12px; margin-top:14px; }
   #error { color:#b00015; min-height:18px; }
   ul { margin:6px 0 0 18px; padding:0; }
   li { margin:3px 0; }
