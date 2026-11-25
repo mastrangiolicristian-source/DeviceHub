@@ -603,38 +603,38 @@ BASE_CSS = TOKENS + """
 
   /* ===== Gerarchia del vetro ===== */
   /* Dashboard: vetro pieno, blur ampio, bordi luminosi sul bordo attivo. */
-  #tab-dashboard .panel, #tab-dashboard .card {
+  [data-view="dashboard"] .panel, [data-view="dashboard"] .card {
     background:var(--surface);
     border-color:var(--glass-edge);
     border-radius:24px;
     box-shadow:var(--glass-shadow);
     backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
   }
-  #tab-dashboard .kpi {
+  [data-view="dashboard"] .kpi {
     background:linear-gradient(155deg,var(--surface-hover),var(--surface));
     border-color:var(--glass-edge);
     box-shadow:var(--glass-shadow);
     backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
   }
-  #tab-dashboard .panel:hover, #tab-dashboard .card:hover, #tab-dashboard .kpi:hover {
+  [data-view="dashboard"] .panel:hover, [data-view="dashboard"] .card:hover, [data-view="dashboard"] .kpi:hover {
     background:var(--surface-hover);
     box-shadow:var(--shadow-float);
   }
-  #tab-dashboard .panel:focus-within, #tab-dashboard .card:focus-within {
+  [data-view="dashboard"] .panel:focus-within, [data-view="dashboard"] .card:focus-within {
     border-color:var(--warm-line);
   }
 
   /* Sezioni operative: nessun blur sui dati densi, righe leggibili, hover caldo. */
-  .tab:not(#tab-dashboard) th { border-bottom:1px solid var(--line); }
-  .tab:not(#tab-dashboard) td { border-bottom:1px solid var(--line); }
-  .tab:not(#tab-dashboard) tbody tr:hover { background:var(--accent-soft); }
-  .tab:not(#tab-dashboard) input,
-  .tab:not(#tab-dashboard) select,
-  .tab:not(#tab-dashboard) textarea,
-  .tab:not(#tab-dashboard) button {
+  .tab:not([data-view="dashboard"]) th { border-bottom:1px solid var(--line); }
+  .tab:not([data-view="dashboard"]) td { border-bottom:1px solid var(--line); }
+  .tab:not([data-view="dashboard"]) tbody tr:hover { background:var(--accent-soft); }
+  .tab:not([data-view="dashboard"]) input,
+  .tab:not([data-view="dashboard"]) select,
+  .tab:not([data-view="dashboard"]) textarea,
+  .tab:not([data-view="dashboard"]) button {
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  .tab:not(#tab-dashboard) .kpi { border-radius:16px; }
+  .tab:not([data-view="dashboard"]) .kpi { border-radius:16px; }
 
   /* Fallback: senza backdrop-filter il vetro diventa superficie piena. */
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
@@ -647,7 +647,7 @@ BASE_CSS = TOKENS + """
   @media (prefers-reduced-transparency:reduce) {
     .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
     .modal-card, #toast, .playback-panel, .side-results,
-    #tab-dashboard .panel, #tab-dashboard .card, #tab-dashboard .kpi {
+    [data-view="dashboard"] .panel, [data-view="dashboard"] .card, [data-view="dashboard"] .kpi {
       background:var(--surface-solid);
       backdrop-filter:none; -webkit-backdrop-filter:none;
     }
@@ -1070,6 +1070,17 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .leaflet-container { background:#e8eef8; font:inherit; }
   .leaflet-tile-pane { filter:none; }
+  /* Mappa: i contenitori Leaflet restano opachi. Un backdrop-filter sopra un
+     canvas di tile produce artefatti e sgranature in iOS/Safari, oltre a un
+     composito per ogni pan. */
+  .map-shell, #map, .leaflet-container, .leaflet-tile-pane,
+  .leaflet-pane, .gmaps-frame {
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+  }
+  .map-shell, #map, .leaflet-container, .leaflet-tile-pane { background:#e8eef8; }
+  body.dark .map-shell, body.dark #map, body.dark .leaflet-container,
+  body.dark .leaflet-tile-pane { background:#0B0E14; }
   .map-glass {
     position:absolute; z-index:600;
     background:var(--surface);
@@ -1515,6 +1526,22 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   @media (max-width:900px) {
     .grid2 { grid-template-columns:1fr; }
+    /* Schermi stretti: il vetro pieno costa frame durante lo scroll. */
+    [data-view="dashboard"] .panel,
+    [data-view="dashboard"] .card,
+    [data-view="dashboard"] .kpi {
+      backdrop-filter:blur(10px) saturate(130%);
+      -webkit-backdrop-filter:blur(10px) saturate(130%);
+    }
+    .topbar, .dock, .sidebar, .map-glass, .modal-card, #toast {
+      backdrop-filter:blur(12px) saturate(130%);
+      -webkit-backdrop-filter:blur(12px) saturate(130%);
+    }
+    .tab:not([data-view="dashboard"]) .panel,
+    .tab:not([data-view="dashboard"]) .card,
+    .tab:not([data-view="dashboard"]) .kpi {
+      backdrop-filter:none; -webkit-backdrop-filter:none;
+    }
     /* Topbar compatta: una riga di comandi invece di tre. */
     .topbar { padding:10px 14px; gap:10px; }
     .topbar .brand-badge, .topbar #who { display:none; }
@@ -1612,6 +1639,12 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   @media (max-width:720px) {
     .emergency-hud { top:auto; bottom:98px; padding:13px 14px; }
+    [data-view="dashboard"] .panel,
+    [data-view="dashboard"] .card,
+    [data-view="dashboard"] .kpi {
+      backdrop-filter:blur(6px) saturate(120%);
+      -webkit-backdrop-filter:blur(6px) saturate(120%);
+    }
     .emergency-hud strong { font-size:17px; }
     .emergency-actions button { font-size:11px; padding:7px 10px; }
     .topbar { margin:10px 10px 0; padding:10px 12px; top:8px; }

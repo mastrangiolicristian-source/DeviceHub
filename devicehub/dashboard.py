@@ -131,7 +131,7 @@ PAGE = """<!DOCTYPE html>
 </aside>
 
 <main>
-  <section id="tab-dashboard" class="tab active">
+  <section id="tab-dashboard" class="tab active" data-view="dashboard">
     <div class="tab-inner">
       <div class="kpis">
         <div class="kpi"><div class="label">Mezzi</div><div class="value" id="kpi-fleet">0</div></div>
@@ -4702,7 +4702,7 @@ def _pending_tabs() -> str:
     blocks = []
     for tab_id, title, note in modules:
         blocks.append(
-            f'<section id="{tab_id}" class="tab"><div class="tab-inner"><div class="panel">'
+            f'<section id="{tab_id}" class="tab" data-view="operative"><div class="tab-inner"><div class="panel">'
             f'<h2>{html.escape(title)}</h2>'
             f'<div class="pending-note">{html.escape(note)}</div>'
             f'</div></div></section>'
