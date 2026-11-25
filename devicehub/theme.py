@@ -643,13 +643,18 @@ BASE_CSS = TOKENS + """
       background:var(--surface-solid);
     }
   }
-  /* Trasparenza ridotta: stessa gerarchia, senza velo sfocato. */
+  /* Trasparenza ridotta: preferenza dell'utente, vince su ogni vetro decorativo
+     anche quando regole successive (mobile compreso) riaccendono il blur. */
   @media (prefers-reduced-transparency:reduce) {
     .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
     .modal-card, #toast, .playback-panel, .side-results,
     [data-view="dashboard"] .panel, [data-view="dashboard"] .card, [data-view="dashboard"] .kpi {
-      background:var(--surface-solid);
-      backdrop-filter:none; -webkit-backdrop-filter:none;
+      background:var(--surface-solid) !important;
+      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+    }
+    /* Veli e scrim restano traslucidi: si toglie solo la sfocatura. */
+    #side-scrim, .bg-preview-chip {
+      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
     }
   }
   button:focus-visible, a:focus-visible, .side-nav button:focus-visible {
