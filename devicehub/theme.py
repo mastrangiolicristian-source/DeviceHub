@@ -14,15 +14,15 @@ from urllib.parse import urlsplit
 TOKENS = """
   :root {
     /* Giorno: Glass Amber su Warm Fog. */
-    --text:#1A1512; --ink:#1A1512; --muted:rgba(52,42,34,.74);
+    --text:#1A1512; --muted:rgba(52,42,34,.74);
     --line:rgba(120,72,40,.16); --glass-line:rgba(120,72,40,.14);
     --accent:#B4501A; --accent-2:#FF9A4D; --accent-ink:#FFFFFF;
     --accent-soft:rgba(255,154,77,.16); --accent-line:rgba(180,80,26,.32);
-    --warm:#FF9A4D; --warm-line:rgba(255,190,130,.55);
+    --warm-line:rgba(255,190,130,.55);
+    --glass-edge:rgba(180,80,26,.2);
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
-    --bg:#FBF7F2;
-    --surface:rgba(255,255,255,.55); --surface-hover:rgba(255,255,255,.74);
-    --surface-solid:rgba(255,253,250,.92);
+    --surface:rgba(255,252,247,.42); --surface-hover:rgba(255,252,247,.62);
+    --surface-solid:rgba(255,253,250,.96);
     --field:rgba(255,255,255,.82); --field-line:rgba(120,72,40,.18);
     --control:rgba(255,255,255,.8); --control-hover:rgba(255,255,255,.94);
     --shadow:0 20px 45px rgba(64,36,18,.1), inset 0 1px 1px rgba(255,255,255,.95);
@@ -33,7 +33,6 @@ TOKENS = """
     --glass-blur-soft:blur(6px) saturate(110%);
     --glass-shadow:0 18px 44px rgba(64,36,18,.12), inset 0 1px 0 rgba(255,255,255,.9);
     --glass-shadow-soft:0 6px 18px rgba(64,36,18,.08);
-    --code-chip:rgba(255,255,255,.7);
   }
 """
 
@@ -432,44 +431,34 @@ BASE_CSS = TOKENS + """
   /* ===== Tema notturno (Night Shift + Laser Lemon) ===== */
   body.dark {
     color-scheme:dark;
-    --text:#F3EEE8; --ink:#F3EEE8; --muted:rgba(232,222,212,.72);
-    --line:rgba(255,190,130,.18); --glass-line:rgba(255,255,255,.14);
+    --text:#F3EEE8; --muted:rgba(232,222,212,.72);
+    --line:rgba(255,190,130,.18); --glass-line:rgba(255,255,255,.18);
     --accent:#FF9A4D; --accent-2:#FFB173; --accent-ink:#1A1207;
     --accent-soft:rgba(255,154,77,.12); --accent-line:rgba(255,154,77,.32);
     --ok:#34D399; --warn:#FBBF24; --bad:#FB7185;
-    --surface:rgba(18,20,28,.55); --bg:#0E1016;
-    --surface-hover:rgba(26,29,38,.68);
-    --surface-solid:rgba(16,18,25,.9);
+    --surface:rgba(32,35,44,.52);
+    --surface-hover:rgba(44,48,58,.64);
+    --surface-solid:rgba(26,29,37,.9);
     --custom-bg-veil:rgba(12,14,20,.7);
     --field:rgba(20,23,31,.78); --field-line:rgba(255,190,130,.2);
     --control:rgba(30,34,44,.74); --control-hover:rgba(40,45,57,.86);
     --shadow:0 20px 45px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
     --shadow-float:0 24px 54px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.1);
+    --glass-edge:rgba(255,190,130,.3);
     --glass-shadow:0 18px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
     --glass-shadow-soft:0 6px 18px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
-    --code-chip:rgba(255,255,255,.06);
     background:radial-gradient(1100px 640px at 10% -12%, rgba(255,154,77,.08), transparent 62%),
                linear-gradient(160deg,#0E1016 0%,#14161E 55%,#090A0F 100%) fixed;
     background-color:#0E1016;
-  }
-  body.dark .panel, body.dark .card {
-    background:var(--surface-solid); border-color:var(--glass-line);
-  }
-  body.dark .panel:hover, body.dark .card:hover, body.dark .kpi:hover {
-    box-shadow:0 28px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,154,77,.1);
-  }
-  body.dark .kpi {
-    background:var(--surface-solid);
-    border-color:var(--glass-line);
   }
   /* Con lo sfondo aziendale la foto si vede di piu' (velo leggero), quindi il
      vetro diventa piu' denso: il testo dei pannelli resta sopra AA qualunque
      immagine venga caricata. Senza immagine questi valori non si applicano. */
   body.has-custom-bg {
     --custom-bg-veil:rgba(251,247,242,.6);
-    --surface:rgba(255,255,255,.78);
-    --surface-hover:rgba(255,255,255,.88);
-    --surface-solid:rgba(255,253,250,.94);
+    --surface:rgba(255,252,247,.6);
+    --surface-hover:rgba(255,252,247,.74);
+    --surface-solid:rgba(255,253,250,.96);
   }
   body.dark.has-custom-bg {
     --custom-bg-veil:rgba(12,14,20,.58);
@@ -616,14 +605,14 @@ BASE_CSS = TOKENS + """
   /* Dashboard: vetro pieno, blur ampio, bordi luminosi sul bordo attivo. */
   #tab-dashboard .panel, #tab-dashboard .card {
     background:var(--surface);
-    border-color:var(--glass-line);
+    border-color:var(--glass-edge);
     border-radius:24px;
     box-shadow:var(--glass-shadow);
     backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
   }
   #tab-dashboard .kpi {
     background:linear-gradient(155deg,var(--surface-hover),var(--surface));
-    border-color:var(--glass-line);
+    border-color:var(--glass-edge);
     box-shadow:var(--glass-shadow);
     backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
   }

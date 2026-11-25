@@ -1944,7 +1944,7 @@ function cssToken(name, fallback) {
 }
 
 function accentRgba(alpha) {
-  const hex = cssToken('--accent', '#075E46').replace('#', '');
+  const hex = cssToken('--accent', '#B4501A').replace('#', '');
   const full = hex.length === 3
     ? hex.split('').map(function (part) { return part + part; }).join('')
     : hex;
@@ -1954,11 +1954,11 @@ function accentRgba(alpha) {
 
 function chartTheme() {
   return {
-    accent: cssToken('--accent', '#075E46'),
+    accent: cssToken('--accent', '#B4501A'),
     fill: accentRgba(.72),
     faint: accentRgba(.12),
     tick: cssToken('--muted', 'rgba(16,52,42,.66)'),
-    grid: cssToken('--line', 'rgba(7,94,70,.16)')
+    grid: cssToken('--line', 'rgba(120,72,40,.16)')
   };
 }
 
