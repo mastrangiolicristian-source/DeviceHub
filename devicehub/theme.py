@@ -23,6 +23,7 @@ TOKENS = """
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
     --surface:rgba(255,252,247,.42); --surface-hover:rgba(255,252,247,.62);
     --surface-solid:rgba(255,253,250,.96);
+    --surface-flat:#FFFDFA; --surface-flat-hover:#FFF1E4;
     --field:rgba(255,255,255,.82); --field-line:rgba(120,72,40,.18);
     --control:rgba(255,255,255,.8); --control-hover:rgba(255,255,255,.94);
     --shadow:0 20px 45px rgba(64,36,18,.1), inset 0 1px 1px rgba(255,255,255,.95);
@@ -439,6 +440,7 @@ BASE_CSS = TOKENS + """
     --surface:rgba(32,35,44,.52);
     --surface-hover:rgba(44,48,58,.64);
     --surface-solid:rgba(26,29,37,.9);
+    --surface-flat:#1A1D25; --surface-flat-hover:#2A2F3B;
     --custom-bg-veil:rgba(12,14,20,.7);
     --field:rgba(20,23,31,.78); --field-line:rgba(255,190,130,.2);
     --control:rgba(30,34,44,.74); --control-hover:rgba(40,45,57,.86);
@@ -459,12 +461,14 @@ BASE_CSS = TOKENS + """
     --surface:rgba(255,252,247,.6);
     --surface-hover:rgba(255,252,247,.74);
     --surface-solid:rgba(255,253,250,.96);
+    --surface-flat:#FFFDFA; --surface-flat-hover:#FFF1E4;
   }
   body.dark.has-custom-bg {
     --custom-bg-veil:rgba(12,14,20,.58);
     --surface:rgba(18,20,28,.72);
     --surface-hover:rgba(26,29,38,.82);
     --surface-solid:rgba(16,18,25,.94);
+    --surface-flat:#101219; --surface-flat-hover:#242936;
   }
   body.dark header, body.dark .topbar {
     background:var(--surface); border-color:var(--glass-line);
@@ -649,8 +653,14 @@ BASE_CSS = TOKENS + """
     .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
     .modal-card, #toast, .playback-panel, .side-results,
     [data-view="dashboard"] .panel, [data-view="dashboard"] .card, [data-view="dashboard"] .kpi {
-      background:var(--surface-solid) !important;
+      background:var(--surface-flat) !important;
       backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+    }
+    /* Opache ma reattive: hover e focus restano distinguibili senza tornare
+       translucidi. Il gradiente dei KPI lascia il posto a una tinta piatta. */
+    .panel:hover, .card:hover, .kpi:hover,
+    [data-view="dashboard"] .panel:hover, [data-view="dashboard"] .card:hover, [data-view="dashboard"] .kpi:hover {
+      background:var(--surface-flat-hover) !important;
     }
     /* Veli e scrim restano traslucidi: si toglie solo la sfocatura. */
     #side-scrim, .bg-preview-chip {
