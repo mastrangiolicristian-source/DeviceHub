@@ -494,7 +494,10 @@ BASE_CSS = TOKENS + """
     border-color:var(--accent-line); font-weight:700;
     box-shadow:0 10px 26px rgba(255,154,77,.22);
   }
-  body.dark button.danger { background:rgba(248,113,113,.16); color:#fda4af; }
+  body.dark button.danger {
+    background:rgba(248,113,113,.16); color:#fda4af;
+    border-color:rgba(255,69,58,.32);
+  }
   body.dark table th { border-color:rgba(255,154,77,.14); }
   body.dark table td { border-color:rgba(255,255,255,.07); }
   body.dark tbody tr:hover { background:rgba(255,255,255,.05); }
@@ -940,7 +943,12 @@ DASHBOARD_CSS = BASE_CSS + """
   body.dark .sidebar {
     background:rgba(16,18,25,.96); border-color:var(--glass-line);
   }
-  body.dark .side-nav button, body.dark .side-status { color:var(--muted); }
+  /* Il fondo generico body.dark button aggiungerebbe bordo e ombra anche alle
+     voci piatte: qui si ridichiara lo stile della base, non i colori. */
+  body.dark .side-nav button, body.dark .side-status {
+    background:transparent; border-color:transparent; box-shadow:none;
+    color:var(--muted);
+  }
   body.dark .side-nav button:hover {
     background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.14);
   }
@@ -954,12 +962,20 @@ DASHBOARD_CSS = BASE_CSS + """
     background:var(--surface); border-color:var(--glass-line);
     box-shadow:0 24px 54px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,154,77,.1);
   }
-  body.dark .dock button { color:var(--muted); }
+  body.dark .dock button {
+    background:transparent; border-color:transparent; box-shadow:none;
+    color:var(--muted);
+  }
   body.dark .dock button:hover { background:rgba(255,154,77,.08); color:var(--text); }
   body.dark .dock button.active {
     background:var(--accent-soft); color:var(--accent);
     border-color:var(--accent-line);
     box-shadow:0 0 22px rgba(255,154,77,.18);
+  }
+  /* Stessa ragione per le chiusure icona: restano senza fondo né bordo. */
+  body.dark .side-close, body.dark .eh-close {
+    background:transparent; border-color:transparent; box-shadow:none;
+    color:var(--muted);
   }
   body.dark .map-glass {
     background:var(--surface); border-color:var(--glass-line);
@@ -975,7 +991,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   body.dark .vehicle-actions button {
     background:var(--control); color:var(--accent);
-    border-color:var(--accent-line);
+    border-color:var(--accent-line); box-shadow:none;
   }
   body.dark .vehicle-actions button.ok {
     background:var(--accent); color:var(--accent-ink);
@@ -1453,6 +1469,15 @@ DASHBOARD_CSS = BASE_CSS + """
     background:rgba(255,69,58,.12); color:#c31d10;
     border-color:rgba(255,69,58,.3);
   }
+  /* Di notte body.dark button impone testo e bordo neutri: l'uscita resta
+     accento, con l'hover rosso leggibile sul fondo scuro. */
+  body.dark .playback-exit {
+    color:var(--accent); border-color:var(--accent-line);
+  }
+  body.dark .playback-exit:hover {
+    background:rgba(255,69,58,.12); color:#fda4af;
+    border-color:rgba(255,69,58,.3);
+  }
   .playback-main { display:flex; align-items:center; gap:10px; margin-top:13px; }
   /* body.dark button (0,1,2) vince su .playback-play (0,1,0) e di notte
      spegne il riempimento accento. Due classi (0,2,0) bastano a superarlo e
@@ -1479,6 +1504,18 @@ DASHBOARD_CSS = BASE_CSS + """
   .playback-speed button.active {
     background:var(--accent-soft); color:var(--accent);
     box-shadow:inset 0 0 0 1px var(--accent-line);
+  }
+  /* Dentro la pastiglia velocità i tasti restano trasparenti anche di notte:
+     il fondo generico li trasformerebbe in pillole annidate. */
+  body.dark .playback-speed button:not(.active) {
+    background:transparent; border-color:transparent; box-shadow:none;
+    color:var(--muted);
+  }
+  body.dark .playback-speed button:not(.active):hover {
+    background:transparent; color:var(--text); transform:none;
+  }
+  body.dark .playback-speed button.active:hover {
+    background:var(--accent-soft); color:var(--accent); transform:none;
   }
   .playback-live {
     margin-left:auto; display:flex; flex-direction:column; gap:1px; text-align:right;
@@ -1516,6 +1553,10 @@ DASHBOARD_CSS = BASE_CSS + """
   .playback-dates button.active {
     background:var(--accent-soft); color:var(--accent);
     border-color:var(--accent-line);
+  }
+  /* L'hover generico di notte spegnerebbe il chip attivo: si tiene l'accento. */
+  body.dark .playback-dates button.active:hover {
+    background:var(--accent-soft); color:var(--accent);
   }
   .playback-dates label {
     display:flex; align-items:center; gap:5px; font-size:9px; font-weight:700;
