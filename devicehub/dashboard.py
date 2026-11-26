@@ -1009,7 +1009,8 @@ let geofenceDrawing = false;
 let playback = {
   active: false, imei: null, date: null, points: [], stats: null,
   stops: [], playing: false, progress: 0, speed: 1, raf: 0,
-  lastFrame: 0, request: 0, layers: null, marker: null
+  lastFrame: 0, request: 0, layers: null, marker: null,
+  line: null, casing: null
 };
 let selectedImei = null;
 let followImei = null;
@@ -1998,6 +1999,13 @@ function rethemeCharts() {
 
 document.addEventListener('dh:theme', rethemeCharts);
 
+// Anche il tracciato dello storico segue il tema, senza rifare il fit.
+document.addEventListener('dh:theme', function () {
+  if (!playback.line) return;
+  playback.line.setStyle({ color: cssToken('--accent', '#C85A17') });
+  if (playback.casing) playback.casing.setStyle({ color: playbackCasingColor() });
+});
+
 async function renderCharts() {
   if (typeof Chart === 'undefined') return;
   const theme = chartTheme();
@@ -2179,6 +2187,8 @@ function clearPlaybackLayers() {
   if (playback.marker && map) { map.removeLayer(playback.marker); }
   playback.layers = null;
   playback.marker = null;
+  playback.line = null;
+  playback.casing = null;
   if (track && map) { map.removeLayer(track); track = null; }
 }
 
@@ -2196,32 +2206,31 @@ function restoreLiveMarkers() {
   });
 }
 
+function playbackCasingColor() {
+  return document.body.classList.contains('dark') ? 'rgba(8,10,16,.85)' : '#FFFFFF';
+}
+
 function drawPlaybackRoute() {
   clearPlaybackLayers();
   const points = playback.points;
   if (!points.length || !map) return;
   const group = L.layerGroup().addTo(map);
   playback.layers = group;
-  const coordinates = points.map(function (row) {
-    return [Number(row.longitude), Number(row.latitude)];
-  });
-  const bounds = L.latLngBounds(points.map(function (row) {
+  const latlngs = points.map(function (row) {
     return [Number(row.latitude), Number(row.longitude)];
-  }));
+  });
 
-  if (coordinates.length >= 2) {
-    const feature = {
-      type: 'Feature', properties: {},
-      geometry: { type: 'LineString', coordinates: coordinates }
-    };
-    const glow = L.geoJSON(feature, {
-      style: { color: '#38BDF8', weight: 8, opacity: .25, lineCap: 'round', lineJoin: 'round' }
-    });
-    const line = L.geoJSON(feature, {
-      style: { color: '#38BDF8', weight: 3, opacity: 1, lineCap: 'round', lineJoin: 'round' }
-    });
-    group.addLayer(glow);
-    group.addLayer(line);
+  if (latlngs.length >= 2) {
+    // Doppia linea: il bordo chiaro sotto stacca il tracciato dai tile, la
+    // linea in accento resta leggibile anche sui fondi più chiari.
+    playback.casing = L.polyline(latlngs, {
+      color: playbackCasingColor(), weight: 8, opacity: .9,
+      lineCap: 'round', lineJoin: 'round'
+    }).addTo(group);
+    playback.line = L.polyline(latlngs, {
+      color: cssToken('--accent', '#C85A17'), weight: 4, opacity: 1,
+      lineCap: 'round', lineJoin: 'round'
+    }).addTo(group);
   }
 
   playback.stops.forEach(function (stop) {
@@ -2238,9 +2247,18 @@ function drawPlaybackRoute() {
     icon: playbackIcon(Number(first.angle || 0)), zIndexOffset: 1000
   }).addTo(map);
 
-  if (coordinates.length >= 2) {
-    map.fitBounds(bounds, {
-      paddingTopLeft: [50, 60], paddingBottomRight: [50, 230], maxZoom: 15
+  if (playback.line && playback.line.getBounds().isValid()) {
+    // Il pannello dello storico copre la parte bassa: si riserva solo lo
+    // spazio che occupa davvero (più un margine), così il fit resta stretto
+    // ma il tracciato non finisce mai sotto il pannello.
+    if (!map.getSize().x) map.invalidateSize();
+    const mapBox = map.getContainer().getBoundingClientRect();
+    const panel = document.getElementById('playback-panel');
+    const panelTop = panel && !panel.hidden && panel.getBoundingClientRect().height
+      ? panel.getBoundingClientRect().top : mapBox.bottom;
+    const bottom = Math.max(60, Math.round(mapBox.bottom - panelTop) + 24);
+    map.fitBounds(playback.line.getBounds(), {
+      paddingTopLeft: [50, 60], paddingBottomRight: [50, bottom], maxZoom: 15
     });
   } else {
     map.setView([Number(first.latitude), Number(first.longitude)], 15);
