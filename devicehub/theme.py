@@ -1454,14 +1454,18 @@ DASHBOARD_CSS = BASE_CSS + """
     border-color:rgba(255,69,58,.3);
   }
   .playback-main { display:flex; align-items:center; gap:10px; margin-top:13px; }
-  .playback-play {
+  /* body.dark button (0,1,2) vince su .playback-play (0,1,0) e di notte
+     spegne il riempimento accento. Due classi (0,2,0) bastano a superarlo e
+     restano sotto la regola di focus (0,2,1), che così conserva l'anello.
+     Vale anche per hover, che altrimenti tornerebbe al fondo "control". */
+  .playback-panel .playback-play {
     flex:0 0 auto; width:44px; height:44px; border-radius:50%; padding:0;
     display:grid; place-items:center; font-size:15px; font-weight:900; line-height:1;
     background:var(--accent);
     border:1px solid var(--accent-line); color:var(--accent-ink);
     box-shadow:0 8px 22px var(--accent-line);
   }
-  .playback-play:hover { filter:brightness(1.1); }
+  .playback-panel .playback-play:hover { background:var(--accent); filter:brightness(1.1); }
   .playback-speed {
     display:flex; gap:3px; padding:3px; border-radius:10px;
     background:rgba(255,255,255,.4); border:1px solid rgba(255,255,255,.65);
