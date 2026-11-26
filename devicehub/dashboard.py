@@ -2199,6 +2199,24 @@ function restoreLiveMarkers() {
   });
 }
 
+// Inquadra il tragitto lasciando libero il pannello dello storico (250 px in
+// basso). map.stop() annulla un flyTo ancora in corso, che altrimenti
+// riprenderebbe il sopravvento; invalidateSize evita di calcolare lo zoom su
+// una misura del contenitore non aggiornata dopo un cambio scheda.
+function fitPlaybackRoute() {
+  if (!playback.line || !map || !map.hasLayer(playback.line)) return;
+  const bounds = playback.line.getBounds();
+  if (!bounds.isValid()) return;
+  map.stop();
+  map.invalidateSize({ pan: false });
+  // animate:false evita che una zoom-animation in corso (flyTo appena
+  // interrotto) sovrascriva il fit appena impostato.
+  map.fitBounds(bounds, {
+    paddingTopLeft: [50, 50], paddingBottomRight: [50, 250], maxZoom: 15,
+    animate: false
+  });
+}
+
 function drawPlaybackRoute() {
   clearPlaybackLayers();
   const points = playback.points;
@@ -2236,21 +2254,8 @@ function drawPlaybackRoute() {
     icon: playbackIcon(Number(first.angle || 0)), zIndexOffset: 1000
   }).addTo(map);
 
-  if (playback.line && playback.line.getBounds().isValid()) {
-    // Il pannello dello storico copre la parte bassa: 250 px in basso
-    // tengono il tragitto nella metà superiore visibile della mappa.
-    // Il fit parte dopo 120 ms: appena cambiata scheda o chiuso lo storico
-    // il contenitore può avere ancora la misura vecchia e un flyTo in corso
-    // (selectVehicle) riprenderebbe il sopravvento; map.stop() lo annulla.
-    const fitRoute = function () {
-      if (!playback.line || !map.hasLayer(playback.line)) return;
-      map.stop();
-      map.invalidateSize({ pan: false });
-      map.fitBounds(playback.line.getBounds(), {
-        paddingTopLeft: [50, 50], paddingBottomRight: [50, 250], maxZoom: 15
-      });
-    };
-    setTimeout(fitRoute, 120);
+  if (playback.line) {
+    fitPlaybackRoute();
   } else {
     map.setView([Number(first.latitude), Number(first.longitude)], 15);
   }
@@ -2438,6 +2443,10 @@ async function loadHistoryDate(date) {
 async function openHistory(imei, range) {
   if (!imei) return;
   ensureMap();
+  // Lo storico prende il controllo della vista: niente fit automatico della
+  // flotta al primo "Esci" e niente flyTo che vinca sul fit del percorso.
+  map.trackFitted = true;
+  map.stop();
   selectedImei = imei;
   playback.active = true;
   playback.imei = imei;
