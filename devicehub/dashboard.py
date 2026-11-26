@@ -1999,13 +1999,6 @@ function rethemeCharts() {
 
 document.addEventListener('dh:theme', rethemeCharts);
 
-// Anche il tracciato dello storico segue il tema, senza rifare il fit.
-document.addEventListener('dh:theme', function () {
-  if (!playback.line) return;
-  playback.line.setStyle({ color: cssToken('--accent', '#C85A17') });
-  if (playback.casing) playback.casing.setStyle({ color: playbackCasingColor() });
-});
-
 async function renderCharts() {
   if (typeof Chart === 'undefined') return;
   const theme = chartTheme();
@@ -2206,10 +2199,6 @@ function restoreLiveMarkers() {
   });
 }
 
-function playbackCasingColor() {
-  return document.body.classList.contains('dark') ? 'rgba(8,10,16,.85)' : '#FFFFFF';
-}
-
 function drawPlaybackRoute() {
   clearPlaybackLayers();
   const points = playback.points;
@@ -2224,11 +2213,11 @@ function drawPlaybackRoute() {
     // Doppia linea: il bordo chiaro sotto stacca il tracciato dai tile, la
     // linea in accento resta leggibile anche sui fondi più chiari.
     playback.casing = L.polyline(latlngs, {
-      color: playbackCasingColor(), weight: 8, opacity: .9,
+      color: '#FFFFFF', weight: 6, opacity: 0.9,
       lineCap: 'round', lineJoin: 'round'
     }).addTo(group);
     playback.line = L.polyline(latlngs, {
-      color: cssToken('--accent', '#C85A17'), weight: 4, opacity: 1,
+      color: '#C85A17', weight: 4, opacity: 1.0,
       lineCap: 'round', lineJoin: 'round'
     }).addTo(group);
   }
@@ -2248,18 +2237,20 @@ function drawPlaybackRoute() {
   }).addTo(map);
 
   if (playback.line && playback.line.getBounds().isValid()) {
-    // Il pannello dello storico copre la parte bassa: si riserva solo lo
-    // spazio che occupa davvero (più un margine), così il fit resta stretto
-    // ma il tracciato non finisce mai sotto il pannello.
-    if (!map.getSize().x) map.invalidateSize();
-    const mapBox = map.getContainer().getBoundingClientRect();
-    const panel = document.getElementById('playback-panel');
-    const panelTop = panel && !panel.hidden && panel.getBoundingClientRect().height
-      ? panel.getBoundingClientRect().top : mapBox.bottom;
-    const bottom = Math.max(60, Math.round(mapBox.bottom - panelTop) + 24);
-    map.fitBounds(playback.line.getBounds(), {
-      paddingTopLeft: [50, 60], paddingBottomRight: [50, bottom], maxZoom: 15
-    });
+    // Il pannello dello storico copre la parte bassa: 250 px in basso
+    // tengono il tragitto nella metà superiore visibile della mappa.
+    // Il fit parte dopo 120 ms: appena cambiata scheda o chiuso lo storico
+    // il contenitore può avere ancora la misura vecchia e un flyTo in corso
+    // (selectVehicle) riprenderebbe il sopravvento; map.stop() lo annulla.
+    const fitRoute = function () {
+      if (!playback.line || !map.hasLayer(playback.line)) return;
+      map.stop();
+      map.invalidateSize({ pan: false });
+      map.fitBounds(playback.line.getBounds(), {
+        paddingTopLeft: [50, 50], paddingBottomRight: [50, 250], maxZoom: 15
+      });
+    };
+    setTimeout(fitRoute, 120);
   } else {
     map.setView([Number(first.latitude), Number(first.longitude)], 15);
   }
