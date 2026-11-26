@@ -672,6 +672,18 @@ BASE_CSS = TOKENS + """
   input:focus-visible, select:focus-visible, textarea:focus-visible {
     outline:2px solid var(--accent); outline-offset:2px;
   }
+  /* I pulsanti a riempimento accento hanno lo stesso colore dell'anello (1:1):
+     l'indicatore si fonderebbe col fondo del pulsante. Solo su quelli l'anello
+     diventa a due toni, con una linea del colore "ink" aderente al riempimento
+     (bianca nel tema giorno, 5,1:1; quasi nera in quello notte, 8,8:1) e
+     l'accento esterno sul fondo della pagina. Negli altri casi resta l'anello
+     unico qui sopra. */
+  body button.ok:focus-visible,
+  body .card button:not(.danger):focus-visible,
+  body .vehicle-actions button.ok:focus-visible {
+    outline:2px solid transparent; outline-offset:2px;
+    box-shadow:0 0 0 2px var(--accent-ink), 0 0 0 4px var(--accent);
+  }
 
   @media print {
     html { background:#fff; }
