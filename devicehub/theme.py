@@ -305,7 +305,6 @@ BASE_CSS = TOKENS + """
   }
   input:focus, select:focus, textarea:focus {
     outline:none; border-color:var(--accent);
-    box-shadow:0 0 0 4px var(--accent-soft);
   }
   input::placeholder, textarea::placeholder { color:rgba(16,52,42,.7); }
   input[type=file]::file-selector-button {
@@ -667,7 +666,10 @@ BASE_CSS = TOKENS + """
       backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
     }
   }
-  button:focus-visible, a:focus-visible, .side-nav button:focus-visible {
+  /* Anello di focus unico: pulsanti e campi condividono stile e colore,
+     così la navigazione da tastiera resta coerente in tutta la piattaforma. */
+  button:focus-visible, a:focus-visible, .side-nav button:focus-visible,
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
     outline:2px solid var(--accent); outline-offset:2px;
   }
 
@@ -859,6 +861,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .switch input:checked + .slider::before { transform:translate(18px,-50%); }
   .switch input:disabled + .slider { opacity:.55; cursor:not-allowed; }
+  .switch input:focus-visible { outline:none; }
   .switch input:focus-visible + .slider { outline:2px solid var(--accent); outline-offset:2px; }
   .menu-toggle { display:inline-flex; align-items:center; padding:6px 11px; font-size:15px; line-height:1; }
   .side-close {
@@ -1153,7 +1156,7 @@ DASHBOARD_CSS = BASE_CSS + """
     background:transparent; border:0; box-shadow:none;
     color:var(--text); backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  .map-search-panel input:focus { background:transparent; border:0; box-shadow:none; }
+  .map-search-panel input:focus { background:transparent; border:0; box-shadow:none; outline:none; }
   .map-search-panel input::placeholder { color:rgba(16,52,42,.7); }
   .search-icon {
     width:11px; height:11px; flex:0 0 auto; position:relative;
