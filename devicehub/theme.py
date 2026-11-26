@@ -680,7 +680,8 @@ BASE_CSS = TOKENS + """
      unico qui sopra. */
   body button.ok:focus-visible,
   body .card button:not(.danger):focus-visible,
-  body .vehicle-actions button.ok:focus-visible {
+  body .vehicle-actions button.ok:focus-visible,
+  body .playback-play:focus-visible {
     outline:2px solid transparent; outline-offset:2px;
     box-shadow:0 0 0 2px var(--accent-ink), 0 0 0 4px var(--accent);
   }
