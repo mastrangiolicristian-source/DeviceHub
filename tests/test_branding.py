@@ -654,3 +654,14 @@ def test_uploaded_background_etag_and_304(tmp_path):
     back = anonymous.get(moved["bg_url"], headers={"If-None-Match": new_etag})
     assert back.status_code == 304
     assert back.headers["etag"] == new_etag
+
+
+def test_logo_uploaded_as_form_data(tmp_path):
+    client, _, _ = build(tmp_path)
+
+    response = client.post(
+        "/branding/logo", files={"file": ("logo.png", PNG, "image/png")}
+    )
+
+    assert response.status_code == 200
+    assert client.get("/branding").json()["has_logo"] is True

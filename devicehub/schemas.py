@@ -25,6 +25,18 @@ class UserCreateRequest(BaseModel):
     full_name: str | None = Field(default=None, max_length=120)
 
 
+class UserUpdateRequest(BaseModel):
+    """Modifica dei dati di un utente da parte dell'amministratore.
+
+    Il cliente vuoto/assente toglie l'assegnazione. La password resta fuori:
+    per quella c'e' l'endpoint dedicato con cambio obbligatorio.
+    """
+
+    role: str = Field(..., pattern=ROLE_PATTERN, description=", ".join(ROLES))
+    tenant: str | None = Field(default=None, max_length=80)
+    full_name: str | None = Field(default=None, max_length=120)
+
+
 class PasswordResetRequest(BaseModel):
     """Nuova password scelta dall'amministratore per un altro utente."""
 

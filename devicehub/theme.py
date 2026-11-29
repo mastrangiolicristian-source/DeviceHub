@@ -765,9 +765,11 @@ DASHBOARD_CSS = BASE_CSS + """
 
   /* Sidebar */
   .sidebar {
-    position:fixed; top:0; bottom:0; left:0; width:min(88vw,300px); height:100vh;
+    position:fixed; top:0; bottom:0; left:0; width:min(88vw,300px);
+    height:100vh; height:100dvh;
     z-index:1300; display:flex; flex-direction:column; gap:7px; padding:18px 14px;
-    overflow-y:auto; margin:0; transform:translateX(-102%);
+    overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+    margin:0; transform:translateX(-102%);
     transition:transform .24s cubic-bezier(.2,.8,.2,1);
     background:var(--surface-solid);
     border-right:1px solid var(--glass-line); border-radius:0 24px 24px 0;
@@ -1585,8 +1587,9 @@ DASHBOARD_CSS = BASE_CSS + """
   @media (max-width:1100px) {
     .menu-toggle { display:inline-flex; align-items:center; }
     .sidebar {
-      position:fixed; top:0; bottom:0; left:0; height:100vh; margin:0;
-      width:min(88vw,320px); z-index:1300;
+      position:fixed; top:0; bottom:0; left:0; height:100vh; height:100dvh;
+      width:min(88vw,320px); z-index:1300; margin:0;
+      overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
       background:var(--surface-solid);
       border-right:1px solid var(--glass-line); border-radius:0 24px 24px 0;
       box-shadow:var(--shadow-float);
@@ -1622,8 +1625,13 @@ DASHBOARD_CSS = BASE_CSS + """
     .topbar { padding:10px 14px; gap:10px; }
     .topbar .brand-badge, .topbar #who { display:none; }
     .topbar #token { width:110px; }
-    .map-shell { height:calc(100dvh - 235px); min-height:430px; margin:0 10px; }
-    body.map-mode .map-shell { height:calc(100dvh - 235px); }
+    /* Mappa mobile: altezza esplicita, cosi' i pannelli non la coprono e
+       Leaflet non misura un contenitore collassato. */
+    .map-shell {
+      height:350px !important; min-height:50vh; width:100%;
+      margin:0 0 8px;
+    }
+    body.map-mode .map-shell { height:350px !important; min-height:50vh; }
     .map-search-panel { left:12px; right:12px; top:12px; width:auto; }
     /* Elenco dispositivi come striscia orizzontale: libera la mappa. */
     .device-sidebar {

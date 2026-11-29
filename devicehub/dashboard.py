@@ -294,7 +294,9 @@ PAGE = """<!DOCTYPE html>
           <span id="pb-points">—</span>
         </div>
       </section>
-      <iframe id="gmaps-frame" class="gmaps-frame" title="Google Maps"></iframe>
+      <iframe id="gmaps-frame" class="gmaps-frame" title="Google Maps"
+              loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+              allowfullscreen></iframe>
     </div>
     <div class="tab-inner map-under">
       <div class="panel">
@@ -903,6 +905,28 @@ PAGE = """<!DOCTYPE html>
         </table></div>
         <div class="empty" id="users-empty" style="display:none">Nessun utente.</div>
       </div>
+      <div class="panel" id="user-edit-panel" style="display:none">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Modifica utente <code id="ue-username"></code></h2>
+          <button onclick="cancelUserEdit()">Chiudi</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <input id="ue_name" placeholder="nome e cognome" style="width:220px">
+          <select id="ue_role">
+            <option value="manager">manager</option>
+            <option value="soc">soc</option>
+            <option value="viewer">viewer</option>
+            <option value="admin">admin</option>
+          </select>
+          <input id="ue_tenant" placeholder="cliente (vuoto = nessuno)" style="width:230px">
+          <button class="ok" onclick="saveUserEdit()">Salva modifica</button>
+        </div>
+        <div class="sub" style="margin-top:8px">
+          Il cliente decide quali mezzi vede l'utente: cambiarlo richiede un
+          nuovo accesso. Non puoi cambiare il tuo ruolo ne' restare senza un
+          amministratore attivo.
+        </div>
+      </div>
       <div class="panel">
         <h2>Nuovo utente</h2>
         <div class="row">
@@ -1159,6 +1183,9 @@ function showTab(id, button) {
   document.body.classList.toggle('map-mode', id === 'tab-map');
   if (id === 'tab-map') {
     ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
+    // La scheda era display:none: Leaflet va riallineato alla nuova altezza.
+    if (map) map.invalidateSize();
+    requestAnimationFrame(function () { if (map) map.invalidateSize(); });
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
     if (solutionConfig && solutionConfig.maps === 'google' &&
         typeof devices !== 'undefined' && devices.length) {
@@ -2860,14 +2887,22 @@ async function editEsgParams(imei, fuel, factor) {
   }
 }
 
+let usersCache = [];
+let editingUser = null;
+
 async function loadUsers() {
   try {
     const response = await api('/users');
     const payload = await response.json();
+    usersCache = payload.users;
     const body = document.getElementById('users-body');
     body.textContent = '';
     payload.users.forEach(function (user) {
       const actions = el('div', { class: 'row' });
+      actions.appendChild(el('button', {
+        class: 'tiny', text: 'Modifica',
+        onclick: function () { editUser(user.username); }
+      }));
       actions.appendChild(el('button', {
         class: 'tiny', text: 'Reset password',
         onclick: function () { resetPassword(user.username); }
@@ -2882,6 +2917,10 @@ async function loadUsers() {
         class: user.active ? 'danger tiny' : 'ok tiny',
         text: user.active ? 'Disattiva' : 'Attiva',
         onclick: function () { toggleUser(user.username, !user.active); }
+      }));
+      actions.appendChild(el('button', {
+        class: 'danger tiny', text: 'Cancella',
+        onclick: function () { deleteUser(user.username); }
       }));
       let state;
       if (user.locked_until) state = el('span', { class: 'badge warn', text: 'bloccato' });
@@ -2903,6 +2942,59 @@ async function loadUsers() {
   } catch (error) {
     log('utenti: ' + error.message, 'err');
     toast('Utenti: ' + error.message, 'bad');
+  }
+}
+
+function editUser(username) {
+  const target = usersCache.find(function (item) { return item.username === username; });
+  if (!target) return;
+  editingUser = username;
+  document.getElementById('ue-username').textContent = username;
+  document.getElementById('ue_name').value = target.full_name || '';
+  document.getElementById('ue_role').value = target.role;
+  document.getElementById('ue_tenant').value = target.tenant_name || '';
+  document.getElementById('user-edit-panel').style.display = '';
+  document.getElementById('ue_name').focus();
+}
+
+function cancelUserEdit() {
+  editingUser = null;
+  document.getElementById('user-edit-panel').style.display = 'none';
+}
+
+async function saveUserEdit() {
+  if (!editingUser) return;
+  const body = {
+    role: document.getElementById('ue_role').value,
+    tenant: document.getElementById('ue_tenant').value.trim() || null,
+    full_name: document.getElementById('ue_name').value.trim() || null
+  };
+  try {
+    await api('/users/' + encodeURIComponent(editingUser) + '/update', {
+      method: 'POST', body: JSON.stringify(body)
+    });
+    toast('Utente ' + editingUser + ' aggiornato', 'okv');
+    cancelUserEdit();
+    loadUsers();
+  } catch (error) {
+    toast('Modifica: ' + error.message, 'bad');
+  }
+}
+
+async function deleteUser(username) {
+  const proceed = await askConfirm(
+    'Cancellare utente?',
+    username + ": l'account viene rimosso e le sessioni aperte cadono. I mezzi restano assegnati al cliente.",
+    'Cancella'
+  );
+  if (!proceed) return;
+  try {
+    await api('/users/' + encodeURIComponent(username) + '/delete', { method: 'POST' });
+    toast('Utente ' + username + ' cancellato', 'okv');
+    if (editingUser === username) cancelUserEdit();
+    loadUsers();
+  } catch (error) {
+    toast('Cancellazione: ' + error.message, 'bad');
   }
 }
 
@@ -3133,6 +3225,12 @@ async function saveBranding() {
       method: 'POST',
       body: JSON.stringify({ display_name: name, primary_color: color })
     });
+    // Un logo scelto ma non ancora caricato viene inviato con lo stesso Salva.
+    const input = document.getElementById('brand-logo');
+    if (input && input.files && input.files[0]) {
+      await uploadBrandLogo();
+      return;
+    }
     toast('Branding salvato', 'okv');
     loadBranding();
   } catch (error) {
@@ -3146,11 +3244,9 @@ async function uploadBrandLogo() {
   if (!file) { toast('Scegli un file PNG o JPEG', 'bad'); return; }
   if (file.size > 512 * 1024) { toast('Logo troppo grande: massimo 512 KB', 'bad'); return; }
   try {
-    const response = await fetch('/branding/logo', {
-      method: 'POST',
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file
-    });
+    const form = new FormData();
+    form.append('file', file, file.name || 'logo');
+    const response = await fetch('/branding/logo', { method: 'POST', body: form });
     if (!response.ok) {
       let detail = 'HTTP ' + response.status;
       try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}

@@ -203,3 +203,42 @@ def test_user_body_is_validated_before_anything_else(tmp_path):
     ).status_code == 422
 
     assert client.post("/users", json=base).status_code == 201
+
+
+def test_admin_updates_user_role_and_tenant(tmp_path):
+    client, store = build(tmp_path)
+    store.create_user("admin", "password-admin-1", "admin")
+    store.create_user("alfa", "password-alfa-1", "viewer", full_name="Alfa")
+    assert client.post(
+        "/auth/login", json={"username": "admin", "password": "password-admin-1"}
+    ).status_code == 200
+
+    saved = client.post(
+        "/users/alfa/update",
+        json={"role": "manager", "tenant": "Beta", "full_name": "Alfa B"},
+    )
+    assert saved.status_code == 200
+
+    row = [u for u in client.get("/users").json()["users"] if u["username"] == "alfa"][0]
+    assert row["role"] == "manager"
+    assert row["tenant_name"] == "Beta"
+    assert row["full_name"] == "Alfa B"
+
+    # Il proprio ruolo non si cambia e i ruoli restano quelli previsti.
+    assert client.post("/users/admin/update", json={"role": "manager"}).status_code == 400
+    assert client.post("/users/alfa/update", json={"role": "root"}).status_code == 422
+
+
+def test_admin_deletes_user_but_not_self(tmp_path):
+    client, store = build(tmp_path)
+    store.create_user("admin", "password-admin-1", "admin")
+    store.create_user("alfa", "password-alfa-1", "viewer")
+    assert client.post(
+        "/auth/login", json={"username": "admin", "password": "password-admin-1"}
+    ).status_code == 200
+
+    assert client.post("/users/alfa/delete").status_code == 200
+    assert "alfa" not in {u["username"] for u in client.get("/users").json()["users"]}
+    # Nessun autogol: il proprio account e gli inesistenti restano protetti.
+    assert client.post("/users/admin/delete").status_code == 400
+    assert client.post("/users/nessuno/delete").status_code == 404

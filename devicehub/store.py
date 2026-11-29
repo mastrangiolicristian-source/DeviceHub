@@ -1238,6 +1238,28 @@ class TelemetryStore:
             )
         return cursor.rowcount > 0
 
+    def update_user(
+        self,
+        username: str,
+        role: str,
+        tenant_id: int | None,
+        full_name: str | None,
+    ) -> bool:
+        """Aggiorna ruolo, cliente e nome. La password resta invariata."""
+        with self._session() as conn:
+            cursor = conn.execute(
+                "UPDATE users SET role = ?, tenant_id = ?, full_name = ?"
+                " WHERE username = ?",
+                (role, tenant_id, full_name, username),
+            )
+        return cursor.rowcount > 0
+
+    def delete_user(self, username: str) -> bool:
+        """Rimuove l'account. I mezzi e i dati del cliente restano."""
+        with self._session() as conn:
+            cursor = conn.execute("DELETE FROM users WHERE username = ?", (username,))
+        return cursor.rowcount > 0
+
     def count_active_admins(self) -> int:
         with self._session() as conn:
             return int(

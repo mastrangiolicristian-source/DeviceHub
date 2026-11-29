@@ -104,6 +104,8 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | POST | `/users/{username}/password` | reset da amministratore (body JSON), obbliga il cambio |
 | POST | `/users/{username}/unlock` | sblocca un account bloccato |
 | POST | `/users/{username}/active?active=false` | disattiva o riattiva un utente (chiude subito le sessioni) |
+| POST | `/users/{username}/update` | modifica ruolo, cliente e nome (body JSON) |
+| POST | `/users/{username}/delete` | cancella un utente; non te stesso ne' l'ultimo amministratore |
 | PATCH | `/devices/{imei}` | modifica targa, modello e nota del mezzo (admin o manager) |
 | DELETE | `/devices/{imei}` | elimina il mezzo e i dati collegati (admin o manager) |
 | GET | `/updates` | versione installata e canale di rilascio (admin) |
@@ -131,7 +133,7 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/public/report/{token}/pdf` | PDF del report da un link con token |
 | GET | `/branding` | nome, colore e logo del report del proprio cliente |
 | POST | `/branding` | imposta nome e colore (admin o manager) |
-| POST | `/branding/logo` | carica un logo PNG/JPEG fino a 512 KB (corpo della richiesta) |
+| POST | `/branding/logo` | carica un logo PNG/JPEG fino a 512 KB (FormData `file` o corpo) |
 | DELETE | `/branding/logo` | rimuove il logo |
 | GET | `/branding/preview.pdf` | anteprima PDF con nome e colore non ancora salvati |
 | GET | `/links/blocked` | indirizzi con tentativi falliti sui link (admin) |

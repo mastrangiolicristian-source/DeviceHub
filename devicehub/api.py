@@ -41,7 +41,12 @@ from .esg import build_report, month_window, previous_period, report_zone
 from .ingest import DeviceOffline, IngestServer
 from .notifications import dispatch_email, dispatch_sms, dispatch_voice
 from .provisioning import teltonika_plan
-from .schemas import PasswordResetRequest, ROLES, UserCreateRequest
+from .schemas import (
+    PasswordResetRequest,
+    ROLES,
+    UserCreateRequest,
+    UserUpdateRequest,
+)
 from .monthly import close_month, run_monthly
 from .pdf import render_report_pdf
 from .report import (
@@ -816,6 +821,75 @@ def create_app(
             username,
         )
         return {"status": "success", "username": username, "active": active}
+
+    @app.post("/users/{username}/update")
+    def update_user(
+        username: str,
+        payload: UserUpdateRequest,
+        user: dict = Depends(current_user),
+    ) -> dict:
+        """Modifica ruolo, cliente e nome di un utente esistente."""
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        target = store.get_user(username)
+        if target is None:
+            raise HTTPException(status_code=404, detail="utente inesistente")
+        if username == user["username"] and payload.role != target["role"]:
+            raise HTTPException(
+                status_code=400, detail="non puoi cambiare il tuo ruolo"
+            )
+        if (
+            target["role"] == "admin"
+            and target["active"]
+            and payload.role != "admin"
+            and store.count_active_admins() <= 1
+        ):
+            raise HTTPException(
+                status_code=400, detail="serve almeno un amministratore attivo"
+            )
+        tenant_name = (payload.tenant or "").strip()
+        tenant_id = store.ensure_tenant(tenant_name) if tenant_name else None
+        full_name = (payload.full_name or "").strip() or None
+        store.update_user(username, payload.role, tenant_id, full_name)
+        store.record_admin_action(
+            user["username"],
+            "user_update",
+            username,
+            f"role={payload.role} tenant={tenant_name or '-'}",
+        )
+        return {
+            "status": "success",
+            "username": username,
+            "role": payload.role,
+            "tenant": tenant_name or None,
+            "full_name": full_name,
+        }
+
+    @app.post("/users/{username}/delete")
+    def delete_account_user(
+        username: str, user: dict = Depends(current_user)
+    ) -> dict:
+        """Rimuove un utente. Non puoi cancellare te stesso o l'ultimo admin."""
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        target = store.get_user(username)
+        if target is None:
+            raise HTTPException(status_code=404, detail="utente inesistente")
+        if username == user["username"]:
+            raise HTTPException(
+                status_code=400, detail="non puoi cancellare il tuo utente"
+            )
+        if (
+            target["role"] == "admin"
+            and target["active"]
+            and store.count_active_admins() <= 1
+        ):
+            raise HTTPException(
+                status_code=400, detail="serve almeno un amministratore attivo"
+            )
+        store.delete_user(username)
+        store.record_admin_action(user["username"], "user_delete", username)
+        return {"status": "success", "username": username, "deleted": True}
 
     @app.post("/users/{username}/unlock")
     def unlock_user(username: str, user: dict = Depends(current_user)) -> dict:
@@ -1598,14 +1672,29 @@ def create_app(
     async def upload_branding_logo(
         request: Request, user: dict = Depends(current_user)
     ) -> dict:
-        """Logo del report: PNG o JPEG, fino a 512 KB, inviato come corpo."""
+        """Logo del report: PNG o JPEG, fino a 512 KB.
+
+        La dashboard lo invia come FormData (campo `file`); resta accettato
+        anche il corpo binario grezzo usato da script e test.
+        """
         require_branding_role(user)
-        data = await request.body()
+        content_type = (request.headers.get("content-type") or "").strip()
+        mime = content_type.split(";")[0].strip().lower()
+        if mime == "multipart/form-data":
+            form = await request.form()
+            upload = form.get("file") or form.get("logo")
+            if upload is None or not hasattr(upload, "read"):
+                raise HTTPException(status_code=400, detail="file del logo mancante")
+            data = await upload.read()
+            mime = (
+                getattr(upload, "content_type", "") or ""
+            ).split(";")[0].strip().lower()
+        else:
+            data = await request.body()
         if len(data) > MAX_LOGO_BYTES:
             raise HTTPException(
                 status_code=413, detail="logo troppo grande: massimo 512 KB"
             )
-        mime = (request.headers.get("content-type") or "").split(";")[0].strip()
         error = check_logo(data, mime)
         if error:
             raise HTTPException(status_code=400, detail=error)
