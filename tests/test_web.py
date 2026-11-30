@@ -59,12 +59,22 @@ def test_dashboard_is_rendered(tmp_path):
     # Topbar compatta: solo pallino di stato, senza testo nel badge.
     assert 'id="vertical-badge" class="status-indicator"' in response.text
     assert "updateFleetStatusDot" in response.text
-    # Senza chiave Google la dashboard resta su OSM e lo dichiara.
+    # Mappa unica: Google Maps JavaScript API sopra OSM di riserva silenziosa.
     assert 'const GOOGLE_MAPS_KEY = "";' in response.text
-    assert "Google Maps non configurata: uso OpenStreetMap" in response.text
-    assert 'id="map-fallback"' in response.text
-    assert "maps/embed/v1/place" in response.text
-    assert "output=embed" not in response.text
+    assert "maps.googleapis.com/maps/api/js" in response.text
+    assert "new google.maps.Map" in response.text
+    assert "new google.maps.TrafficLayer" in response.text
+    assert "setGoogleMapType('satellite')" in response.text
+    assert 'id="map-type-satellite"' in response.text
+    assert 'id="map-traffic"' in response.text
+    assert "gmaps-frame" not in response.text
+    assert "maps/embed/v1/place" not in response.text
+    assert "map-fallback" not in response.text
+    # Waze usa le ultime coordinate valide del mezzo selezionato.
+    assert 'id="vd-waze"' in response.text
+    assert "https://waze.com/ul?ll=" in response.text
+    assert "&navigate=yes" in response.text
+    assert "function openSelectedWaze" in response.text
 
 
 def test_dashboard_exposes_google_maps_key(tmp_path):

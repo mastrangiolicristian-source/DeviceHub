@@ -302,7 +302,7 @@ nell'outbox: è corretto in demo, non in produzione.
 - [ ] Con `DEVICEHUB_SMS_URL` e `DEVICEHUB_SMS_TO` un allarme arriva al gateway; senza configurazione resta in dashboard senza errori bloccanti.
 - [ ] Un controllo non conforme apre `SAFETY` nella scheda SOC e compare nel riepilogo.
 - [ ] La scheda Sicurezza elenca i controlli del solo cliente dell'utente.
-- [ ] Google Maps in embed e i link 3D/Street View si aprono dal mezzo selezionato.
+- [ ] Con `DEVICEHUB_GOOGLE_MAPS_KEY` la mappa mostra Mappa/Satellite e il toggle Traffico; senza chiave resta OSM senza avvisi. I link 3D/Street View e “Naviga con Waze” si aprono dal mezzo selezionato.
 - [ ] Tema chiaro su desktop e telefono: tabelle leggibili, dock scorrevole, nessun testo chiaro su fondo chiaro.
 
 ## 12. Manutenzione del database SQLite

@@ -30,7 +30,7 @@ dashboard verticale. Ogni funzione ha uno stato:
 
 Tempo reale e storico, geofence e allarmi, blocco motore, autisti e badge,
 manutenzione e costi, carburante con sensore, report PDF/ESG, export CSV/XLSX,
-webhook firmati, API, mappe globali (OSM/Google embed/SwissTopo).
+webhook firmati, API, mappe globali (OSM/Google JavaScript API/SwissTopo).
 
 Tachigrafo, dashcam, passeggeri e sensoristica avanzata restano segnaposto
 finché non c'è hardware: la piattaforma non inventa i relativi dati.

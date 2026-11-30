@@ -1168,7 +1168,15 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   body.map-mode main { max-width:none; padding-left:10px; padding-right:10px; }
   body.map-mode .map-shell { height:calc(100vh - 148px); }
-  #map { position:absolute; inset:0; width:100%; height:100%; background:#e8eef8; }
+  #map { position:absolute; inset:0; width:100%; height:100%; z-index:1; background:#e8eef8; }
+  /* Google Maps JavaScript API sotto i marker/tracce Leaflet: una sola mappa
+     operativa, con satellite e traffico nativi. */
+  .google-map { position:absolute; inset:0; z-index:0; background:#e8eef8; }
+  body.maps-google #map,
+  body.maps-google .leaflet-container { background:transparent !important; }
+  body.maps-google .leaflet-tile-pane { display:none; }
+  body.maps-google .leaflet-control-attribution { display:none; }
+  body.maps-google .map-controls { bottom:64px; }
   /* Sfumature fluide sui bordi, sotto marker e pannelli: il centro della
      mappa resta pulito, altrimenti le tile chiare perdono contrasto. */
   .map-shell::after {
@@ -1184,7 +1192,7 @@ DASHBOARD_CSS = BASE_CSS + """
      canvas di tile produce artefatti e sgranature in iOS/Safari, oltre a un
      composito per ogni pan. */
   .map-shell, #map, .leaflet-container, .leaflet-tile-pane,
-  .leaflet-pane, .gmaps-frame {
+  .leaflet-pane, .google-map {
     backdrop-filter:none !important;
     -webkit-backdrop-filter:none !important;
   }
@@ -1424,20 +1432,6 @@ DASHBOARD_CSS = BASE_CSS + """
     background:rgba(248,113,113,.26); color:#fecdd3;
     border-color:rgba(251,113,133,.62);
   }
-  /* Avviso provider mappa: sopra la mappa, non dietro la dock. */
-  .map-fallback {
-    position:absolute; top:64px; left:50%; transform:translateX(-50%);
-    animation:none; z-index:500; display:flex; align-items:center; gap:8px;
-    width:max-content; padding:7px 8px 7px 12px; border-radius:12px;
-    max-width:calc(100% - 24px);
-    background:rgba(254,243,199,.96); color:#92400e;
-    border:1px solid #fde68a; font-size:11.5px;
-  }
-  .map-fallback[hidden] { display:none; }
-  .map-fallback button {
-    border:0; background:transparent; color:inherit; padding:0 2px;
-    font-size:15px; line-height:1; cursor:pointer;
-  }
   /* Comandi del disegno area sopra la dock, non dietro. */
   .map-draw-actions {
     position:absolute; left:50%; top:64px; transform:translateX(-50%);
@@ -1455,10 +1449,6 @@ DASHBOARD_CSS = BASE_CSS + """
     }
     .map-draw-actions .sub { display:none; }
   }
-  body.dark .map-fallback {
-    background:rgba(69,49,10,.94); color:#fcd34d;
-    border-color:rgba(252,211,77,.35);
-  }
   .map-controls {
     bottom:18px; left:20px; display:flex; flex-wrap:wrap; align-items:center;
     gap:8px; padding:9px 12px; max-width:calc(100% - 390px);
@@ -1475,12 +1465,22 @@ DASHBOARD_CSS = BASE_CSS + """
   .map-controls #map-note.warn { color:#9a5b00; }
   body.dark .map-controls #map-note.warn { color:#fbbf24; }
   .map-hint { display:none; }
-  .gmaps-frame {
-    position:absolute; inset:0; width:100%; height:100%;
-    border:0; border-radius:0; z-index:450; display:none;
+  /* Selettore Mappa/Satellite e traffico: compaiono solo con Google attivo. */
+  .map-type-switch {
+    display:inline-flex; align-items:center; gap:2px; padding:2px;
+    border-radius:11px; background:rgba(0,0,0,.06);
   }
-  .maps-google .gmaps-frame { display:block; }
-  .maps-google #map { display:none; }
+  .map-controls .map-type-switch button {
+    border:0; background:transparent; box-shadow:none;
+    padding:5px 9px; border-radius:8px; font-size:11px; color:var(--muted);
+  }
+  .map-controls .map-type-switch button.active {
+    background:var(--accent); color:var(--accent-ink);
+  }
+  .map-controls #map-traffic.active {
+    background:var(--accent); color:var(--accent-ink);
+    border-color:var(--accent-line);
+  }
   .map-under { max-width:1320px; margin:0 auto; padding:0 18px 16px; }
   .fleet-marker { filter:drop-shadow(0 2px 6px rgba(4,42,31,.38)); }
   .gps-route {
@@ -2015,7 +2015,6 @@ DASHBOARD_CSS = BASE_CSS + """
     .map-search-panel {
       top:8px; left:8px; right:8px; padding:5px 10px; border-radius:12px;
     }
-    .map-fallback { top:56px; font-size:10.5px; }
     .map-search-panel input { font-size:12px; padding:4px 0; }
     .map-count { font-size:10px; padding:2px 6px; }
     /* Striscia flotta a una riga: targa e stato, IMEI nascosto. */

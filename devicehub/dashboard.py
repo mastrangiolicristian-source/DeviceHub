@@ -210,15 +210,12 @@ PAGE = """<!DOCTYPE html>
 
   <section id="tab-map" class="tab">
     <div class="map-shell">
+      <div id="google-map" class="google-map" aria-hidden="true"></div>
       <div id="map"></div>
       <div class="map-glass map-search-panel">
         <span class="search-icon" aria-hidden="true"></span>
         <input id="map-search" placeholder="Cerca targa, modello o IMEI" oninput="renderDeviceSidebar()">
         <span id="map-device-count" class="map-count">0</span>
-      </div>
-      <div id="map-fallback" class="map-glass map-fallback" role="status" hidden>
-        <span id="map-fallback-text"></span>
-        <button type="button" onclick="dismissMapFallback()" aria-label="Chiudi avviso">&times;</button>
       </div>
       <div id="map-geofence-actions" class="map-glass map-draw-actions" style="display:none"
            role="group" aria-label="Disegno area">
@@ -265,6 +262,7 @@ PAGE = """<!DOCTYPE html>
         </div>
         <div class="row vehicle-actions">
           <button id="vd-street" onclick="openSelectedStreetView()">Street View</button>
+          <button id="vd-waze" onclick="openSelectedWaze()">Naviga con Waze</button>
         </div>
         <div class="row vehicle-actions">
           <button id="vd-engine" class="danger" onclick="toggleSelectedEngine()">Blocca motore</button>
@@ -279,11 +277,19 @@ PAGE = """<!DOCTYPE html>
       <div class="map-glass map-controls">
         <button type="button" id="map-center" onclick="centerSelected()">Centra</button>
         <button onclick="clearTrack()">Pulisci traccia</button>
-        <button onclick="openGoogleMap()">Google</button>
-        <button id="map-toggle" style="display:none" onclick="toggleMapTracks()">Mostra tracce</button>
+        <span id="map-type-switch" class="map-type-switch" role="group"
+              aria-label="Tipo di mappa" style="display:none">
+          <button type="button" id="map-type-map" class="active"
+                  onclick="setGoogleMapType('roadmap')">Mappa</button>
+          <button type="button" id="map-type-satellite"
+                  onclick="setGoogleMapType('satellite')">Satellite</button>
+        </span>
+        <button type="button" id="map-traffic" style="display:none"
+                title="Traffico in tempo reale" aria-pressed="false"
+                onclick="toggleGoogleTraffic()">Traffico</button>
         <a id="gmaps-link" target="_blank" rel="noopener" href="#">Apri 3D</a>
         <a id="street-link" target="_blank" rel="noopener" href="#">Street View</a>
-        <span id="map-note" role="status">Esri Dark Gray · marker GPS animati</span>
+        <span id="map-note" role="status">Marker GPS animati · ultimo record per tracker</span>
         <span id="map-hint" class="map-hint">Le posizioni arrivano dall'ultimo record di ogni tracker.</span>
       </div>
       <section class="map-glass playback-panel" id="playback-panel" aria-label="Player storico percorsi" hidden>
@@ -325,9 +331,6 @@ PAGE = """<!DOCTYPE html>
           <span id="pb-points">—</span>
         </div>
       </section>
-      <iframe id="gmaps-frame" class="gmaps-frame" title="Google Maps"
-              loading="lazy" referrerpolicy="no-referrer-when-downgrade"
-              allowfullscreen></iframe>
     </div>
     <div class="tab-inner map-under">
       <div class="panel">
@@ -1080,10 +1083,17 @@ PAGE = """<!DOCTYPE html>
 
 <script>
 const TOKEN_KEY = 'devicehub_token';
-// Chiave Google Maps Embed configurata sul server (vuota = solo OSM).
+// Chiave Google Maps JavaScript API configurata sul server (vuota = OSM).
 const GOOGLE_MAPS_KEY = __GOOGLE_MAPS_KEY__;
 let devices = [];
 let map = null;
+let baseLayer = null;
+let googleMap = null;
+let googleTrafficLayer = null;
+let googleMapsPromise = null;
+let googleMapFailed = false;
+let googleMapEnabled = false;
+let googleMapType = 'roadmap';
 let markers = {};
 let track = null;
 let geofences = [];
@@ -1422,11 +1432,7 @@ function showTab(id, button) {
     if (map) map.invalidateSize();
     requestAnimationFrame(function () { if (map) map.invalidateSize(); });
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
-    if (solutionConfig && solutionConfig.maps === 'google' && GOOGLE_MAPS_KEY &&
-        !geofenceDrawing) {
-      googleMapPending = true;
-      tryOpenGoogleForSolution();
-    }
+    ensureGoogleMap();
   }
   if (id === 'tab-fleet') { loadFuel(); }
   if (id === 'tab-soc') { loadAlerts(); loadAudit(); loadNotificationOutbox(); loadGeofences(); loadAlertRules(); loadWorkHours(); }
@@ -1574,6 +1580,8 @@ async function sidePrivacyToggle(input) {
 }
 
 function addBaseLayer() {
+  if (!map) return;
+  if (baseLayer) map.removeLayer(baseLayer);
   const provider = solutionConfig && solutionConfig.maps;
   let url = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
   let attribution = 'Tiles © Esri — Esri, DeLorme, NAVTEQ';
@@ -1581,7 +1589,7 @@ function addBaseLayer() {
     url = 'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg';
     attribution = 'swisstopo';
   }
-  L.tileLayer(url, { attribution: attribution, maxZoom: 16 }).addTo(map);
+  baseLayer = L.tileLayer(url, { attribution: attribution, maxZoom: 16 }).addTo(map);
 }
 
 function ensureMap() {
@@ -1857,6 +1865,21 @@ function openStreetView(lat, lon) {
 function openSelectedStreetView() {
   const device = devices.find(function (item) { return item.imei === selectedImei; });
   if (device) openStreetView(device.latitude, device.longitude);
+}
+
+function wazeUrl(lat, lon) {
+  return 'https://waze.com/ul?ll=' + encodeURIComponent(lat) + ',' +
+    encodeURIComponent(lon) + '&navigate=yes';
+}
+
+function openSelectedWaze() {
+  const device = devices.find(function (item) { return item.imei === selectedImei; });
+  if (!device) return;
+  if (!hasCoordinates(device.latitude, device.longitude)) {
+    toast('Posizione non disponibile o oscurata dalla modalità privacy', 'bad');
+    return;
+  }
+  window.open(wazeUrl(device.latitude, device.longitude), '_blank', 'noopener');
 }
 
 function updateEmergencyHud(alerts) {
@@ -2443,7 +2466,6 @@ async function refresh() {
     renderAll();
     renderVerticalDashboard();
     updateFleetStatusDot();
-    tryOpenGoogleForSolution();
     markSync(true);
   } catch (error) {
     log('lettura dispositivi: ' + error.message, 'err');
@@ -4308,10 +4330,9 @@ function updateGeofenceShape() {
 }
 
 function forceGeofenceMapView() {
-  googleMapPending = false;
-  hideGoogleMapFrame();
-  dismissMapFallback();
   ensureMap();
+  // Google JS e l'overlay Leaflet restano attivi: il disegno non cambia base.
+  if (googleMap) syncGoogleView();
   if (map) setTimeout(function () { map.invalidateSize(); }, 120);
 }
 
@@ -4325,7 +4346,7 @@ function startGeofenceDrawing() {
   geofenceDrawing = true;
   document.body.classList.add('geofence-drawing');
   showTab('tab-map', document.querySelector('[data-tab="tab-map"]'));
-  // Il disegno usa sempre il layer Leaflet/OSM: nessun iframe da bloccare.
+  // Marker e disegno vivono sull'overlay interattivo, con Google o OSM sotto.
   forceGeofenceMapView();
   // Su telefono la scheda SOC puo' essere scorsa in basso: la mappa e i suoi
   // comandi devono tornare visibili subito.
@@ -4583,8 +4604,6 @@ function fillSafetyDevices() {
 }
 
 let solutionConfig = null;
-let googleMapPending = false;
-let googleMapTimer = null;
 
 async function renderVerticalDashboard() {
   const panel = document.getElementById('vertical-panel');
@@ -4721,12 +4740,11 @@ async function renderHeavyPanel() {
 }
 
 function mapProviderNote() {
-  const maps = solutionConfig && solutionConfig.maps;
-  if (maps === 'google') {
-    return 'Modalità Google: embed come mappa; “Mostra tracce” riporta a OpenStreetMap';
+  if (googleMapEnabled) return 'Google Maps · Mappa/Satellite · traffico opzionale';
+  if (solutionConfig && solutionConfig.maps === 'swiss') {
+    return 'Mappe SwissTopo; tracce e marker sulla mappa';
   }
-  if (maps === 'swiss') return 'Mappe SwissTopo; tracce e marker sulla mappa';
-  return 'mappa incorporata OpenStreetMap, Google in embed';
+  return 'Marker GPS animati · ultimo record per tracker';
 }
 
 function setMapNote(text, warn) {
@@ -4736,98 +4754,141 @@ function setMapNote(text, warn) {
   note.classList.toggle('warn', !!warn);
 }
 
-function hideGoogleMapFrame() {
-  clearTimeout(googleMapTimer);
-  googleMapTimer = null;
-  const frame = document.getElementById('gmaps-frame');
-  if (frame) {
-    frame.style.display = 'none';
-    frame.removeAttribute('src');
+function updateGoogleMapControls() {
+  const typeSwitch = document.getElementById('map-type-switch');
+  const traffic = document.getElementById('map-traffic');
+  const mapButton = document.getElementById('map-type-map');
+  const satelliteButton = document.getElementById('map-type-satellite');
+  if (typeSwitch) typeSwitch.style.display = googleMapEnabled ? 'inline-flex' : 'none';
+  if (traffic) {
+    traffic.style.display = googleMapEnabled ? '' : 'none';
+    const on = !!(googleTrafficLayer && googleTrafficLayer.getMap());
+    traffic.classList.toggle('active', on);
+    traffic.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
-  document.body.classList.remove('maps-google');
+  if (mapButton) mapButton.classList.toggle('active', googleMapType === 'roadmap');
+  if (satelliteButton) satelliteButton.classList.toggle('active', googleMapType === 'satellite');
 }
 
-function setMapFallbackNotice(message) {
-  const box = document.getElementById('map-fallback');
-  const text = document.getElementById('map-fallback-text');
-  if (text) text.textContent = message;
-  if (box) box.hidden = false;
-  setMapNote(message, true);
+function setGoogleMapType(type) {
+  if (!googleMap) return;
+  googleMapType = type === 'satellite' ? 'satellite' : 'roadmap';
+  googleMap.setMapTypeId(googleMapType);
+  updateGoogleMapControls();
 }
 
-function dismissMapFallback() {
-  const box = document.getElementById('map-fallback');
-  if (box) box.hidden = true;
+function toggleGoogleTraffic() {
+  if (!googleMap || !googleTrafficLayer) return;
+  googleTrafficLayer.setMap(googleTrafficLayer.getMap() ? null : googleMap);
+  updateGoogleMapControls();
 }
 
-function fallbackToOsm(message) {
-  googleMapPending = false;
-  hideGoogleMapFrame();
-  const toggle = document.getElementById('map-toggle');
-  if (toggle) toggle.style.display = 'none';
-  setMapFallbackNotice(message);
-  ensureMap();
-  if (map) setTimeout(function () { map.invalidateSize(); }, 100);
+function syncGoogleView() {
+  if (!googleMap || !map) return;
+  const center = map.getCenter();
+  googleMap.setCenter({ lat: center.lat, lng: center.lng });
+  const zoom = Math.round(map.getZoom());
+  if (googleMap.getZoom() !== zoom) googleMap.setZoom(zoom);
 }
 
-function showGoogleMap(lat, lon) {
-  if (!GOOGLE_MAPS_KEY) {
-    fallbackToOsm('Google Maps non configurata: uso OpenStreetMap');
-    return;
-  }
-  const frame = document.getElementById('gmaps-frame');
-  if (!frame) return;
-  clearTimeout(googleMapTimer);
-  frame.onload = function () {
-    clearTimeout(googleMapTimer);
-    googleMapTimer = null;
-  };
-  frame.onerror = function () {
-    fallbackToOsm('Google Maps non disponibile: uso OpenStreetMap');
-  };
-  frame.style.display = 'block';
-  const toggle = document.getElementById('map-toggle');
-  if (toggle) { toggle.textContent = 'Mostra tracce'; toggle.style.display = ''; }
-  dismissMapFallback();
-  setMapNote(mapProviderNote(), false);
-  frame.src = 'https://www.google.com/maps/embed/v1/place?key=' +
-    encodeURIComponent(GOOGLE_MAPS_KEY) + '&q=' + lat + ',' + lon +
-    '&zoom=16&language=it';
-  document.body.classList.add('maps-google');
-  // Un iframe bloccato dal browser non emette error: oltre la soglia si
-  // riporta l'operatore sulla mappa vettoriale, senza area scura.
-  googleMapTimer = setTimeout(function () {
-    fallbackToOsm('Google Maps non risponde: uso OpenStreetMap');
-  }, 8000);
-}
-
-function tryOpenGoogleForSolution() {
-  if (geofenceDrawing) return;
-  if (!googleMapPending || !solutionConfig || solutionConfig.maps !== 'google') return;
-  if (!GOOGLE_MAPS_KEY || typeof devices === 'undefined') return;
-  const device = devices.find(function (item) {
-    return item.latitude !== null && item.latitude !== undefined;
+function enableGoogleBase() {
+  if (!map || googleMapEnabled || typeof google === 'undefined' || !google.maps) return;
+  const host = document.getElementById('google-map');
+  if (!host) return;
+  const center = map.getCenter();
+  googleMap = new google.maps.Map(host, {
+    center: { lat: center.lat, lng: center.lng },
+    zoom: Math.round(map.getZoom()),
+    mapTypeId: googleMapType,
+    disableDefaultUI: true,
+    gestureHandling: 'none',
+    draggable: false,
+    scrollwheel: false,
+    disableDoubleClickZoom: true,
+    keyboardShortcuts: false,
+    clickableIcons: false,
+    streetViewControl: false,
+    fullscreenControl: false,
+    mapTypeControl: false,
+    zoomControl: false,
+    backgroundColor: '#0B0E14'
   });
-  if (!device) return;
-  googleMapPending = false;
-  openGoogleMap();
+  googleTrafficLayer = new google.maps.TrafficLayer();
+  googleMapEnabled = true;
+  document.body.classList.add('maps-google');
+  // La base OSM sparisce: restano solo marker, tracce e disegno Leaflet.
+  if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
+  if (!map._googleSync) {
+    map.on('move zoom', syncGoogleView);
+    map._googleSync = true;
+  }
+  syncGoogleView();
+  updateGoogleMapControls();
+  setMapNote(mapProviderNote(), false);
 }
 
-function toggleMapTracks() {
-  const toggle = document.getElementById('map-toggle');
-  if (document.body.classList.contains('maps-google')) {
-    hideGoogleMapFrame();
-    setMapNote(mapProviderNote(), false);
-    if (toggle) {
-      toggle.textContent = 'Google Maps';
-      toggle.style.display = GOOGLE_MAPS_KEY ? '' : 'none';
-    }
-    ensureMap();
-    setTimeout(function () { if (map) map.invalidateSize(); }, 100);
-    return;
-  }
-  if (toggle) toggle.textContent = 'Mostra tracce';
-  openGoogleMap();
+function disableGoogleBase() {
+  if (googleTrafficLayer) { googleTrafficLayer.setMap(null); googleTrafficLayer = null; }
+  googleMap = null;
+  googleMapEnabled = false;
+  document.body.classList.remove('maps-google');
+  const host = document.getElementById('google-map');
+  if (host) host.innerHTML = '';
+  updateGoogleMapControls();
+  if (map) { addBaseLayer(); map.invalidateSize(); }
+  setMapNote(mapProviderNote(), false);
+}
+
+function loadGoogleMaps() {
+  if (googleMapsPromise) return googleMapsPromise;
+  googleMapsPromise = new Promise(function (resolve, reject) {
+    let settled = false;
+    const timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Google Maps: timeout'));
+    }, 6000);
+    const done = function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const fail = function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error('Google Maps: caricamento fallito'));
+    };
+    window.__devicehubGoogleReady = done;
+    window.gm_authFailure = function () {
+      googleMapFailed = true;
+      if (googleMapEnabled) disableGoogleBase();
+    };
+    const script = document.createElement('script');
+    script.src = 'https://maps.googleapis.com/maps/api/js?key=' +
+      encodeURIComponent(GOOGLE_MAPS_KEY) +
+      '&loading=async&language=it&callback=__devicehubGoogleReady';
+    script.async = true;
+    script.defer = true;
+    script.onerror = fail;
+    document.head.appendChild(script);
+  });
+  return googleMapsPromise;
+}
+
+function ensureGoogleMap() {
+  if (!GOOGLE_MAPS_KEY || googleMapEnabled || googleMapFailed) return;
+  if (!solutionConfig || solutionConfig.maps !== 'google') return;
+  ensureMap();
+  loadGoogleMaps().then(function () {
+    if (googleMapFailed || googleMapEnabled || !map) return;
+    enableGoogleBase();
+  }).catch(function () {
+    // Fallback silenzioso: OSM resta la base operativa, senza banner.
+    googleMapFailed = true;
+    disableGoogleBase();
+  });
 }
 
 function applySolution(data) {
@@ -4870,37 +4931,22 @@ function applySolution(data) {
       });
     }
   }
-  if (map) {
-    map.eachLayer(function (layer) {
-      if (layer instanceof L.TileLayer) map.removeLayer(layer);
-    });
-    addBaseLayer();
-  }
-  // La modalità Google si apre solo con chiave e posizione: senza chiave la
-  // mappa resta OpenStreetMap, con un avviso discreto al posto dell'area vuota.
-  googleMapPending = data.maps === 'google' && !!GOOGLE_MAPS_KEY;
-  if (data.maps === 'google' && !GOOGLE_MAPS_KEY) {
-    fallbackToOsm('Google Maps non configurata: uso OpenStreetMap');
-  } else if (googleMapPending) {
-    tryOpenGoogleForSolution();
-    setMapNote(googleMapPending
-      ? 'Google Maps: in attesa della posizione del mezzo'
-      : mapProviderNote(), false);
+  if (map && !googleMapEnabled) addBaseLayer();
+  if (data.maps === 'google' && GOOGLE_MAPS_KEY) {
+    // La base Google sostituisce le tile OSM; senza chiave o su errore la
+    // dashboard resta su OSM senza mostrare alcun avviso.
+    if (document.getElementById('tab-map').classList.contains('active')) {
+      ensureGoogleMap();
+    }
+    setMapNote(googleMapEnabled ? mapProviderNote() : 'Marker GPS animati · ultimo record per tracker', false);
   } else {
-    hideGoogleMapFrame();
-    dismissMapFallback();
+    if (googleMapEnabled) disableGoogleBase();
+    updateGoogleMapControls();
     setMapNote(mapProviderNote(), false);
   }
-  const toggle = document.getElementById('map-toggle');
-  if (toggle) toggle.style.display =
-    data.maps === 'google' && GOOGLE_MAPS_KEY ? '' : 'none';
   const movingLabel = document.getElementById('v-moving-label');
   if (movingLabel) {
     movingLabel.textContent = movingLabels[data.vertical] || 'In uso';
-  }
-  if (data.maps !== 'google') {
-    const frame = document.getElementById('gmaps-frame');
-    if (frame) frame.style.display = 'none';
   }
   renderVerticalDashboard();
   renderHeavyPanel();
@@ -5106,30 +5152,6 @@ async function createSafetyCheck() {
   } catch (error) {
     toast('Sicurezza: ' + error.message, 'bad');
   }
-}
-
-function openGoogleMap() {
-  const select = document.getElementById('activity-imei');
-  let device = null;
-  if (select && select.value) {
-    device = devices.find(function (item) { return item.imei === select.value; });
-  }
-  if (!device) {
-    device = devices.find(function (item) {
-      return item.latitude !== null && item.latitude !== undefined;
-    });
-  }
-  if (!device) {
-    if (GOOGLE_MAPS_KEY) toast('Nessun mezzo con posizione', 'bad');
-    return;
-  }
-  const lat = device.latitude;
-  const lon = device.longitude;
-  showGoogleMap(lat, lon);
-  document.getElementById('gmaps-link').href =
-    'https://www.google.com/maps?q=' + lat + ',' + lon;
-  document.getElementById('street-link').href =
-    'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + lat + ',' + lon;
 }
 
 function fillActivityDevices() {

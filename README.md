@@ -207,7 +207,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_FUEL_L_PER_100KM` | `8.0` | consumo usato dalla stima ESG |
 | `DEVICEHUB_CO2_KG_PER_LITER` | `2.65` | fattore di emissione del gasolio |
 | `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome predefinito; il Branding salvato aggiorna topbar e titolo della scheda |
-| `DEVICEHUB_GOOGLE_MAPS_KEY` / `GOOGLE_MAPS_API_KEY` | vuoto | chiave Google Maps Embed (solo browser, con restrizione per referrer); senza chiave o se l'embed non risponde la mappa resta OpenStreetMap con un avviso discreto |
+| `DEVICEHUB_GOOGLE_MAPS_KEY` / `GOOGLE_MAPS_API_KEY` | vuoto | chiave Google Maps JavaScript API (solo browser, con restrizione per referrer); abilita Mappa/Satellite e il layer Traffico. Senza chiave o se Google non risponde, la mappa usa OpenStreetMap in silenzio |
 | `DEVICEHUB_CUSTOM_BG_IMAGE` | vuoto | sfondo predefinito del server; ogni cliente puo' impostarne uno proprio in Branding (URL o immagine fino a 1,5 MB) |
 | `DEVICEHUB_UPDATE_URL` | vuoto | manifest JSON del canale di rilascio (`http(s)` o `file://`) |
 | `DEVICEHUB_UPDATE_DIR` | cartella dell'app | destinazione dei file del pacchetto, per installazioni separate |
@@ -586,12 +586,14 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   documenti, dispositivi di protezione), riepilogo conformi/non conformi e
   allarme `SAFETY` per ogni non conformita. E' una registrazione operatore, non
   una lettura automatica del mezzo.
-- **Mappa Google**: link a Google Maps 3D e Street View per ogni mezzo e
-  pannello Google in embed. Con `DEVICEHUB_GOOGLE_MAPS_KEY` l'embed usa la
-  Google Maps Embed API; senza chiave, o se l'embed non risponde entro pochi
-  secondi, la dashboard torna automaticamente a OpenStreetMap e lo dichiara
-  con un avviso discreto, senza lasciare l'area scura. La chiave e' una chiave
-  browser: va limitata per referrer nel progetto Google Cloud.
+- **Mappa Google unica**: con `DEVICEHUB_GOOGLE_MAPS_KEY` la scheda Mappa usa
+  la Google Maps JavaScript API sotto lo stesso layer operativo di marker,
+  tracce e disegno geofence. Il selettore Mappa/Satellite e il toggle Traffico
+  (`google.maps.TrafficLayer`) sono nella barra comandi; il pannello mezzo ha
+  Street View e **Naviga con Waze** con le ultime coordinate valide. Senza
+  chiave, o se Google non risponde, la base passa a OpenStreetMap senza banner
+  né area scura. La chiave e' una chiave browser: va limitata per referrer nel
+  progetto Google Cloud.
 - La **manutenzione ricorrente** pianifica il prossimo intervento alla chiusura
   (ogni N km o N mesi) e un controllo periodico apre `MAINTENANCE_DUE` per gli
   interventi scaduti, con riepilogo email se configurato.
