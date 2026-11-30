@@ -4814,6 +4814,11 @@ function enableGoogleBase() {
     backgroundColor: '#0B0E14'
   });
   googleTrafficLayer = new google.maps.TrafficLayer();
+  if (googleMapFailed) {
+    // La chiave e' stata rifiutata mentre l'API si inizializzava.
+    disableGoogleBase();
+    return;
+  }
   googleMapEnabled = true;
   document.body.classList.add('maps-google');
   // La base OSM sparisce: restano solo marker, tracce e disegno Leaflet.
