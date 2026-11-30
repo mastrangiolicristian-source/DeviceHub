@@ -69,6 +69,10 @@ def test_geofence_drawing_ui_has_vertices_and_circle(tmp_path):
     assert "writeGeofenceCircleFields" in page
     assert "Clicca il centro del cerchio" in page
     assert 'id="g_draw_summary"' in page
+    assert 'id="g_geometry"' in page
+    assert "geofenceGeometryText" in page
+    assert "writeGeofenceGeometryField" in page
+    assert "coordinate riportate nel form" in page
     assert "output=embed" not in page
 
 

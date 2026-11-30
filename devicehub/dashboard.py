@@ -854,6 +854,12 @@ PAGE = """<!DOCTYPE html>
         <div class="row" style="margin-top:6px">
           <span id="g_draw_summary" class="sub"></span>
         </div>
+        <div class="row" style="margin-top:6px">
+          <textarea id="g_geometry" class="sub" readonly rows="2"
+                    title="Coordinate riportate dal disegno sulla mappa"
+                    placeholder="Le coordinate disegnate compaiono qui."
+                    style="flex:1; min-width:240px; resize:vertical; font-family:ui-monospace,monospace"></textarea>
+        </div>
         <div class="row" style="margin-top:10px">
           <label class="sub"><input type="checkbox" id="g_schedule"> fasce orarie</label>
           <label class="sub"><input type="checkbox" id="g_weekdays" checked> Lun–Ven</label>
@@ -4111,14 +4117,52 @@ function drawGeofenceDraft() {
   });
 }
 
+function geofenceGeometryText() {
+  const shape = document.getElementById('g_shape').value;
+  if (shape === 'circle') {
+    let center = geofenceCircle ? geofenceCircle.center : null;
+    let radius = geofenceCircle ? geofenceCircle.radius : null;
+    if (!center) {
+      const lat = Number(document.getElementById('g_lat').value);
+      const lon = Number(document.getElementById('g_lon').value);
+      if (isFinite(lat) && isFinite(lon) && document.getElementById('g_lat').value !== '' &&
+          document.getElementById('g_lon').value !== '') {
+        center = [lat, lon];
+        radius = Number(document.getElementById('g_radius').value || 500);
+      }
+    }
+    if (center) {
+      return 'Centro ' + center[0].toFixed(6) + ', ' + center[1].toFixed(6) +
+        ' · raggio ' + radius + ' m';
+    }
+    return '';
+  }
+  if (!geofenceDraft.length) return '';
+  const label = shape === 'polygon' ? 'Poligono' : 'Linea';
+  return label + ' · ' + geofenceDraft.length + ' punti\\n' +
+    geofenceDraft.map(function (point) {
+      return point[0].toFixed(7) + ', ' + point[1].toFixed(7);
+    }).join('\\n');
+}
+
+function writeGeofenceGeometryField() {
+  const field = document.getElementById('g_geometry');
+  if (field) field.value = geofenceGeometryText();
+}
+
 function updateGeofenceSummary() {
   const box = document.getElementById('g_draw_summary');
   if (!box) return;
-  if (!geofenceDraft.length) { box.textContent = ''; return; }
+  if (!geofenceDraft.length) {
+    box.textContent = '';
+    writeGeofenceGeometryField();
+    return;
+  }
   const shape = document.getElementById('g_shape').value;
   if (shape === 'circle' && geofenceCircle) {
     box.textContent = 'Centro ' + geofenceCircle.center[0].toFixed(6) + ', ' +
       geofenceCircle.center[1].toFixed(6) + ' · raggio ' + geofenceCircle.radius + ' m';
+    writeGeofenceGeometryField();
     return;
   }
   const shown = geofenceDraft.slice(0, 8).map(function (point) {
@@ -4127,6 +4171,7 @@ function updateGeofenceSummary() {
   const more = geofenceDraft.length > shown.length
     ? ' · +' + (geofenceDraft.length - shown.length) + ' altri' : '';
   box.textContent = geofenceDraft.length + ' punti: ' + shown.join(' · ') + more;
+  writeGeofenceGeometryField();
 }
 
 function addGeofencePoint(latlng) {
@@ -4400,10 +4445,13 @@ async function createGeofence() {
     }
     payload.geometry = geofenceDraft.slice();
   }
+  const savedGeometry = geofenceGeometryText();
   try {
     await api('/geofences', { method: 'POST', body: JSON.stringify(payload) });
-    toast('Zona creata', 'okv');
+    toast('Zona creata: coordinate riportate nel form', 'okv');
     clearGeofenceDraft();
+    const geometryField = document.getElementById('g_geometry');
+    if (geometryField) geometryField.value = savedGeometry;
     document.getElementById('g_name').value = '';
     await loadGeofences();
     if (document.getElementById('tab-map').classList.contains('active')) {
