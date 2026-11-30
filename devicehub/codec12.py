@@ -128,6 +128,21 @@ def relay_command(dout_count: int = 3, on: bool = True, ignition_off: bool = Fal
     return f"{verb} {states}"
 
 
+def horn_command(dout_count: int = 3, on: bool = True, ignition_off: bool = False) -> str:
+    """Comando per il clacson/sirena sulla terza uscita (DOUT3, FMC150 QKIB0).
+
+    I primi due relè restano nello stato precedente (`?`): l'impulso tocca
+    solo la sirena e non altera il blocco motore. Come per il blocco, a quadro
+    spento serve `setigndigout`, altrimenti il device ignora `setdigout`.
+    """
+    if dout_count < 3:
+        raise ValueError("servono almeno 3 uscite digitali per il clacson/sirena")
+
+    states = "??" + ("1" if on else "0") + "?" * (dout_count - 3)
+    verb = "setigndigout" if ignition_off else "setdigout"
+    return f"{verb} {states}"
+
+
 def block_allowed(
     last_position: dict | None, max_age_seconds: float = 120.0
 ) -> tuple[bool, str]:

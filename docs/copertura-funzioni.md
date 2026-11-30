@@ -38,8 +38,10 @@ nella parte disponibile.
   l'identificazione del conducente, un lettore iButton/RFID. Oggi esiste il
   blocco da remoto via DOUT, non l'immobilizer autonomo.
 - **Sirena anti-jammer e antisollevamento**: sono accessori fisici. Il servizio
-  rileva il jamming e il movimento a motore spento, ma non pilota la sirena;
-  l'uscita DOUT va cablata e configurata sul dispositivo.
+  rileva il jamming e il movimento a motore spento e dalla dashboard puo'
+  attivare il clacson/sirena su DOUT3 per un impulso configurabile
+  (`DEVICEHUB_HORN_SECONDS`); l'uscita va comunque cablata e configurata sul
+  dispositivo.
 - **Mappa Google 3D/Street View**: i link per mezzo sono presenti e il
   pannello Google in embed è stato verificato in browser; i tili Google 3D
   incorporati richiedono una chiave API e un provider a pagamento.

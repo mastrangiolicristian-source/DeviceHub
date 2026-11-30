@@ -112,6 +112,7 @@ PAGE = """<!DOCTYPE html>
     <button class="tools-toggle" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
     <div class="tools-menu" id="tools-menu">
       <button class="theme-toggle" id="theme-toggle" onclick="closeToolsMenu();toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+      <button class="tools-audio" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali">🔔 Audio</button>
       <input id="token" type="password" placeholder="token API" style="width:150px">
       <button onclick="closeToolsMenu();saveToken()">Salva</button>
       <button onclick="closeToolsMenu();refresh()">Aggiorna</button>
@@ -132,6 +133,7 @@ PAGE = """<!DOCTYPE html>
   <span class="emergency-detail" id="eh-detail">&mdash;</span>
   <div class="row emergency-actions">
     <button class="danger" onclick="emergencyBlock()">Blocca motore</button>
+    <button id="eh-horn" onclick="emergencyHorn()">Clacson</button>
     <button id="eh-street" onclick="emergencyStreetView()">Street View</button>
     <button onclick="emergencyTrack()">Tracciato</button>
   </div>
@@ -251,6 +253,10 @@ PAGE = """<!DOCTYPE html>
         </div>
         <div class="row vehicle-actions">
           <button id="vd-street" onclick="openSelectedStreetView()">Street View</button>
+        </div>
+        <div class="row vehicle-actions">
+          <button id="vd-engine" class="danger" onclick="toggleSelectedEngine()">Blocca motore</button>
+          <button id="vd-horn" onclick="hornSelected()">Clacson</button>
         </div>
         <div class="row vehicle-actions" id="vd-manage" hidden>
           <button onclick="editSelectedDevice()">Modifica mezzo</button>
@@ -1142,6 +1148,142 @@ document.addEventListener('keydown', function (event) {
   if (event.key === 'Escape') closeToolsMenu();
 });
 
+// Avvisi dell'operatore: bip con la Web Audio API e messaggio con la Web
+// Speech API, senza dipendenze esterne. Lo stato vale per il browser e per
+// tutta la dashboard; il toggle sta nel menu dei comandi.
+const AUDIO_KEY = 'dh_audio_alerts';
+const ALERT_VOICE_LABELS = {
+  SOS: 'SOS',
+  JAMMING: 'disturbo GPS o GSM',
+  UNPLUG: 'taglio alimentazione',
+  THEFT: 'movimento a motore spento',
+  FUEL_THEFT: 'calo carburante',
+  IGNITION_OUT_OF_HOURS: 'accensione fuori orario',
+  GEOFENCE_CROSS: 'attraversamento del confine',
+  GEOFENCE_ENTER: 'ingresso nell area',
+  GEOFENCE_EXIT: 'uscita dall area'
+};
+let audioAlertsEnabled = true;
+try {
+  if (localStorage.getItem(AUDIO_KEY) === '0') audioAlertsEnabled = false;
+} catch (error) {}
+let audioContext = null;
+let announcedAlertId = null;
+
+function updateAudioToggle() {
+  const button = document.getElementById('audio-toggle');
+  if (!button) return;
+  button.textContent = audioAlertsEnabled ? '🔔 Audio' : '🔇 Audio spento';
+  button.setAttribute('aria-pressed', audioAlertsEnabled ? 'true' : 'false');
+  button.title = audioAlertsEnabled
+    ? 'Avvisi sonori e vocali attivi: clic per silenziarli'
+    : 'Avvisi sonori e vocali spenti: clic per riattivarli';
+}
+
+function ensureAudioContext() {
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return null;
+  if (!audioContext) audioContext = new Ctor();
+  if (audioContext.state === 'suspended') {
+    audioContext.resume().catch(function () {});
+  }
+  return audioContext;
+}
+
+function playToneSequence(frequencies) {
+  const context = ensureAudioContext();
+  if (!context) return;
+  frequencies.forEach(function (frequency, index) {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const start = context.currentTime + index * 0.24;
+    oscillator.type = 'square';
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.2, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.2);
+  });
+}
+
+function playAlertTone(severity) {
+  if (!audioAlertsEnabled) return;
+  playToneSequence(String(severity || '').toUpperCase() === 'CRITICAL'
+    ? [880, 660, 880] : [660, 880]);
+}
+
+function playConfirmTone() {
+  if (!audioAlertsEnabled) return;
+  playToneSequence([520, 780]);
+}
+
+function speakText(text) {
+  if (!audioAlertsEnabled || !text || !('speechSynthesis' in window)) return;
+  try {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'it-IT';
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  } catch (error) {}
+}
+
+function toggleAudioAlerts() {
+  audioAlertsEnabled = !audioAlertsEnabled;
+  try { localStorage.setItem(AUDIO_KEY, audioAlertsEnabled ? '1' : '0'); }
+  catch (error) {}
+  updateAudioToggle();
+  if (audioAlertsEnabled) {
+    playConfirmTone();
+    speakText('Avvisi sonori e vocali attivi');
+  } else if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+// Un allarme e' nuovo solo se il suo id supera quello gia' visto: al primo
+// caricamento gli allarmi storici restano muti, poi CRITICAL e HIGH suonano.
+function announceNewAlerts(alerts) {
+  const list = (alerts || []).filter(function (alert) {
+    return !alert.acknowledged_at;
+  });
+  const maxId = list.reduce(function (max, alert) {
+    return Math.max(max, Number(alert.id) || 0);
+  }, 0);
+  if (announcedAlertId === null) { announcedAlertId = maxId; return; }
+  const fresh = list.filter(function (alert) {
+    const severity = String(alert.severity || '').toUpperCase();
+    return (Number(alert.id) || 0) > announcedAlertId &&
+      (severity === 'CRITICAL' || severity === 'HIGH');
+  }).sort(function (a, b) {
+    return (Number(a.id) || 0) - (Number(b.id) || 0);
+  });
+  announcedAlertId = Math.max(announcedAlertId, maxId);
+  fresh.slice(-3).forEach(function (alert) {
+    const device = devices.find(function (item) { return item.imei === alert.imei; });
+    const plate = device ? vehicleLabel(device)
+      : (alert.plate || alert.imei || 'mezzo sconosciuto');
+    const label = ALERT_VOICE_LABELS[alert.kind] ||
+      String(alert.kind || 'allarme').toLowerCase();
+    const severity = String(alert.severity || '').toUpperCase();
+    playAlertTone(severity);
+    speakText((severity === 'CRITICAL' ? 'Allarme critico ' : 'Allarme ') +
+      label + ' rilevato sul mezzo ' + plate);
+  });
+}
+
+// Conferma vocale dei comandi accettati (blocco motore, clacson).
+function announceCommand(text, imei) {
+  const device = devices.find(function (item) { return item.imei === imei; });
+  const plate = device ? vehicleLabel(device) : imei;
+  playConfirmTone();
+  speakText(text + ' sul mezzo ' + plate);
+}
+
 const QUEUE_KEY = 'dh_pending_ops';
 
 function readQueue() {
@@ -1691,6 +1833,7 @@ function openSelectedStreetView() {
 }
 
 function updateEmergencyHud(alerts) {
+  announceNewAlerts(alerts);
   const hud = document.getElementById('emergency-hud');
   if (!hud) return;
   const critical = (alerts || []).filter(function (alert) {
@@ -1732,6 +1875,10 @@ function dismissEmergencyHud() {
 
 function emergencyBlock() {
   if (emergencyAlert) engineBlock(emergencyAlert.imei, true);
+}
+
+function emergencyHorn() {
+  if (emergencyAlert) horn(emergencyAlert.imei);
 }
 
 function emergencyStreetView() {
@@ -1951,6 +2098,11 @@ function renderVehicleCard() {
   pill.textContent = status.label;
   pill.className = 'status-pill ' + status.key;
   document.getElementById('vd-speed').textContent = Math.round(device.speed || 0) + ' km/h';
+  const engineButton = document.getElementById('vd-engine');
+  if (engineButton) {
+    engineButton.textContent = device.engine_blocked ? 'Sblocca motore' : 'Blocca motore';
+    engineButton.className = device.engine_blocked ? 'ok' : 'danger';
+  }
   const battery = device.battery_voltage;
   document.getElementById('vd-battery').textContent =
     battery !== null && battery !== undefined && battery !== ''
@@ -2301,6 +2453,8 @@ async function engineBlock(imei, block, input, button) {
     const data = await response.json();
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + data.command + ' -> ' + data.device_response, 'okv');
     toast((block ? 'Motore bloccato. Risposta del device: ' : 'Motore sbloccato. Risposta del device: ') + data.device_response, 'okv');
+    announceCommand(block ? 'Blocco motore attivato' : 'Blocco motore disattivato', imei);
+    loadAudit();
     // Il pulsante mostra "✓ Completato" prima che il refresh ridisegni la riga.
     if (button) { triggerActionFeedback(button); setTimeout(refresh, 2000); }
     else { refresh(); }
@@ -2309,6 +2463,41 @@ async function engineBlock(imei, block, input, button) {
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + error.message, 'err');
     toast((block ? 'Blocco' : 'Sblocco') + ' non riuscito: ' + error.message, 'bad');
   }
+}
+
+async function horn(imei, button) {
+  const device = devices.find(function (item) { return item.imei === imei; });
+  const plate = device ? vehicleLabel(device) : imei;
+  const proceed = await askConfirm(
+    'Attivare il clacson?',
+    'Mezzo ' + plate + '. La sirena suona per pochi secondi; i relè del blocco motore restano invariati.',
+    'Attiva'
+  );
+  if (!proceed) return;
+  try {
+    const response = await api('/devices/' + encodeURIComponent(imei) +
+      '/horn?requested_by=dashboard', { method: 'POST' });
+    const data = await response.json();
+    const seconds = Math.round(Number(data.pulse_seconds) || 0);
+    log('CLACSON ' + imei + ': ' + data.command + ' -> ' + data.device_response, 'okv');
+    toast('Clacson attivato' + (seconds > 0 ? ' per ' + seconds + 's' : '') +
+      '. Risposta del device: ' + data.device_response, 'okv');
+    announceCommand('Clacson attivato', imei);
+    if (button) triggerActionFeedback(button);
+    loadAudit();
+  } catch (error) {
+    log('CLACSON ' + imei + ': ' + error.message, 'err');
+    toast('Clacson non attivato: ' + error.message, 'bad');
+  }
+}
+
+function hornSelected() {
+  if (selectedImei) horn(selectedImei);
+}
+
+function toggleSelectedEngine() {
+  const device = devices.find(function (item) { return item.imei === selectedImei; });
+  if (device) engineBlock(device.imei, !device.engine_blocked);
 }
 
 async function activate(imei) {
@@ -5074,6 +5263,10 @@ window.addEventListener('load', function () {
     vehicleCardNarrow = narrow;
     setVehicleCardCollapsed(narrow);
   });
+  updateAudioToggle();
+  // Il primo gesto dell'operatore sblocca l'audio del browser.
+  document.addEventListener('pointerdown', function () { ensureAudioContext(); },
+    { once: true });
   tickClock();
   setInterval(tickClock, 1000);
   showSkeleton();

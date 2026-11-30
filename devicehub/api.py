@@ -32,7 +32,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from . import updates
 from .auth import COOKIE_NAME, read_session, sign_session, verify_password
-from .codec12 import block_allowed, relay_command
+from .codec12 import block_allowed, horn_command, relay_command
 from .config import Settings
 from .dashboard import render_dashboard
 from .theme import custom_bg_url
@@ -124,6 +124,44 @@ def snapshot_view(row: dict) -> dict:
         "verified": digest_ok and signature_ok,
         "report": json.loads(row["payload"]),
     }
+
+
+async def stop_horn(
+    ingest: IngestServer,
+    store: TelemetryStore,
+    imei: str,
+    dout_count: int,
+    ignition_off: bool = False,
+) -> bool:
+    """Spegne la sirena e registra l'esito nell'audit comandi."""
+    command = horn_command(dout_count, on=False, ignition_off=ignition_off)
+    try:
+        response = await ingest.send_command(imei, command)
+    except (DeviceOffline, asyncio.TimeoutError) as exc:
+        store.record_command(imei, "HORN_OFF", command, "system", False, str(exc))
+        return False
+    store.record_command(
+        imei, "HORN_OFF", command, "system", True, f"risposta={response}"
+    )
+    return True
+
+
+async def horn_pulse(
+    ingest: IngestServer,
+    store: TelemetryStore,
+    imei: str,
+    dout_count: int,
+    seconds: float,
+    ignition_off: bool = False,
+) -> None:
+    """Lascia suonare la sirena per `seconds` e poi spegne la terza uscita."""
+    await asyncio.sleep(seconds)
+    await stop_horn(ingest, store, imei, dout_count, ignition_off)
+
+
+# Il task dell'impulso resta referenziato finche' non finisce: senza questo
+# set il garbage collector potrebbe cancellarlo a meta' sirena.
+_horn_tasks: set[asyncio.Task] = set()
 
 
 def create_app(
@@ -1137,6 +1175,78 @@ def create_app(
             "blocked": block,
             "command": command,
             "device_response": response,
+        }
+
+    @app.post("/devices/{imei}/horn")
+    async def horn(
+        imei: str,
+        seconds: float | None = Query(default=None, ge=0, le=60),
+        requested_by: str | None = Query(default=None),
+        user: dict = Depends(current_user),
+    ) -> dict:
+        """Attiva il clacson/sirena (DOUT3) per un impulso breve.
+
+        Il comando lascia invariati i due relè del blocco motore. Con
+        `seconds=0` lo spegnimento avviene subito, altrimenti un task in
+        background lo esegue alla fine dell'impulso. Ogni passaggio finisce
+        nell'audit comandi mostrato nel SOC.
+        """
+        if user["role"] not in CAN_BLOCK:
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        require_device(user, imei)
+        operator = requested_by or user["username"]
+
+        if ingest is None:
+            raise HTTPException(status_code=503, detail="Ingestione non attiva")
+
+        last = store.last_position(imei)
+        ignition_off = bool(last and last.get("ignition") == 0)
+        try:
+            command = horn_command(
+                settings.douts, on=True, ignition_off=ignition_off
+            )
+        except ValueError as exc:
+            detail = str(exc)
+            store.record_command(imei, "HORN", "-", operator, False, detail)
+            raise HTTPException(status_code=409, detail=detail) from exc
+
+        try:
+            response = await asyncio.wait_for(
+                ingest.send_command(imei, command), timeout=15
+            )
+        except DeviceOffline as exc:
+            store.record_command(imei, "HORN", command, operator, False, str(exc))
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except asyncio.TimeoutError as exc:
+            detail = "il device non ha risposto al comando"
+            store.record_command(imei, "HORN", command, operator, False, detail)
+            raise HTTPException(status_code=504, detail=detail) from exc
+
+        delay = settings.horn_seconds if seconds is None else seconds
+        store.record_command(
+            imei,
+            "HORN",
+            command,
+            operator,
+            True,
+            f"impulso {delay:g}s ignition_off={ignition_off} risposta={response}",
+        )
+        if delay <= 0:
+            await stop_horn(ingest, store, imei, settings.douts, ignition_off)
+        else:
+            task = asyncio.create_task(
+                horn_pulse(
+                    ingest, store, imei, settings.douts, delay, ignition_off
+                )
+            )
+            _horn_tasks.add(task)
+            task.add_done_callback(_horn_tasks.discard)
+        return {
+            "status": "success",
+            "imei": imei,
+            "command": command,
+            "device_response": response,
+            "pulse_seconds": delay,
         }
 
     @app.get("/devices/{imei}/commands")

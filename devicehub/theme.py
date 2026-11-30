@@ -776,6 +776,8 @@ DASHBOARD_CSS = BASE_CSS + """
   /* Desktop: i comandi restano in linea; menu e pulsante esistono solo su telefono. */
   .tools-menu { display:contents; }
   .tools-toggle { display:none; }
+  /* Il toggle audio resta compatto in topbar e mostra lo stato con l'icona. */
+  .tools-audio[aria-pressed="false"] { opacity:.72; }
   .topbar .badge, .topbar .sub { white-space:nowrap; }
   /* Data e ora con il solo pallino di stato: il testo resta nel tooltip. */
   .sync-pill {

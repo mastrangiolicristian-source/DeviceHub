@@ -191,6 +191,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_APN` | vuoto | APN della SIM M2M |
 | `DEVICEHUB_CODEC` | `142` (`0x8E`) | 8 = Codec 8, 142 = Codec 8E |
 | `DEVICEHUB_DOUTS` | `3` | uscite digitali del modello (QKIB0 = 3, QJIB0 = 2) |
+| `DEVICEHUB_HORN_SECONDS` | `5` | durata dell'impulso del clacson/sirena su DOUT3 (1-60 s) |
 | `DEVICEHUB_PROFILE` | vuoto | es. `profiles/fmc150.json` |
 | `DEVICEHUB_LOG_IO` | `0` | logga gli AVL ID grezzi: serve a mappare i CAN |
 | `DEVICEHUB_REJECT_UNKNOWN` | `0` | `1` = rifiuta IMEI non abilitati |

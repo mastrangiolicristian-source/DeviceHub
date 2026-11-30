@@ -84,6 +84,8 @@ class Settings:
     douts: int
     company: str
     app_name: str = ""
+    # Durata dell'impulso del clacson/sirena (DOUT3) comandato dalla dashboard.
+    horn_seconds: float = 5.0
     # Sfondo aziendale (white-label): URL dell'immagine dietro il vetro.
     # La classe che accende il livello entra nell'HTML, non arriva dallo script.
     custom_bg_image: str = ""
@@ -231,6 +233,10 @@ class Settings:
             codec=codec,
             # FMC150 QKIB0: 3 uscite (2 relè + sirena). QJIB0: 2.
             douts=int(os.getenv("DEVICEHUB_DOUTS", "3")),
+            # Impulso del clacson/sirena: 1-60 secondi, il default e' 5.
+            horn_seconds=max(
+                1.0, min(60.0, float(os.getenv("DEVICEHUB_HORN_SECONDS", "5")))
+            ),
             company=company,
             app_name=app_name or company,
             custom_bg_image=_env(
