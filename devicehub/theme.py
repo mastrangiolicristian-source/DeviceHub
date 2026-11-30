@@ -1295,6 +1295,14 @@ DASHBOARD_CSS = BASE_CSS + """
     background:var(--control); color:var(--muted);
     border:1px solid var(--glass-line); box-shadow:none; cursor:pointer;
   }
+  /* Chiusura totale: solo su telefono, come il pulsante di compressione. */
+  .vehicle-close {
+    display:none; align-items:center; justify-content:center;
+    flex:0 0 auto; width:32px; height:32px; padding:0; border-radius:10px;
+    background:var(--control); color:var(--muted);
+    border:1px solid var(--glass-line); box-shadow:none; cursor:pointer;
+    font-size:18px; line-height:1;
+  }
   .vehicle-collapse span {
     width:9px; height:9px; margin-top:-3px;
     border-right:2px solid currentColor; border-bottom:2px solid currentColor;
@@ -1880,6 +1888,84 @@ DASHBOARD_CSS = BASE_CSS + """
     .kpi .value { font-size:21px; }
     .dock { bottom:8px; max-width:98vw; padding:6px 8px; }
     .dock button { padding:6px 10px; font-size:11px; }
+  }
+  /* Telefono stretto (<=640px): mappa alta e comandi confinati ai bordi.
+     La scheda mezzo resta una barra compatta, chiudibile del tutto con la
+     ×; zoom e attribuzione salgono in colonna sul bordo destro. Il centro
+     della mappa resta libero per marker, pan e HUD degli allarmi. */
+  @media (max-width:640px) {
+    /* L'altezza lascia fuori topbar e dock: cosi' i controlli in basso
+       restano cliccabili senza scrollare la pagina. */
+    .map-shell, body.map-mode .map-shell {
+      height:calc(100vh - 292px) !important;
+      height:calc(100dvh - 292px) !important;
+      min-height:360px;
+    }
+    .map-search-panel {
+      top:8px; left:8px; right:8px; padding:5px 10px; border-radius:12px;
+    }
+    .map-search-panel input { font-size:12px; padding:4px 0; }
+    .map-count { font-size:10px; padding:2px 6px; }
+    /* Striscia flotta a una riga: targa e stato, IMEI nascosto. */
+    .device-sidebar {
+      top:50px; left:8px; right:8px; padding:4px 6px; border-radius:12px;
+    }
+    .device-sidebar .device-list { gap:4px; }
+    .device-sidebar .device-item {
+      min-width:0; padding:5px 8px; gap:6px; border-radius:10px;
+    }
+    .device-sidebar .device-item small { display:none; }
+    .device-sidebar .device-main strong { font-size:12px; }
+    .device-sidebar .status-text { font-size:8px; letter-spacing:0; }
+    /* Barra mezzo: 40px circa, subito sopra i controlli. */
+    .vehicle-card {
+      left:8px; right:8px; bottom:50px; padding:6px 10px;
+      border-radius:14px; max-height:calc(100% - 210px);
+    }
+    .vehicle-card.collapsed { overflow:hidden; }
+    .vehicle-card.collapsed .vehicle-model { display:none; }
+    .vehicle-card .vehicle-head { gap:6px; }
+    .vehicle-collapse, .vehicle-close {
+      width:28px; height:28px; border-radius:8px;
+    }
+    .vehicle-close { display:inline-flex; }
+    .vehicle-plate { font-size:16px; line-height:1.1; }
+    .vehicle-card .vehicle-head .status-pill { font-size:8.5px; padding:4px 7px; }
+    .vehicle-card:not(.collapsed) { padding:10px 12px 8px; }
+    /* Chiusura totale: la scheda sparisce finche' non si riseleziona un mezzo. */
+    .vehicle-card.closed { display:none; }
+    .map-controls {
+      left:8px; right:8px; bottom:8px; padding:3px 6px; gap:5px;
+      border-radius:12px; min-height:34px;
+    }
+    .map-controls button {
+      min-height:26px; padding:3px 8px; font-size:10px; border-radius:8px;
+    }
+    .map-controls a { font-size:10px; }
+    /* Zoom e attribuzione in colonna sul bordo destro, sopra la barra
+       del mezzo: non invadono il centro della mappa. */
+    .map-shell .leaflet-bottom.leaflet-right {
+      left:auto; right:8px; bottom:96px; width:auto;
+      display:flex; flex-direction:column; align-items:flex-end; gap:4px;
+    }
+    .map-shell .leaflet-control-zoom { margin:0; order:1; }
+    .map-shell .leaflet-control-zoom a {
+      width:28px; height:28px; line-height:28px; font-size:15px;
+    }
+    .map-shell .leaflet-control-attribution {
+      margin:0; order:2; max-width:calc(100vw - 120px);
+      font-size:8px; line-height:1.2; padding:1px 4px;
+    }
+    .map-under { padding:0 10px 150px; }
+    /* HUD allarmi al centro: non copre barra mezzo ne' controlli. */
+    .emergency-hud {
+      top:50%; bottom:auto; transform:translate(-50%,-50%);
+      width:calc(100vw - 24px); padding:12px 14px; border-radius:18px;
+      animation:none;
+    }
+    .emergency-hud strong { font-size:16px; }
+    .emergency-detail { font-size:11px; }
+    .emergency-actions { margin-top:8px; }
   }
   @media (prefers-reduced-motion:reduce) {
     .map-glass, .kpi, button, .photo img, .device-item { transition:none; animation:none; }

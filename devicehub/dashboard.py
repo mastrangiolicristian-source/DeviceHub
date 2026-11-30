@@ -228,6 +228,9 @@ PAGE = """<!DOCTYPE html>
                   onclick="toggleVehicleCard(event)" aria-expanded="true"
                   aria-controls="vehicle-detail" aria-label="Comprimi scheda mezzo"
                   title="Comprimi scheda mezzo"><span aria-hidden="true"></span></button>
+          <button type="button" class="vehicle-close" id="vehicle-close"
+                  onclick="closeVehicleCard(event)" aria-label="Chiudi scheda mezzo"
+                  title="Chiudi scheda mezzo">&times;</button>
         </div>
         <div class="vehicle-detail" id="vehicle-detail">
         <div class="vehicle-grid">
@@ -253,6 +256,7 @@ PAGE = """<!DOCTYPE html>
         </div>
       </aside>
       <div class="map-glass map-controls">
+        <button type="button" id="map-center" onclick="centerSelected()">Centra</button>
         <button onclick="clearTrack()">Pulisci traccia</button>
         <button onclick="openGoogleMap()">Google</button>
         <button id="map-toggle" style="display:none" onclick="toggleMapTracks()">Mostra tracce</button>
@@ -1382,6 +1386,8 @@ function ensureMap() {
   map = L.map('map', { zoomControl: false }).setView([42.5, 12.5], 6);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   map.on('click', function (event) {
+    // Tap fuori dalla scheda: su telefono la scheda aperta si ricompatta.
+    if (mapIsNarrow()) setVehicleCardCollapsed(true);
     if (geofenceDrawing) {
       addGeofencePoint(event.latlng);
       return;
@@ -1866,6 +1872,8 @@ function setVehicleCardCollapsed(collapsed) {
   const card = document.getElementById('vehicle-card');
   if (!card) return;
   card.classList.toggle('collapsed', !!collapsed);
+  // Riaprire o tornare al desktop annulla anche la chiusura totale.
+  if (!collapsed) card.classList.remove('closed');
   const toggle = document.getElementById('vehicle-collapse');
   if (!toggle) return;
   toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
@@ -1880,6 +1888,17 @@ function toggleVehicleCard(event) {
   const card = document.getElementById('vehicle-card');
   if (!card) return;
   setVehicleCardCollapsed(!card.classList.contains('collapsed'));
+}
+
+// Chiusura totale su telefono: la barra sparisce e torna solo quando si
+// riseleziona un mezzo (tap sull'elenco o sul marker).
+function closeVehicleCard(event) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  if (!mapIsNarrow()) return;
+  const card = document.getElementById('vehicle-card');
+  if (!card) return;
+  setVehicleCardCollapsed(true);
+  card.classList.add('closed');
 }
 
 // Lo stato parte compresso anche nell'HTML: qui si allinea alla larghezza
@@ -1992,6 +2011,13 @@ async function loadMapAlerts() {
 
 function selectVehicle(imei) {
   selectedImei = imei;
+  // Su telefono la scheda torna visibile ma compatta; sul desktop resta
+  // aperta come prima.
+  if (mapIsNarrow()) {
+    setVehicleCardCollapsed(true);
+    const card = document.getElementById('vehicle-card');
+    if (card) card.classList.remove('closed');
+  }
   renderDeviceSidebar();
   renderVehicleCard();
   updateMarkerSelection();
