@@ -368,6 +368,18 @@ BASE_CSS = TOKENS + """
   }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .empty { color:var(--muted); padding:14px 0; }
+  /* Barra rapida del report: ultimo snapshot chiuso, senza aprire la tabella. */
+  .report-quick {
+    display:flex; align-items:center; justify-content:space-between;
+    gap:10px; flex-wrap:wrap; margin:0; padding:10px 12px;
+    border-radius:16px; background:var(--accent-soft);
+    border:1px solid var(--accent-line);
+  }
+  .report-quick[hidden] { display:none; }
+  .report-quick-label { font-size:11.5px; color:var(--muted); }
+  .report-quick-label strong { color:var(--text); font-size:13px; }
+  .report-quick-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .report-quick-actions button { min-height:36px; }
   #log {
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px;
     white-space:pre-wrap; max-height:230px; overflow:auto; color:var(--muted);
@@ -762,6 +774,28 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
   .topbar .badge, .topbar .sub { white-space:nowrap; }
+  /* Data, ora e freschezza dei dati: cifre tabulari, nessun salto. */
+  .sync-pill {
+    display:flex; flex-direction:column; gap:2px; align-items:flex-end;
+    padding:5px 12px; border-radius:16px; min-width:0;
+    background:var(--surface); border:1px solid var(--glass-line);
+  }
+  .sync-clock {
+    font-size:12.5px; font-weight:700; color:var(--text);
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .sync-state {
+    display:flex; align-items:center; gap:6px; font-size:10px;
+    color:var(--muted); white-space:nowrap;
+  }
+  .sync-dot {
+    width:7px; height:7px; flex:0 0 7px; border-radius:50%;
+    background:var(--muted);
+  }
+  .sync-pill.ok .sync-dot { background:#34c759; box-shadow:0 0 10px rgba(52,199,89,.55); }
+  .sync-pill.warn .sync-dot { background:#ff9f0a; box-shadow:0 0 10px rgba(255,159,10,.55); }
+  .sync-pill.bad .sync-dot { background:#ff453a; box-shadow:0 0 10px rgba(255,69,58,.55); }
+  body.dark .sync-pill { background:rgba(255,255,255,.06); }
 
   /* Sidebar */
   .sidebar {
@@ -1270,7 +1304,7 @@ DASHBOARD_CSS = BASE_CSS + """
     border-right:2px solid currentColor; border-bottom:2px solid currentColor;
     transform:rotate(45deg); transition:transform .2s ease;
   }
-  .vehicle-card.expanded .vehicle-collapse span {
+  .vehicle-card:not(.collapsed) .vehicle-collapse span {
     margin-top:2px; transform:rotate(-135deg);
   }
   .vehicle-plate {
@@ -1316,6 +1350,8 @@ DASHBOARD_CSS = BASE_CSS + """
     color:var(--text); font-weight:500;
   }
   .vehicle-actions { margin-top:12px; flex-wrap:nowrap; }
+  /* Il blocco azioni si nasconde con l'attributo, senza display inline. */
+  .vehicle-card .vehicle-actions[hidden] { display:none; }
   .vehicle-actions button {
     flex:1; min-height:38px; padding:6px 8px; border-radius:12px;
     font-size:11px; font-weight:700;
@@ -1642,8 +1678,15 @@ DASHBOARD_CSS = BASE_CSS + """
     .topbar { padding:10px 14px; gap:10px; }
     .topbar .brand-badge, .topbar #who { display:none; }
     .topbar #token { width:110px; }
-    /* Mappa mobile: altezza esplicita, cosi' i pannelli non la coprono e
-       Leaflet non misura un contenitore collassato. */
+    /* Data e ora su una riga piena, sotto i comandi. */
+    .sync-pill {
+      order:3; flex:1 1 100%; width:100%;
+      flex-direction:row; align-items:center; justify-content:space-between;
+      padding:5px 10px; border-radius:12px;
+    }
+    .sync-clock { font-size:12px; }
+    /* Mappa mobile: un solo breakpoint (900px) per altezza, scheda mezzo,
+       controlli e widget Leaflet, cosi' le regole non si sovrappongono. */
     .map-shell {
       height:350px !important; min-height:50vh; width:100%;
       margin:0 0 8px;
@@ -1673,13 +1716,14 @@ DASHBOARD_CSS = BASE_CSS + """
       border-radius:18px; overflow-y:auto; overscroll-behavior:contain;
       z-index:1001;
     }
-    .vehicle-card.expanded { padding:12px 14px 10px; }
+    .vehicle-card:not(.collapsed) { padding:12px 14px 10px; }
     .vehicle-card .vehicle-head { align-items:center; gap:8px; cursor:pointer; }
+    .vehicle-card:not(.collapsed) .vehicle-head { cursor:default; }
     .vehicle-card .vehicle-head .status-pill { margin-left:auto; }
     .vehicle-collapse { display:inline-flex; }
-    /* Chiusa: la barra mostra solo targa, stato e freccia. */
-    .vehicle-card:not(.expanded) .vehicle-model,
-    .vehicle-card:not(.expanded) .vehicle-detail { display:none; }
+    /* Unica classe di stato: .collapsed chiude la scheda nella barra. */
+    .vehicle-card.collapsed .vehicle-model,
+    .vehicle-card.collapsed .vehicle-detail { display:none; }
     .vehicle-plate { font-size:20px; }
     /* L'indirizzo resta nella scheda desktop: qui la mappa lo mostra gia'. */
     .vehicle-address { display:none; }
@@ -1719,6 +1763,87 @@ DASHBOARD_CSS = BASE_CSS + """
       margin:0; order:1; font-size:9px; line-height:1.2; padding:1px 5px;
     }
     .map-under { padding:0 10px 110px; }
+    /* SOC: filtri rapidi scorrevoli e allarmi come schede leggibili. */
+    .soc-filters {
+      display:flex; gap:6px; margin:10px 0 2px; padding-bottom:2px;
+      overflow-x:auto; scrollbar-width:none;
+    }
+    .soc-filters::-webkit-scrollbar { display:none; }
+    .soc-chip {
+      flex:0 0 auto; display:inline-flex; align-items:center; gap:6px;
+      min-height:34px; padding:6px 11px; border-radius:999px;
+      font-size:11px; font-weight:700; white-space:nowrap;
+      background:var(--control); color:var(--text);
+      border:1px solid var(--glass-line); box-shadow:none;
+    }
+    .soc-chip.active {
+      background:var(--accent); color:var(--accent-ink);
+      border-color:var(--accent-line);
+    }
+    .soc-chip-count {
+      min-width:18px; padding:0 5px; border-radius:999px;
+      background:rgba(0,0,0,.1); font-size:10px; text-align:center;
+    }
+    .soc-chip.active .soc-chip-count { background:rgba(255,255,255,.28); }
+    #soc-table thead { display:none; }
+    #soc-table, #soc-table tbody { display:block; width:100%; }
+    #soc-table tr {
+      display:block; margin-bottom:8px; padding:10px 12px;
+      border-radius:16px; background:var(--surface);
+      border:1px solid var(--glass-line);
+    }
+    #soc-table tr:hover { background:var(--surface); }
+    #soc-table td {
+      display:flex; gap:10px; justify-content:space-between; align-items:baseline;
+      padding:3px 0; border:0; font-size:12px;
+    }
+    #soc-table td::before {
+      content:attr(data-label); flex:0 0 84px;
+      font-size:9px; font-weight:700; letter-spacing:.07em;
+      text-transform:uppercase; color:var(--muted);
+    }
+    #soc-table td[data-label="Dettaglio"] { align-items:flex-start; flex-wrap:wrap; }
+    #soc-table td.soc-actions { display:block; padding-top:8px; }
+    #soc-table td.soc-actions::before { display:none; }
+    #soc-table .soc-actions-row {
+      display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
+    }
+    #soc-table .soc-actions-row > * {
+      width:100%; min-height:40px; display:inline-flex;
+      align-items:center; justify-content:center; text-align:center;
+      font-size:11.5px;
+    }
+    /* Report ESG: barra rapida e righe snapshot come schede con pulsanti grandi. */
+    .report-quick { align-items:stretch; }
+    .report-quick-actions { width:100%; }
+    .report-quick-actions button { flex:1 1 0; min-height:42px; font-size:12px; }
+    #snap-table thead { display:none; }
+    #snap-table, #snap-table tbody { display:block; width:100%; }
+    #snap-table tr {
+      display:block; margin-bottom:10px; padding:10px 12px;
+      border-radius:16px; background:var(--surface);
+      border:1px solid var(--glass-line);
+    }
+    #snap-table tr:hover { background:var(--surface); }
+    #snap-table td {
+      display:flex; gap:10px; justify-content:space-between;
+      padding:3px 0; border:0; font-size:12px;
+    }
+    #snap-table td::before {
+      content:attr(data-label); flex:0 0 78px;
+      font-size:9px; font-weight:700; letter-spacing:.07em;
+      text-transform:uppercase; color:var(--muted);
+    }
+    #snap-table td.snap-actions { display:block; padding-top:8px; }
+    #snap-table td.snap-actions::before { display:none; }
+    #snap-table .snap-actions-row {
+      display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
+    }
+    #snap-table .snap-actions-row > * {
+      width:100%; min-height:40px; display:inline-flex;
+      align-items:center; justify-content:center; text-align:center;
+      font-size:11.5px;
+    }
     body.history-mode .device-sidebar,
     body.history-mode .map-search-panel { display:none; }
     body.history-mode .leaflet-control-zoom { display:none; }

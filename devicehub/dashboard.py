@@ -102,6 +102,13 @@ PAGE = """<!DOCTYPE html>
     </div>
   </div>
   <div class="tools">
+    <div class="sync-pill" id="sync-pill" title="Data, ora e ultimo aggiornamento della flotta">
+      <span class="sync-clock" id="sync-clock">--/--/---- - --:--:--</span>
+      <span class="sync-state" id="sync-state" aria-live="polite">
+        <span class="sync-dot" aria-hidden="true"></span>
+        <span id="sync-state-text">In attesa del primo aggiornamento</span>
+      </span>
+    </div>
     <span class="brand-badge">FleetHUD</span>
     <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
     <span id="vertical-badge" class="badge on" style="display:none"></span>
@@ -213,7 +220,7 @@ PAGE = """<!DOCTYPE html>
         </div>
         <div id="device-list" class="device-list"></div>
       </aside>
-      <aside class="map-glass vehicle-card" id="vehicle-card">
+      <aside class="map-glass vehicle-card collapsed" id="vehicle-card">
         <div class="vehicle-head" id="vehicle-head" onclick="toggleVehicleCard()">
           <div class="vehicle-ident">
             <div class="vehicle-plate" id="vd-plate">—</div>
@@ -242,7 +249,7 @@ PAGE = """<!DOCTYPE html>
         <div class="row vehicle-actions">
           <button id="vd-street" onclick="openSelectedStreetView()">Street View</button>
         </div>
-        <div class="row vehicle-actions" id="vd-manage" style="display:none">
+        <div class="row vehicle-actions" id="vd-manage" hidden>
           <button onclick="editSelectedDevice()">Modifica mezzo</button>
           <button class="danger" onclick="deleteSelectedDevice()">Elimina mezzo</button>
         </div>
@@ -414,6 +421,13 @@ PAGE = """<!DOCTYPE html>
 
   <section id="tab-esg" class="tab">
     <div class="tab-inner">
+      <div class="report-quick" id="report-quick" hidden>
+        <div class="report-quick-label">Ultimo report <strong id="report-quick-period">&mdash;</strong></div>
+        <div class="report-quick-actions">
+          <button class="ok" onclick="openLatestSnapshotReport()">Apri report</button>
+          <button onclick="downloadLatestSnapshotPdf()">Scarica PDF</button>
+        </div>
+      </div>
       <div class="kpis">
         <div class="kpi"><div class="label">Km nel periodo</div><div class="value" id="esg-km">0</div></div>
         <div class="kpi"><div class="label">Litri stimati</div><div class="value" id="esg-liters">0</div></div>
@@ -453,8 +467,8 @@ PAGE = """<!DOCTYPE html>
             <button onclick="loadSnapshots()">Aggiorna</button>
           </div>
         </div>
-        <div class="scroll" style="margin-top:10px"><table>
-          <thead><tr><th>Periodo</th><th>Creato</th><th>Da</th><th>Impronta</th><th></th></tr></thead>
+        <div class="scroll" style="margin-top:10px"><table id="snap-table">
+          <thead><tr><th>Periodo</th><th>Creato</th><th>Da</th><th>Impronta</th><th>Report</th></tr></thead>
           <tbody id="snap-body"></tbody>
         </table></div>
         <div class="sub" id="snap-note" style="margin-top:8px"></div>
@@ -745,12 +759,24 @@ PAGE = """<!DOCTYPE html>
             <button onclick="loadAlerts()">Aggiorna</button>
           </div>
         </div>
-        <div class="scroll" style="margin-top:10px"><table>
+        <div class="soc-filters" id="soc-filters" role="group" aria-label="Filtri rapidi allarmi">
+          <button type="button" class="soc-chip active" data-soc-filter="all" aria-pressed="true"
+                  onclick="setSocFilter('all')">Tutti <span class="soc-chip-count" data-soc-count="all">0</span></button>
+          <button type="button" class="soc-chip" data-soc-filter="critical" aria-pressed="false"
+                  onclick="setSocFilter('critical')">Critici <span class="soc-chip-count" data-soc-count="critical">0</span></button>
+          <button type="button" class="soc-chip" data-soc-filter="sos" aria-pressed="false"
+                  onclick="setSocFilter('sos')">SOS <span class="soc-chip-count" data-soc-count="sos">0</span></button>
+          <button type="button" class="soc-chip" data-soc-filter="jamming" aria-pressed="false"
+                  onclick="setSocFilter('jamming')">Jamming <span class="soc-chip-count" data-soc-count="jamming">0</span></button>
+          <button type="button" class="soc-chip" data-soc-filter="hours" aria-pressed="false"
+                  onclick="setSocFilter('hours')">Fuori orario <span class="soc-chip-count" data-soc-count="hours">0</span></button>
+        </div>
+        <div class="scroll" style="margin-top:4px"><table id="soc-table">
           <thead><tr><th>#</th><th>Ora</th><th>Mezzo</th><th>Tipo</th><th>Gravita</th>
           <th>Dettaglio</th><th>Presa in carico</th></tr></thead>
           <tbody id="soc-body"></tbody>
         </table></div>
-        <div class="empty" id="soc-empty" style="display:none">Nessun allarme aperto.</div>
+        <div class="empty" id="soc-empty" hidden>Nessun allarme aperto.</div>
       </div>
       <div class="panel">
         <h2>Audit comandi</h2>
@@ -1560,7 +1586,7 @@ async function deleteDevice(imei) {
       document.getElementById('vd-plate').textContent = '\u2014';
       document.getElementById('vd-model').textContent = 'Seleziona un mezzo';
       const manage = document.getElementById('vd-manage');
-      if (manage) manage.style.display = 'none';
+      if (manage) manage.hidden = true;
     }
     if (followImei === imei) followImei = null;
     toast('Mezzo eliminato', 'okv');
@@ -1833,19 +1859,20 @@ function loadVehicleAddress(device) {
 }
 
 // Scheda mezzo: su schermo stretto si comprime in una barra (targa e stato)
-// per lasciare la mappa libera; su desktop resta sempre aperta.
+// per lasciare la mappa libera; su desktop resta sempre aperta. Lo stato e'
+// una sola classe, .collapsed, applicata qui e letta soltanto dal CSS.
 function mapIsNarrow() {
   return !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
 }
 
-function setVehicleCardExpanded(expanded) {
+function setVehicleCardCollapsed(collapsed) {
   const card = document.getElementById('vehicle-card');
   if (!card) return;
-  card.classList.toggle('expanded', !!expanded);
+  card.classList.toggle('collapsed', !!collapsed);
   const toggle = document.getElementById('vehicle-collapse');
   if (!toggle) return;
-  toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-  const label = expanded ? 'Comprimi scheda mezzo' : 'Espandi scheda mezzo';
+  toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  const label = collapsed ? 'Espandi scheda mezzo' : 'Comprimi scheda mezzo';
   toggle.setAttribute('aria-label', label);
   toggle.title = label;
 }
@@ -1855,8 +1882,13 @@ function toggleVehicleCard(event) {
   if (!mapIsNarrow()) return;
   const card = document.getElementById('vehicle-card');
   if (!card) return;
-  setVehicleCardExpanded(!card.classList.contains('expanded'));
+  setVehicleCardCollapsed(!card.classList.contains('collapsed'));
 }
+
+// Lo stato parte compresso anche nell'HTML: qui si allinea alla larghezza
+// prima del primo paint, cosi' il desktop non vede mai la barra.
+let vehicleCardNarrow = mapIsNarrow();
+setVehicleCardCollapsed(vehicleCardNarrow);
 
 function renderVehicleCard() {
   const device = devices.find(function (item) { return item.imei === selectedImei; });
@@ -1883,7 +1915,7 @@ function renderVehicleCard() {
   }
   document.getElementById('vd-signal').textContent = signal;
   const manage = document.getElementById('vd-manage');
-  if (manage) manage.style.display = canManageFleet() ? '' : 'none';
+  if (manage) manage.hidden = !canManageFleet();
   updateFollowButton(device);
   loadVehicleAddress(device);
   const street = document.getElementById('vd-street');
@@ -2105,6 +2137,59 @@ async function renderCharts() {
   }
 }
 
+// Indicatore in testata: data e ora corrente, piu' la freschezza dei dati.
+let lastSyncAt = null;
+let lastSyncError = false;
+
+function syncTwo(value) {
+  return String(value).padStart(2, '0');
+}
+
+function syncStamp(date) {
+  return syncTwo(date.getHours()) + ':' + syncTwo(date.getMinutes()) + ':' +
+    syncTwo(date.getSeconds());
+}
+
+function renderSyncState(now) {
+  const clock = document.getElementById('sync-clock');
+  if (clock) {
+    clock.textContent = syncTwo(now.getDate()) + '/' + syncTwo(now.getMonth() + 1) + '/' +
+      now.getFullYear() + ' - ' + syncStamp(now);
+  }
+  const pill = document.getElementById('sync-pill');
+  const label = document.getElementById('sync-state-text');
+  if (!pill || !label) return;
+  pill.classList.remove('ok', 'warn', 'bad');
+  if (!lastSyncAt) {
+    pill.classList.add(lastSyncError ? 'bad' : 'warn');
+    label.textContent = lastSyncError
+      ? 'Aggiornamento non riuscito'
+      : 'In attesa del primo aggiornamento';
+    return;
+  }
+  const stamp = syncStamp(lastSyncAt);
+  if (lastSyncError) {
+    pill.classList.add('bad');
+    label.textContent = 'Tentativo non riuscito \u00b7 dati ' + stamp;
+  } else if (now.getTime() - lastSyncAt.getTime() > 90000) {
+    pill.classList.add('warn');
+    label.textContent = 'Ultimo aggiornamento ' + stamp;
+  } else {
+    pill.classList.add('ok');
+    label.textContent = 'Sincronizzato \u00b7 ' + stamp;
+  }
+}
+
+function tickClock() {
+  renderSyncState(new Date());
+}
+
+function markSync(ok) {
+  lastSyncError = !ok;
+  if (ok) lastSyncAt = new Date();
+  renderSyncState(new Date());
+}
+
 async function refresh() {
   try {
     const response = await api('/devices');
@@ -2112,8 +2197,10 @@ async function refresh() {
     devices = payload.devices;
     renderAll();
     renderVerticalDashboard();
+    markSync(true);
   } catch (error) {
     log('lettura dispositivi: ' + error.message, 'err');
+    markSync(false);
   }
   try {
     const alerts = await (await api('/alerts?open_only=true&limit=100')).json();
@@ -2676,33 +2763,70 @@ function alertPosition(alert) {
   return { lat: null, lon: null, privacy: false };
 }
 
-async function loadAlerts() {
-  const openOnly = document.getElementById('soc-open').checked;
-  try {
-    const response = await api('/alerts?open_only=' + openOnly + '&limit=100');
-    const payload = await response.json();
-    const sideSoc = document.getElementById('side-soc-count');
-    if (sideSoc) {
-      sideSoc.textContent = payload.alerts.filter(function (alert) {
-        return !alert.acknowledged_at;
-      }).length;
-    }
-    const body = document.getElementById('soc-body');
-    body.textContent = '';
-    payload.alerts.forEach(function (alert) {
-      const position = alertPosition(alert);
-      const health = alert.acknowledged_at
-        ? el('span', { class: 'muted', text: alert.acknowledged_by || 'preso in carico' })
-        : el('button', { class: 'ok tiny', text: 'Prendi in carico',
-                        onclick: function () { ackAlert(alert.id); } });
-      body.appendChild(el('tr', {}, [
-        el('td', { class: 'muted', text: '#' + alert.id }),
-        el('td', { class: 'muted', text: String(alert.created_at || '').replace('T', ' ') }),
-        el('td', { text: alert.plate || alert.imei }),
-        el('td', { text: alertKindLabel(alert.kind) }),
-        el('td', {}, [el('span', { class: 'badge warn', text: alert.severity })]),
-        el('td', { text: alert.detail || '' }),
-        el('td', {}, [el('div', { class: 'row', style: 'gap:6px' }, [
+// SOC: gli allarmi restano in memoria cosi' i filtri rapidi non richiedono
+// una nuova chiamata; il server viene interrogato solo da loadAlerts().
+const SOC_CRITICAL_KINDS = [
+  'SOS', 'JAMMING', 'THEFT', 'UNPLUG', 'FUEL_THEFT', 'IGNITION_OUT_OF_HOURS'
+];
+
+const SOC_FILTERS = {
+  all: function () { return true; },
+  critical: function (alert) { return socIsCritical(alert); },
+  sos: function (alert) { return alert.kind === 'SOS'; },
+  jamming: function (alert) { return alert.kind === 'JAMMING'; },
+  hours: function (alert) { return alert.kind === 'IGNITION_OUT_OF_HOURS'; }
+};
+
+const SOC_SEVERITY_CLASS = { CRITICAL: 'bad', HIGH: 'warn', MEDIUM: 'warn', LOW: 'off' };
+
+let socAlerts = [];
+let socFilter = 'all';
+
+function socIsCritical(alert) {
+  if (String(alert.severity || '').toUpperCase() === 'CRITICAL') return true;
+  return SOC_CRITICAL_KINDS.indexOf(String(alert.kind || '')) !== -1;
+}
+
+function socSeverityBadge(alert) {
+  const severity = String(alert.severity || '').toUpperCase() || 'INFO';
+  return el('span', { class: 'badge ' + (SOC_SEVERITY_CLASS[severity] || 'off'),
+                      text: severity });
+}
+
+function setSocFilter(key) {
+  socFilter = SOC_FILTERS[key] ? key : 'all';
+  document.querySelectorAll('[data-soc-filter]').forEach(function (chip) {
+    const active = chip.getAttribute('data-soc-filter') === socFilter;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  renderSocAlerts();
+}
+
+function renderSocAlerts() {
+  const body = document.getElementById('soc-body');
+  if (!body) return;
+  body.textContent = '';
+  document.querySelectorAll('[data-soc-count]').forEach(function (node) {
+    const test = SOC_FILTERS[node.getAttribute('data-soc-count')] || SOC_FILTERS.all;
+    node.textContent = socAlerts.filter(test).length;
+  });
+  const alerts = socAlerts.filter(SOC_FILTERS[socFilter] || SOC_FILTERS.all);
+  alerts.forEach(function (alert) {
+    const position = alertPosition(alert);
+    const health = alert.acknowledged_at
+      ? el('span', { class: 'muted', text: alert.acknowledged_by || 'preso in carico' })
+      : el('button', { class: 'ok tiny soc-ack', text: 'Prendi in carico',
+                      onclick: function () { ackAlert(alert.id); } });
+    body.appendChild(el('tr', {}, [
+      el('td', { class: 'muted', 'data-label': '#', text: '#' + alert.id }),
+      el('td', { class: 'muted', 'data-label': 'Ora', text: String(alert.created_at || '').replace('T', ' ') }),
+      el('td', { 'data-label': 'Mezzo', text: alert.plate || alert.imei }),
+      el('td', { 'data-label': 'Tipo', text: alertKindLabel(alert.kind) }),
+      el('td', { 'data-label': 'Gravita' }, [socSeverityBadge(alert)]),
+      el('td', { 'data-label': 'Dettaglio', text: alert.detail || '' }),
+      el('td', { class: 'soc-actions', 'data-label': 'Presa in carico' }, [
+        el('div', { class: 'row soc-actions-row' }, [
           health,
           hasCoordinates(position.lat, position.lon)
             ? el('a', { class: 'tiny', href: streetViewUrl(position.lat, position.lon),
@@ -2711,10 +2835,35 @@ async function loadAlerts() {
               ? el('span', { class: 'muted', text: position.privacy
                   ? 'posizione oscurata (privacy)' : 'posizione non disponibile' })
               : ''
-        ])])
-      ]));
-    });
-    document.getElementById('soc-empty').style.display = payload.count ? 'none' : 'block';
+        ])
+      ])
+    ]));
+  });
+  const empty = document.getElementById('soc-empty');
+  if (empty) {
+    empty.hidden = alerts.length > 0;
+    if (alerts.length === 0) {
+      const openOnly = document.getElementById('soc-open').checked;
+      empty.textContent = socAlerts.length
+        ? 'Nessun allarme con questo filtro.'
+        : (openOnly ? 'Nessun allarme aperto.' : 'Nessun allarme.');
+    }
+  }
+}
+
+async function loadAlerts() {
+  const openOnly = document.getElementById('soc-open').checked;
+  try {
+    const response = await api('/alerts?open_only=' + openOnly + '&limit=100');
+    const payload = await response.json();
+    socAlerts = payload.alerts || [];
+    const sideSoc = document.getElementById('side-soc-count');
+    if (sideSoc) {
+      sideSoc.textContent = socAlerts.filter(function (alert) {
+        return !alert.acknowledged_at;
+      }).length;
+    }
+    renderSocAlerts();
   } catch (error) {
     log('allarmi: ' + error.message, 'err');
   }
@@ -3119,29 +3268,53 @@ async function createSnapshot() {
   }
 }
 
+// Ultimo report chiuso: la barra rapida resta a portata di pollice su mobile.
+let latestSnapshot = null;
+
+function openLatestSnapshotReport() {
+  if (!latestSnapshot) return;
+  window.open('/report/' + latestSnapshot.id, '_blank', 'noopener');
+}
+
+function downloadLatestSnapshotPdf() {
+  if (!latestSnapshot) return;
+  window.open('/esg/snapshots/' + latestSnapshot.id + '/pdf', '_blank', 'noopener');
+}
+
 async function loadSnapshots() {
   try {
     const response = await api('/esg/snapshots');
     const payload = await response.json();
     const body = document.getElementById('snap-body');
     body.textContent = '';
+    const latest = payload.snapshots[0] || null;
+    latestSnapshot = latest;
+    const quick = document.getElementById('report-quick');
+    if (quick) quick.hidden = !latest;
+    const quickPeriod = document.getElementById('report-quick-period');
+    if (quickPeriod) quickPeriod.textContent = latest ? latest.period : '\\u2014';
     payload.snapshots.forEach(function (snap) {
+      const label = 'report ' + snap.period;
       body.appendChild(el('tr', {}, [
-        el('td', { text: snap.period }),
-        el('td', { class: 'muted', text: String(snap.created_at || '').replace('T', ' ') }),
-        el('td', { class: 'muted', text: snap.created_by || '\\u2014' }),
-        el('td', {}, [el('code', { text: snap.digest.slice(0, 12) + '...' })]),
-        el('td', {}, [
-          el('button', { class: 'tiny', text: 'Report',
-            onclick: function () { window.open('/report/' + snap.id, '_blank'); } }),
-          el('button', { class: 'tiny', text: 'PDF',
-            onclick: function () { window.open('/esg/snapshots/' + snap.id + '/pdf', '_blank'); } }),
-          el('button', { class: 'tiny', text: 'Verifica',
-            onclick: function () { openSnapshot(snap.id); } }),
-          el('button', { class: 'tiny', text: 'Link',
-            onclick: function () { createReportLink(snap.id); } }),
-          el('button', { class: 'tiny', text: 'Invia',
-            onclick: function () { sendReport(snap.id); } })
+        el('td', { 'data-label': 'Periodo', text: snap.period }),
+        el('td', { class: 'muted', 'data-label': 'Creato', text: String(snap.created_at || '').replace('T', ' ') }),
+        el('td', { class: 'muted', 'data-label': 'Da', text: snap.created_by || '\\u2014' }),
+        el('td', { 'data-label': 'Impronta' }, [el('code', { text: snap.digest.slice(0, 12) + '...' })]),
+        el('td', { class: 'snap-actions', 'data-label': 'Report' }, [
+          el('div', { class: 'row snap-actions-row' }, [
+            el('button', { class: 'tiny snap-action', text: 'Apri report',
+              title: 'Apri il ' + label, 'aria-label': 'Apri il ' + label,
+              onclick: function () { window.open('/report/' + snap.id, '_blank', 'noopener'); } }),
+            el('button', { class: 'tiny snap-action', text: 'Scarica PDF',
+              title: 'Scarica il PDF del ' + label, 'aria-label': 'Scarica il PDF del ' + label,
+              onclick: function () { window.open('/esg/snapshots/' + snap.id + '/pdf', '_blank', 'noopener'); } }),
+            el('button', { class: 'tiny snap-action', text: 'Verifica',
+              onclick: function () { openSnapshot(snap.id); } }),
+            el('button', { class: 'tiny snap-action', text: 'Crea link',
+              onclick: function () { createReportLink(snap.id); } }),
+            el('button', { class: 'tiny snap-action', text: 'Invia',
+              onclick: function () { sendReport(snap.id); } })
+          ])
         ])
       ]));
     });
@@ -4818,16 +4991,16 @@ document.getElementById('modal-input').addEventListener('keydown', function (eve
 
 window.addEventListener('load', function () {
   initGlassProximity();
-  let mapNarrow = mapIsNarrow();
-  setVehicleCardExpanded(!mapNarrow);
   // Cambiando fascia di larghezza la scheda torna allo stato giusto:
   // aperta sul desktop, compressa su schermo stretto.
   window.addEventListener('resize', function () {
     const narrow = mapIsNarrow();
-    if (narrow === mapNarrow) return;
-    mapNarrow = narrow;
-    setVehicleCardExpanded(!narrow);
+    if (narrow === vehicleCardNarrow) return;
+    vehicleCardNarrow = narrow;
+    setVehicleCardCollapsed(narrow);
   });
+  tickClock();
+  setInterval(tickClock, 1000);
   showSkeleton();
   checkAuth().then(function () { loadSolution(); refresh(); });
   setInterval(function () { refresh(); renderVerticalDashboard(); }, 15000);

@@ -439,6 +439,11 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   minuti) e audit con operatore, login a
   sessione, isolamento per cliente, allarmi jamming con presa in carico,
   cambio e reset password con blocco dopo N tentativi, stima ESG dal CAN.
+- La testata mostra data e ora correnti (`GG/MM/AAAA - HH:MM:SS`) e la
+  freschezza dei dati: `Sincronizzato` con l'ora dell'ultimo refresh,
+  `Ultimo aggiornamento` oltre 90 secondi, `Tentativo non riuscito` se la
+  lettura della flotta fallisce. Orario e stato si aggiornano ogni secondo,
+  senza chiamate aggiuntive al server.
 - Manca: fascicolo documentale, video, logistica, tachigrafo, chat autisti,
   routing per tablet. Lo stile di guida (frenate/accelerazioni, punteggio,
   badge iButton) e' attivo. Le schede dichiarano il requisito
@@ -476,6 +481,10 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   con token) e viene allegato all'email: il cliente conserva il documento
   anche dopo la scadenza del link. Il PDF contiene totali, dettaglio per
   mezzo, grafico giornaliero e dati di verifica della firma.
+- Su smartphone il report resta a portata di pollice: la scheda ESG apre con
+  la barra "Ultimo report" (Apri report / Scarica PDF) e le righe snapshot
+  diventano schede con pulsanti da 40 px, cosi' ogni mese chiuso si consulta
+  o si scarica senza scorrere la tabella in orizzontale.
 - Nome, colore e logo del PDF sono **branding per cliente** (`tenant_branding`):
   il logo e' PNG o JPEG fino a 512 KB, salvato nel database. Il cliente senza
   branding usa il nome aziendale e il colore predefinito.
@@ -502,6 +511,11 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
 - La scheda Branding ha **Anteprima PDF**: apre il report con nome e colore
   scritti nei campi senza salvarli, cosi' si controlla il risultato prima di
   applicarlo a tutti i report del cliente.
+- Nella scheda SOC i filtri rapidi Tutti/Critici/SOS/Jamming/Fuori orario
+  contano gli allarmi gia' in memoria (`loadAlerts` resta l'unica chiamata) e
+  isolano subito le emergenze; su schermo stretto ogni allarme diventa una
+  scheda con etichette, badge di gravita' compatto e "Prendi in carico" a
+  piena larghezza.
 - Le **zone geografiche** generano allarmi di ingresso e uscita nella scheda
   SOC. Le regole di notifica coprono velocita' e furto (movimento con
   accensione spenta); sono per cliente, con valori globali di riserva. Gli
