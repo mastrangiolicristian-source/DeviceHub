@@ -42,6 +42,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from .config import Settings
+from .permissions import restrict
 from .version import __version__
 
 MAX_MANIFEST_BYTES = 1_000_000
@@ -277,6 +278,8 @@ def _backup(
         destination = backup_root.joinpath(*relative.parts)
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(existing, destination)
+        # copy2 conserva i permessi dell'originale: il backup torna privato.
+        restrict(destination)
         saved.append(relative)
     return saved
 

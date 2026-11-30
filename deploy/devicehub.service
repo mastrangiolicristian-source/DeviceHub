@@ -14,6 +14,8 @@ Restart=always
 RestartSec=5
 StandardOutput=journal
 StandardError=journal
+# Database, chiave di firma e backup leggibili solo dall'utente del servizio.
+UMask=0077
 
 # Irrigidimento: il processo scrive solo nella propria directory (database SQLite).
 NoNewPrivileges=true

@@ -2,13 +2,31 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import stat
 import threading
 import time
 
 from devicehub.profiles import DeviceProfile
 from devicehub.store import TelemetryStore
 from devicehub.teltonika import AvlRecord
+
+def test_database_and_sidecars_are_private(tmp_path):
+    db = tmp_path / "private.db"
+    store = TelemetryStore(str(db), DeviceProfile("default"))
+    os.chmod(db, 0o644)  # database installato o ripristinato a mano
+    store = TelemetryStore(str(db), DeviceProfile("default"))
+    conn = store._connect()
+    try:
+        assert stat.S_IMODE(db.stat().st_mode) == 0o600
+        for suffix in ("-wal", "-shm"):
+            sidecar = tmp_path / f"private.db{suffix}"
+            if sidecar.exists():
+                assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
+    finally:
+        conn.close()
+
 
 VEHICLES_DDL = """
 CREATE TABLE vehicles (

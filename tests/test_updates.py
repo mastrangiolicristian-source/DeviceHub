@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import zipfile
 from dataclasses import replace
 from pathlib import Path
@@ -16,6 +17,23 @@ from devicehub.api import create_app
 from devicehub.config import Settings
 from devicehub.store import TelemetryStore
 from devicehub.version import __version__
+
+
+def test_backup_files_are_private(tmp_path):
+    install = tmp_path / "install"
+    source = install / "devicehub" / "version.py"
+    source.parent.mkdir(parents=True)
+    source.write_text('__version__ = "1.0.0"\n')
+    source.chmod(0o644)
+    backup_root = tmp_path / "backups" / "run"
+    saved = updates._backup(
+        [(Path("devicehub/version.py"), Path("devicehub/version.py"))],
+        install,
+        backup_root,
+    )
+    assert saved == [Path("devicehub/version.py")]
+    copied = backup_root / "devicehub" / "version.py"
+    assert stat.S_IMODE(copied.stat().st_mode) == 0o600
 
 
 def package_zip(path: Path, version: str) -> str:

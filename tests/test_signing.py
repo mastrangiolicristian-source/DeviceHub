@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import os
+import stat
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -14,10 +15,20 @@ from fastapi.testclient import TestClient
 from devicehub.api import create_app
 from devicehub.config import Settings
 from devicehub.profiles import DeviceProfile
+from devicehub.signing import load_or_create_private_key
 from devicehub.store import TelemetryStore
 from devicehub.teltonika import AvlRecord
 
 IMEI = "352093086403655"
+
+
+def test_signing_key_is_private(tmp_path):
+    path = tmp_path / "key.pem"
+    load_or_create_private_key(str(path))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    path.chmod(0o644)
+    load_or_create_private_key(str(path))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 def build(tmp_path):

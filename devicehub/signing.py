@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import os
-import stat
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
@@ -20,6 +18,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+
+from .permissions import restrict
 
 
 def load_or_create_private_key(path: str) -> Ed25519PrivateKey:
@@ -29,6 +29,8 @@ def load_or_create_private_key(path: str) -> Ed25519PrivateKey:
         key = serialization.load_pem_private_key(file.read_bytes(), password=None)
         if not isinstance(key, Ed25519PrivateKey):
             raise ValueError(f"{path} non e' una chiave Ed25519")
+        # Anche una chiave installata a mano torna privata.
+        restrict(file)
         return key
     key = Ed25519PrivateKey.generate()
     file.parent.mkdir(parents=True, exist_ok=True)
@@ -39,7 +41,7 @@ def load_or_create_private_key(path: str) -> Ed25519PrivateKey:
             encryption_algorithm=serialization.NoEncryption(),
         )
     )
-    os.chmod(file, stat.S_IRUSR | stat.S_IWUSR)
+    restrict(file)
     return key
 
 

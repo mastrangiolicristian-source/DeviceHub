@@ -17,6 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .branding import content_digest
+from .permissions import restrict
 from .profiles import VEHICLE_FIELD_MAP, DeviceProfile
 from .geofence import (
     DEFAULT_TIMEZONE,
@@ -430,6 +431,10 @@ class TelemetryStore:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute(f"PRAGMA busy_timeout={int(SQLITE_TIMEOUT_SECONDS * 1000)}")
+        # Il database e i file WAL nascono con la umask del processo (spesso
+        # 644): li riportiamo a 600 a ogni connessione.
+        for candidate in (self.db_path, f"{self.db_path}-wal", f"{self.db_path}-shm"):
+            restrict(candidate)
         return conn
 
     @contextmanager

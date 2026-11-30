@@ -84,6 +84,13 @@ sudo chown devicehub:devicehub .env
 - [ ] Le tre stringhe `sostituire-...` non compaiono piu': `grep -c sostituire /opt/devicehub/.env` risponde `0`.
 - [ ] Anche gli altri segnaposto del template sono compilati: `grep -nE 'Nome del cliente|inserire\.apn|password-della-casella|tuodominio\.it' /opt/devicehub/.env` non stampa nulla.
 - [ ] `grep -E '^(ENVIRONMENT|DEVICEHUB_DB|DEVICEHUB_API_TOKEN|DEVICEHUB_SESSION_SECRET|DEVICEHUB_SIGNING_KEY)=' /opt/devicehub/.env` elenca tutte e cinque le variabili.
+- [ ] I file sensibili sono privati. L'unita' fornita imposta `UMask=0077` e DeviceHub riporta comunque a `600` database, file `-wal`/`-shm`, chiave di firma e backup degli aggiornamenti. Dopo il primo avvio:
+
+```bash
+sudo -u devicehub stat -c '%a %n' /opt/devicehub/devicehub.db* /opt/devicehub/esg-signing-key.pem
+```
+
+mostra solo `600`. Se compare `644`, il servizio lo corregge al riavvio; per correggerlo subito `sudo -u devicehub chmod 600 /opt/devicehub/devicehub.db* /opt/devicehub/esg-signing-key.pem`.
 
 ## 4. Primo avvio e accesso
 
@@ -340,6 +347,7 @@ sudo -u devicehub mkdir -p /opt/devicehub/backup
 sudo -u devicehub tee /opt/devicehub/backup.sh >/dev/null <<'EOF'
 #!/bin/sh
 set -eu
+umask 077
 cd /opt/devicehub
 sqlite3 devicehub.db ".backup '/opt/devicehub/backup/devicehub-$(date +%F).db'"
 cp esg-signing-key.pem /opt/devicehub/backup/
@@ -351,6 +359,7 @@ sudo -u devicehub /opt/devicehub/backup.sh
 ```
 
 - [ ] `ls /opt/devicehub/backup` mostra un `.db` e `esg-signing-key.pem`.
+- [ ] `stat -c '%a %n' /opt/devicehub/backup/*` mostra `600` per il `.db` e per la chiave (lo script imposta `umask 077`); anche i backup dell'aggiornamento automatico in `/opt/devicehub/updates/backups/` sono `600`.
 - [ ] Prova di ripristino su una copia: aprire il backup con `sqlite3` e contare le posizioni, senza toccare il database in uso.
 - [ ] Prova di verifica di uno snapshot usando la chiave pubblica del backup.
 
