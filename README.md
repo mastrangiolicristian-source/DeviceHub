@@ -104,6 +104,8 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | POST | `/users/{username}/password` | reset da amministratore (body JSON), obbliga il cambio |
 | POST | `/users/{username}/unlock` | sblocca un account bloccato |
 | POST | `/users/{username}/active?active=false` | disattiva o riattiva un utente (chiude subito le sessioni) |
+| POST | `/users/{username}/update` | modifica ruolo, cliente e nome (body JSON) |
+| POST | `/users/{username}/delete` | cancella un utente; non te stesso ne' l'ultimo amministratore |
 | PATCH | `/devices/{imei}` | modifica targa, modello e nota del mezzo (admin o manager) |
 | DELETE | `/devices/{imei}` | elimina il mezzo e i dati collegati (admin o manager) |
 | GET | `/updates` | versione installata e canale di rilascio (admin) |
@@ -131,7 +133,7 @@ serve a installare, non va lasciato cosi' su un server pubblico.
 | GET | `/public/report/{token}/pdf` | PDF del report da un link con token |
 | GET | `/branding` | nome, colore e logo del report del proprio cliente |
 | POST | `/branding` | imposta nome e colore (admin o manager) |
-| POST | `/branding/logo` | carica un logo PNG/JPEG fino a 512 KB (corpo della richiesta) |
+| POST | `/branding/logo` | carica un logo PNG/JPEG fino a 512 KB (FormData `file` o corpo) |
 | DELETE | `/branding/logo` | rimuove il logo |
 | GET | `/branding/preview.pdf` | anteprima PDF con nome e colore non ancora salvati |
 | GET | `/links/blocked` | indirizzi con tentativi falliti sui link (admin) |
@@ -189,6 +191,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_APN` | vuoto | APN della SIM M2M |
 | `DEVICEHUB_CODEC` | `142` (`0x8E`) | 8 = Codec 8, 142 = Codec 8E |
 | `DEVICEHUB_DOUTS` | `3` | uscite digitali del modello (QKIB0 = 3, QJIB0 = 2) |
+| `DEVICEHUB_HORN_SECONDS` | `5` | durata dell'impulso del clacson/sirena su DOUT3 (1-60 s) |
 | `DEVICEHUB_PROFILE` | vuoto | es. `profiles/fmc150.json` |
 | `DEVICEHUB_LOG_IO` | `0` | logga gli AVL ID grezzi: serve a mappare i CAN |
 | `DEVICEHUB_REJECT_UNKNOWN` | `0` | `1` = rifiuta IMEI non abilitati |
@@ -437,6 +440,13 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   minuti) e audit con operatore, login a
   sessione, isolamento per cliente, allarmi jamming con presa in carico,
   cambio e reset password con blocco dopo N tentativi, stima ESG dal CAN.
+- La testata mostra data e ora correnti (`GG/MM/AAAA - HH:MM:SS`) con un
+  solo pallino di stato accanto: verde a refresh riuscito, ambra se i dati
+  hanno piu' di 90 secondi, rosso se la lettura della flotta fallisce. Il
+  dettaglio testuale (`Sincronizzato · HH:MM:SS`, `Ultimo aggiornamento`,
+  `Tentativo non riuscito`) resta nel tooltip e nell'etichetta accessibile,
+  per una topbar minimale. Orario e stato si aggiornano ogni secondo senza
+  chiamate aggiuntive al server.
 - Manca: fascicolo documentale, video, logistica, tachigrafo, chat autisti,
   routing per tablet. Lo stile di guida (frenate/accelerazioni, punteggio,
   badge iButton) e' attivo. Le schede dichiarano il requisito
@@ -474,6 +484,10 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   con token) e viene allegato all'email: il cliente conserva il documento
   anche dopo la scadenza del link. Il PDF contiene totali, dettaglio per
   mezzo, grafico giornaliero e dati di verifica della firma.
+- Su smartphone il report resta a portata di pollice: la scheda ESG apre con
+  la barra "Ultimo report" (Apri report / Scarica PDF) e le righe snapshot
+  diventano schede con pulsanti da 40 px, cosi' ogni mese chiuso si consulta
+  o si scarica senza scorrere la tabella in orizzontale.
 - Nome, colore e logo del PDF sono **branding per cliente** (`tenant_branding`):
   il logo e' PNG o JPEG fino a 512 KB, salvato nel database. Il cliente senza
   branding usa il nome aziendale e il colore predefinito.
@@ -500,6 +514,11 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
 - La scheda Branding ha **Anteprima PDF**: apre il report con nome e colore
   scritti nei campi senza salvarli, cosi' si controlla il risultato prima di
   applicarlo a tutti i report del cliente.
+- Nella scheda SOC i filtri rapidi Tutti/Critici/SOS/Jamming/Fuori orario
+  contano gli allarmi gia' in memoria (`loadAlerts` resta l'unica chiamata) e
+  isolano subito le emergenze; su schermo stretto ogni allarme diventa una
+  scheda con etichette, badge di gravita' compatto e "Prendi in carico" a
+  piena larghezza.
 - Le **zone geografiche** generano allarmi di ingresso e uscita nella scheda
   SOC. Le regole di notifica coprono velocita' e furto (movimento con
   accensione spenta); sono per cliente, con valori globali di riserva. Gli
