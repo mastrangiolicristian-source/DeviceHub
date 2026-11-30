@@ -8,7 +8,7 @@ import os
 
 import uvicorn
 
-from .api import create_app
+from .api import create_app, horn_watchdog
 from .config import Settings
 from .ingest import IngestServer
 from .monthly import monthly_scheduler
@@ -73,6 +73,11 @@ async def serve(settings: Settings | None = None) -> None:
             monthly_scheduler(settings, app.state.monthly_job)
         )
     reminder_task = asyncio.create_task(maintenance_scheduler(settings, store))
+    # Reset di sicurezza delle sirene: riprende subito gli stati pendenti
+    # lasciati da un riavvio e poi controlla ogni pochi secondi.
+    horn_task = asyncio.create_task(
+        horn_watchdog(store, ingest, settings.douts)
+    )
     retention_task = None
     if (
         settings.position_retention_days > 0
@@ -105,6 +110,7 @@ async def serve(settings: Settings | None = None) -> None:
         if retention_task is not None:
             retention_task.cancel()
         reminder_task.cancel()
+        horn_task.cancel()
         await ingest.close()
 
 

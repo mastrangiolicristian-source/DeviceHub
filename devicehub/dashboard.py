@@ -1220,6 +1220,10 @@ function playConfirmTone() {
   playToneSequence([520, 780]);
 }
 
+function cancelSpeech() {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
 function speakText(text) {
   if (!audioAlertsEnabled || !text || !('speechSynthesis' in window)) return;
   try {
@@ -1227,7 +1231,6 @@ function speakText(text) {
     utterance.lang = 'it-IT';
     utterance.rate = 1;
     utterance.pitch = 1;
-    window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
   } catch (error) {}
 }
@@ -1240,8 +1243,8 @@ function toggleAudioAlerts() {
   if (audioAlertsEnabled) {
     playConfirmTone();
     speakText('Avvisi sonori e vocali attivi');
-  } else if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+  } else {
+    cancelSpeech();
   }
 }
 
@@ -1263,6 +1266,8 @@ function announceNewAlerts(alerts) {
     return (Number(a.id) || 0) - (Number(b.id) || 0);
   });
   announcedAlertId = Math.max(announcedAlertId, maxId);
+  if (!fresh.length) return;
+  cancelSpeech();
   fresh.slice(-3).forEach(function (alert) {
     const device = devices.find(function (item) { return item.imei === alert.imei; });
     const plate = device ? vehicleLabel(device)
@@ -1281,6 +1286,7 @@ function announceCommand(text, imei) {
   const device = devices.find(function (item) { return item.imei === imei; });
   const plate = device ? vehicleLabel(device) : imei;
   playConfirmTone();
+  cancelSpeech();
   speakText(text + ' sul mezzo ' + plate);
 }
 

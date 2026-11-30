@@ -103,6 +103,17 @@ CREATE TABLE IF NOT EXISTS command_audit (
 CREATE INDEX IF NOT EXISTS idx_command_audit_imei
     ON command_audit (imei, id DESC);
 
+-- Sirena accesa in attesa di spegnimento: lo stato sopravvive al riavvio del
+-- server, cosi' un HORN_OFF mancato viene rimandato al device.
+CREATE TABLE IF NOT EXISTS horn_state (
+    imei         TEXT PRIMARY KEY,
+    due_ms       INTEGER NOT NULL,
+    ignition_off INTEGER NOT NULL DEFAULT 0,
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    next_ms      INTEGER NOT NULL,
+    created_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tenants (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL UNIQUE,
@@ -2800,6 +2811,56 @@ class TelemetryStore:
                 " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (imei, action, command, requested_by, int(accepted), detail, now),
             )
+
+    def mark_horn_on(
+        self,
+        imei: str,
+        due_ms: int,
+        ignition_off: bool = False,
+        retry_ms: int | None = None,
+    ) -> None:
+        """Registra una sirena accesa da spegnere: sostituisce lo stato precedente.
+
+        `retry_ms` e' quando il watchdog puo' intervenire: si passa piu' avanti
+        della scadenza per non sovrapporsi al timer che spegne l'impulso.
+        """
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        due = int(due_ms)
+        retry = due if retry_ms is None else int(retry_ms)
+        with self._session() as conn:
+            conn.execute(
+                "INSERT INTO horn_state (imei, due_ms, ignition_off, attempts,"
+                " next_ms, created_at) VALUES (?, ?, ?, 0, ?, ?)"
+                " ON CONFLICT(imei) DO UPDATE SET due_ms = excluded.due_ms,"
+                " ignition_off = excluded.ignition_off, attempts = 0,"
+                " next_ms = excluded.next_ms, created_at = excluded.created_at",
+                (imei, due, int(bool(ignition_off)), retry, now),
+            )
+
+    def horn_pending(self, now_ms: int | None = None) -> list[dict]:
+        """Sirene da spegnere il cui tentativo e' scaduto."""
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT * FROM horn_state WHERE next_ms <= ? ORDER BY next_ms",
+                (int(now_ms),),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def defer_horn(self, imei: str, next_ms: int) -> None:
+        """Rimanda il tentativo fallito e conta i fallimenti per il backoff."""
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE horn_state SET attempts = attempts + 1, next_ms = ?"
+                " WHERE imei = ?",
+                (int(next_ms), imei),
+            )
+
+    def clear_horn(self, imei: str) -> None:
+        """La sirena e' spenta: nessun altro reset da rimandare."""
+        with self._session() as conn:
+            conn.execute("DELETE FROM horn_state WHERE imei = ?", (imei,))
 
     def commands(self, imei: str, limit: int = 50) -> list[dict]:
         with self._session() as conn:

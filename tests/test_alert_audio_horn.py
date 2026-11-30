@@ -8,7 +8,12 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from devicehub.api import create_app, horn_pulse, stop_horn
+from devicehub.api import (
+    create_app,
+    horn_pulse,
+    retry_pending_horns,
+    stop_horn,
+)
 from devicehub.codec12 import horn_command
 from devicehub.config import Settings
 from devicehub.ingest import DeviceOffline
@@ -80,6 +85,8 @@ def test_horn_endpoint_pulses_and_logs_audit(tmp_path):
     assert [row["action"] for row in audit] == ["HORN_OFF", "HORN"]
     assert all(row["accepted"] for row in audit)
     assert audit[1]["requested_by"] == "dashboard"
+    # Lo spegnimento riuscito chiude anche lo stato persistito.
+    assert store.horn_pending(10**15) == []
 
 
 def test_horn_requires_three_outputs(tmp_path):
@@ -94,6 +101,8 @@ def test_horn_requires_three_outputs(tmp_path):
     audit = store.commands(IMEI)
     assert audit[0]["action"] == "HORN"
     assert audit[0]["accepted"] == 0
+    # Nessuna sirena armata: non deve restare uno stato da resettare.
+    assert store.horn_pending(10**15) == []
 
 
 def test_horn_without_ingest_is_unavailable(tmp_path):
@@ -126,6 +135,72 @@ def test_stop_horn_records_offline_failure(tmp_path):
     assert row["action"] == "HORN_OFF"
     assert row["accepted"] == 0
     assert "offline" in row["detail"]
+
+
+def test_horn_send_failure_keeps_pending_for_watchdog(tmp_path):
+    client, store, _ = build(tmp_path, DownIngest())
+
+    response = client.post(f"/devices/{IMEI}/horn")
+
+    assert response.status_code == 409
+    pending = store.horn_pending(10**15)
+    assert [row["imei"] for row in pending] == [IMEI]
+
+
+def test_horn_retry_can_wait_for_scheduled_pulse(tmp_path):
+    store = TelemetryStore(tmp_path / "grace.db")
+    store.mark_horn_on(IMEI, 1_000, retry_ms=20_000)
+
+    assert store.horn_pending(15_000) == []
+    assert [row["imei"] for row in store.horn_pending(25_000)] == [IMEI]
+
+
+def test_siren_is_reset_after_restart(tmp_path):
+    """Un riavvio riprende lo stato su SQLite e spegne la sirena."""
+    store = TelemetryStore(tmp_path / "restart.db")
+    store.mark_horn_on(IMEI, 1_000)
+    ingest = FakeIngest()
+
+    retried = asyncio.run(retry_pending_horns(store, ingest, 3, now_ms=5_000))
+
+    assert retried == [IMEI]
+    assert ingest.commands == ["setdigout ??0"]
+    assert store.horn_pending(10**15) == []
+    assert store.commands(IMEI)[0]["action"] == "HORN_OFF"
+
+
+def test_failed_off_is_retried_with_backoff(tmp_path):
+    store = TelemetryStore(tmp_path / "retry.db")
+    store.mark_horn_on(IMEI, 1_000, ignition_off=True)
+
+    assert asyncio.run(retry_pending_horns(store, DownIngest(), 3, now_ms=5_000)) == [
+        IMEI
+    ]
+    pending = store.horn_pending(10**15)
+    assert len(pending) == 1
+    assert pending[0]["attempts"] == 1
+    assert pending[0]["ignition_off"] == 1
+
+    # Prima del backoff il watchdog non insiste sul device offline.
+    assert asyncio.run(retry_pending_horns(store, DownIngest(), 3, now_ms=6_000)) == []
+
+    # Quando torna il momento il reset parte e chiude lo stato pendente.
+    ingest = FakeIngest()
+    assert asyncio.run(retry_pending_horns(store, ingest, 3, now_ms=10**15)) == [IMEI]
+    assert ingest.commands == ["setigndigout ??0"]
+    assert store.horn_pending(10**15) == []
+
+
+def test_two_dout_state_is_dropped_without_loop(tmp_path):
+    store = TelemetryStore(tmp_path / "twodout.db")
+    store.mark_horn_on(IMEI, 1_000)
+
+    assert asyncio.run(retry_pending_horns(store, FakeIngest(), 2, now_ms=5_000)) == [
+        IMEI
+    ]
+
+    assert store.horn_pending(10**15) == []
+    assert store.commands(IMEI)[0]["accepted"] == 0
 
 
 def test_horn_pulse_waits_then_switches_off(tmp_path):

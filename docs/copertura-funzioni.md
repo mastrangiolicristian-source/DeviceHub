@@ -41,7 +41,9 @@ nella parte disponibile.
   rileva il jamming e il movimento a motore spento e dalla dashboard puo'
   attivare il clacson/sirena su DOUT3 per un impulso configurabile
   (`DEVICEHUB_HORN_SECONDS`); l'uscita va comunque cablata e configurata sul
-  dispositivo.
+  dispositivo. Lo stato della sirena e' salvato su SQLite: se lo spegnimento
+  fallisce o il server si riavvia, un watchdog rimanda il reset con backoff
+  finche' il device non risponde.
 - **Mappa Google 3D/Street View**: i link per mezzo sono presenti e il
   pannello Google in embed è stato verificato in browser; i tili Google 3D
   incorporati richiedono una chiave API e un provider a pagamento.

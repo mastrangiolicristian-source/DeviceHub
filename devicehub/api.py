@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import re
 import threading
 import time
@@ -126,6 +127,14 @@ def snapshot_view(row: dict) -> dict:
     }
 
 
+LOGGER = logging.getLogger("devicehub.horn")
+HORN_RETRY_MS = 5_000
+HORN_RETRY_MAX_MS = 30_000
+# Margine prima che il watchdog intervenga su un impulso gia' programmato:
+# evita un secondo OFF in parallelo al timer che spegne la sirena.
+HORN_OFF_GRACE_MS = 10_000
+
+
 async def stop_horn(
     ingest: IngestServer,
     store: TelemetryStore,
@@ -133,17 +142,25 @@ async def stop_horn(
     dout_count: int,
     ignition_off: bool = False,
 ) -> bool:
-    """Spegne la sirena e registra l'esito nell'audit comandi."""
-    command = horn_command(dout_count, on=False, ignition_off=ignition_off)
+    """Spegne la sirena, registra l'esito e chiude lo stato pendente."""
+    try:
+        command = horn_command(dout_count, on=False, ignition_off=ignition_off)
+    except ValueError as exc:
+        # Modello senza terza uscita: nessun comando possibile, non tenere in
+        # vita un reset che fallirebbe a ogni giro del watchdog.
+        store.record_command(imei, "HORN_OFF", "-", "system", False, str(exc))
+        store.clear_horn(imei)
+        return False
     try:
         response = await ingest.send_command(imei, command)
     except (DeviceOffline, asyncio.TimeoutError) as exc:
-        store.record_command(imei, "HORN_OFF", command, "system", False, str(exc))
-        return False
-    store.record_command(
-        imei, "HORN_OFF", command, "system", True, f"risposta={response}"
-    )
-    return True
+        accepted, detail = False, str(exc)
+    else:
+        accepted, detail = True, f"risposta={response}"
+    store.record_command(imei, "HORN_OFF", command, "system", accepted, detail)
+    if accepted:
+        store.clear_horn(imei)
+    return accepted
 
 
 async def horn_pulse(
@@ -157,6 +174,51 @@ async def horn_pulse(
     """Lascia suonare la sirena per `seconds` e poi spegne la terza uscita."""
     await asyncio.sleep(seconds)
     await stop_horn(ingest, store, imei, dout_count, ignition_off)
+
+
+async def retry_pending_horns(
+    store: TelemetryStore,
+    ingest: IngestServer,
+    dout_count: int,
+    now_ms: int | None = None,
+) -> list[str]:
+    """Reinvia lo spegnimento delle sirene rimaste accese.
+
+    Lo stato e' su SQLite, quindi sopravvive a un riavvio del server: il primo
+    giro rimanda il reset ai mezzi rimasti con la sirena pendente. Se il device
+    e' offline il tentativo viene rimandato con backoff crescente, senza
+    perdere lo stato, finche' lo spegnimento non riesce.
+    """
+    now = int(time.time() * 1000) if now_ms is None else now_ms
+    retried: list[str] = []
+    for row in store.horn_pending(now):
+        imei = row["imei"]
+        retried.append(imei)
+        stopped = await stop_horn(
+            ingest, store, imei, dout_count, bool(row["ignition_off"])
+        )
+        if not stopped:
+            backoff = min(
+                HORN_RETRY_MAX_MS,
+                HORN_RETRY_MS * (2 ** min(int(row["attempts"]), 4)),
+            )
+            store.defer_horn(imei, now + backoff)
+    return retried
+
+
+async def horn_watchdog(
+    store: TelemetryStore,
+    ingest: IngestServer,
+    dout_count: int,
+    interval: float = 5.0,
+) -> None:
+    """Controllo periodico: il primo giro parte subito, all'avvio del server."""
+    while True:
+        try:
+            await retry_pending_horns(store, ingest, dout_count)
+        except Exception:  # pragma: no cover - il loop non deve morire
+            LOGGER.exception("errore nel reset delle sirene")
+        await asyncio.sleep(interval)
 
 
 # Il task dell'impulso resta referenziato finche' non finisce: senza questo
@@ -1210,6 +1272,12 @@ def create_app(
             store.record_command(imei, "HORN", "-", operator, False, detail)
             raise HTTPException(status_code=409, detail=detail) from exc
 
+        delay = settings.horn_seconds if seconds is None else seconds
+        # Lo stato si scrive prima dell'invio: se il processo muore durante il
+        # comando, al riavvio il watchdog manda comunque lo spegnimento.
+        store.mark_horn_on(
+            imei, int(time.time() * 1000) + int(delay * 1000) + 15_000, ignition_off
+        )
         try:
             response = await asyncio.wait_for(
                 ingest.send_command(imei, command), timeout=15
@@ -1222,7 +1290,11 @@ def create_app(
             store.record_command(imei, "HORN", command, operator, False, detail)
             raise HTTPException(status_code=504, detail=detail) from exc
 
-        delay = settings.horn_seconds if seconds is None else seconds
+        # L'impulso parte dalla risposta del device, non dalla richiesta.
+        due_ms = int(time.time() * 1000) + int(delay * 1000)
+        store.mark_horn_on(
+            imei, due_ms, ignition_off, retry_ms=due_ms + HORN_OFF_GRACE_MS
+        )
         store.record_command(
             imei,
             "HORN",
