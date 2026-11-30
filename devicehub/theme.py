@@ -773,6 +773,9 @@ DASHBOARD_CSS = BASE_CSS + """
     font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
   }
   .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+  /* Desktop: i comandi restano in linea; menu e pulsante esistono solo su telefono. */
+  .tools-menu { display:contents; }
+  .tools-toggle { display:none; }
   .topbar .badge, .topbar .sub { white-space:nowrap; }
   /* Data e ora con il solo pallino di stato: il testo resta nel tooltip. */
   .sync-pill {
@@ -1894,11 +1897,54 @@ DASHBOARD_CSS = BASE_CSS + """
      ×; zoom e attribuzione salgono in colonna sul bordo destro. Il centro
      della mappa resta libero per marker, pan e HUD degli allarmi. */
   @media (max-width:640px) {
-    /* L'altezza lascia fuori topbar e dock: cosi' i controlli in basso
-       restano cliccabili senza scrollare la pagina. */
+    /* Topbar su una riga: brand, orologio con pallino e menu comandi.
+       Token, Salva, Aggiorna, Password ed Esci vivono nel menu a tendina,
+       quindi non occupano spazio sopra la mappa. */
+    .topbar {
+      margin:8px 8px 0; padding:8px 10px; gap:8px; top:6px;
+      flex-wrap:nowrap; border-radius:16px;
+    }
+    .brand { flex:1 1 auto; min-width:0; gap:8px; overflow:hidden; }
+    .brand > div:last-child { min-width:0; flex:1 1 auto; }
+    .brand h1 {
+      font-size:13.5px; max-width:100%; white-space:nowrap;
+      overflow:hidden; text-overflow:ellipsis;
+    }
+    .brand .sub { display:none; }
+    .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
+    .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
+    .topbar .brand-badge, .topbar #who { display:none; }
+    /* Il badge verticale e' impostato inline dal JS: qui deve sparire comunque. */
+    .topbar #vertical-badge { display:none !important; }
+    .tools { flex:0 0 auto; flex-wrap:nowrap; gap:6px; position:relative; }
+    .sync-pill {
+      order:0; flex:0 0 auto; width:auto; padding:4px 8px;
+      border-radius:10px; gap:6px; justify-content:flex-start;
+    }
+    .sync-clock { font-size:11px; }
+    /* Solo l'ora: la data completa resta nel tooltip del pallino. */
+    .sync-clock .sync-date { display:none; }
+    .tools-toggle {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:30px; height:30px; padding:0; border-radius:9px;
+      font-size:16px; line-height:1; flex:0 0 auto;
+    }
+    .tools-menu {
+      display:none; position:absolute; top:calc(100% + 8px); right:0; z-index:950;
+      width:min(230px, calc(100vw - 24px)); padding:10px;
+      flex-direction:column; align-items:stretch; gap:8px;
+      background:var(--surface-solid); border:1px solid var(--glass-line);
+      border-radius:16px; box-shadow:var(--shadow-float);
+    }
+    .tools-menu.open { display:flex; }
+    .tools-menu button { width:100%; justify-content:center; }
+    .tools-menu .theme-toggle { width:100%; height:32px; border-radius:10px; }
+    .tools-menu input { width:100% !important; }
+    /* L'altezza lascia fuori topbar compatta e dock: cosi' i controlli in
+       basso restano cliccabili senza scrollare la pagina. */
     .map-shell, body.map-mode .map-shell {
-      height:calc(100vh - 292px) !important;
-      height:calc(100dvh - 292px) !important;
+      height:calc(100vh - 156px) !important;
+      height:calc(100dvh - 156px) !important;
       min-height:360px;
     }
     .map-search-panel {

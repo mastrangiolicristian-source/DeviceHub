@@ -103,18 +103,21 @@ PAGE = """<!DOCTYPE html>
   </div>
   <div class="tools">
     <div class="sync-pill" id="sync-pill" title="Data e ora correnti">
-      <span class="sync-clock" id="sync-clock">--/--/---- - --:--:--</span>
+      <span class="sync-clock" id="sync-clock"><span class="sync-date" id="sync-date">--/--/---- - </span><span class="sync-time" id="sync-time">--:--:--</span></span>
       <span class="sync-dot" id="sync-dot" aria-hidden="true"></span>
     </div>
     <span class="brand-badge">FleetHUD</span>
-    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
     <span id="vertical-badge" class="badge on" style="display:none"></span>
     <span id="who" class="sub">&nbsp;</span>
-    <input id="token" type="password" placeholder="token API" style="width:150px">
-    <button onclick="saveToken()">Salva</button>
-    <button onclick="refresh()">Aggiorna</button>
-    <button onclick="changePassword()">Password</button>
-    <button onclick="logout()">Esci</button>
+    <button class="tools-toggle" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
+    <div class="tools-menu" id="tools-menu">
+      <button class="theme-toggle" id="theme-toggle" onclick="closeToolsMenu();toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+      <input id="token" type="password" placeholder="token API" style="width:150px">
+      <button onclick="closeToolsMenu();saveToken()">Salva</button>
+      <button onclick="closeToolsMenu();refresh()">Aggiorna</button>
+      <button onclick="closeToolsMenu();changePassword()">Password</button>
+      <button onclick="closeToolsMenu();logout()">Esci</button>
+    </div>
   </div>
 </header>
 
@@ -1107,6 +1110,37 @@ function saveToken() {
   document.getElementById('token').value = '';
   refresh();
 }
+
+// Su telefono i comandi di servizio stanno in un menu a tendina: la topbar
+// resta una riga con brand, orologio e pulsante dei comandi.
+function toggleToolsMenu(event) {
+  if (event) event.stopPropagation();
+  const menu = document.getElementById('tools-menu');
+  const toggle = document.getElementById('tools-toggle');
+  if (!menu || !toggle) return;
+  const open = menu.classList.toggle('open');
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function closeToolsMenu() {
+  const menu = document.getElementById('tools-menu');
+  const toggle = document.getElementById('tools-toggle');
+  if (!menu || !menu.classList.contains('open')) return;
+  menu.classList.remove('open');
+  if (toggle) toggle.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('click', function (event) {
+  const menu = document.getElementById('tools-menu');
+  const toggle = document.getElementById('tools-toggle');
+  if (!menu || !menu.classList.contains('open')) return;
+  if (menu.contains(event.target) || (toggle && toggle.contains(event.target))) return;
+  closeToolsMenu();
+});
+
+document.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape') closeToolsMenu();
+});
 
 const QUEUE_KEY = 'dh_pending_ops';
 
@@ -2174,11 +2208,15 @@ function syncStamp(date) {
 }
 
 function renderSyncState(now) {
-  const clock = document.getElementById('sync-clock');
-  if (clock) {
-    clock.textContent = syncTwo(now.getDate()) + '/' + syncTwo(now.getMonth() + 1) + '/' +
-      now.getFullYear() + ' - ' + syncStamp(now);
+  // Data e ora restano separate: su telefono il CSS nasconde la data e
+  // lascia l'orologio, mentre il tooltip conserva la data completa.
+  const date = document.getElementById('sync-date');
+  if (date) {
+    date.textContent = syncTwo(now.getDate()) + '/' + syncTwo(now.getMonth() + 1) + '/' +
+      now.getFullYear() + ' - ';
   }
+  const time = document.getElementById('sync-time');
+  if (time) time.textContent = syncStamp(now);
   const pill = document.getElementById('sync-pill');
   if (!pill) return;
   pill.classList.remove('ok', 'warn', 'bad');
@@ -2202,9 +2240,10 @@ function renderSyncState(now) {
     }
   }
   // L'etichetta resta solo nel tooltip e per gli screen reader.
-  const clockText = clock ? clock.textContent : '';
-  pill.title = clockText + ' \u00b7 ' + state;
-  pill.setAttribute('aria-label', clockText + ' \u00b7 ' + state);
+  const fullDate = syncTwo(now.getDate()) + '/' + syncTwo(now.getMonth() + 1) + '/' +
+    now.getFullYear() + ' - ' + syncStamp(now);
+  pill.title = fullDate + ' \u00b7 ' + state;
+  pill.setAttribute('aria-label', fullDate + ' \u00b7 ' + state);
 }
 
 function tickClock() {
