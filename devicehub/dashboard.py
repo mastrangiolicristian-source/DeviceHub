@@ -4884,7 +4884,7 @@ function loadGoogleMaps() {
 
 function ensureGoogleMap() {
   if (!GOOGLE_MAPS_KEY || googleMapEnabled || googleMapFailed) return;
-  if (!solutionConfig || solutionConfig.maps !== 'google') return;
+  if (solutionConfig && solutionConfig.maps === 'swiss') return;
   ensureMap();
   loadGoogleMaps().then(function () {
     if (googleMapFailed || googleMapEnabled || !map) return;
@@ -4937,9 +4937,9 @@ function applySolution(data) {
     }
   }
   if (map && !googleMapEnabled) addBaseLayer();
-  if (data.maps === 'google' && GOOGLE_MAPS_KEY) {
-    // La base Google sostituisce le tile OSM; senza chiave o su errore la
-    // dashboard resta su OSM senza mostrare alcun avviso.
+  if (GOOGLE_MAPS_KEY && data.maps !== 'swiss') {
+    // La chiave abilita la base Google; senza chiave o su errore la dashboard
+    // resta su OSM senza mostrare alcun avviso.
     if (document.getElementById('tab-map').classList.contains('active')) {
       ensureGoogleMap();
     }
