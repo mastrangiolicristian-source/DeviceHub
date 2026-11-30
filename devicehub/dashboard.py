@@ -214,13 +214,18 @@ PAGE = """<!DOCTYPE html>
         <div id="device-list" class="device-list"></div>
       </aside>
       <aside class="map-glass vehicle-card" id="vehicle-card">
-        <div class="vehicle-head">
-          <div>
+        <div class="vehicle-head" id="vehicle-head" onclick="toggleVehicleCard()">
+          <div class="vehicle-ident">
             <div class="vehicle-plate" id="vd-plate">—</div>
             <div class="vehicle-model" id="vd-model">Seleziona un mezzo</div>
           </div>
           <span id="vd-status" class="status-pill offline">—</span>
+          <button type="button" class="vehicle-collapse" id="vehicle-collapse"
+                  onclick="toggleVehicleCard(event)" aria-expanded="true"
+                  aria-controls="vehicle-detail" aria-label="Comprimi scheda mezzo"
+                  title="Comprimi scheda mezzo"><span aria-hidden="true"></span></button>
         </div>
+        <div class="vehicle-detail" id="vehicle-detail">
         <div class="vehicle-grid">
           <div><span>Velocità</span><strong id="vd-speed">—</strong></div>
           <div><span>Batteria</span><strong id="vd-battery">—</strong></div>
@@ -240,6 +245,7 @@ PAGE = """<!DOCTYPE html>
         <div class="row vehicle-actions" id="vd-manage" style="display:none">
           <button onclick="editSelectedDevice()">Modifica mezzo</button>
           <button class="danger" onclick="deleteSelectedDevice()">Elimina mezzo</button>
+        </div>
         </div>
       </aside>
       <div class="map-glass map-controls">
@@ -1824,6 +1830,32 @@ function loadVehicleAddress(device) {
       }
     })
     .catch(function () { /* resta il fallback con le coordinate */ });
+}
+
+// Scheda mezzo: su schermo stretto si comprime in una barra (targa e stato)
+// per lasciare la mappa libera; su desktop resta sempre aperta.
+function mapIsNarrow() {
+  return !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches);
+}
+
+function setVehicleCardExpanded(expanded) {
+  const card = document.getElementById('vehicle-card');
+  if (!card) return;
+  card.classList.toggle('expanded', !!expanded);
+  const toggle = document.getElementById('vehicle-collapse');
+  if (!toggle) return;
+  toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  const label = expanded ? 'Comprimi scheda mezzo' : 'Espandi scheda mezzo';
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+}
+
+function toggleVehicleCard(event) {
+  if (event && event.stopPropagation) event.stopPropagation();
+  if (!mapIsNarrow()) return;
+  const card = document.getElementById('vehicle-card');
+  if (!card) return;
+  setVehicleCardExpanded(!card.classList.contains('expanded'));
 }
 
 function renderVehicleCard() {
@@ -4786,6 +4818,16 @@ document.getElementById('modal-input').addEventListener('keydown', function (eve
 
 window.addEventListener('load', function () {
   initGlassProximity();
+  let mapNarrow = mapIsNarrow();
+  setVehicleCardExpanded(!mapNarrow);
+  // Cambiando fascia di larghezza la scheda torna allo stato giusto:
+  // aperta sul desktop, compressa su schermo stretto.
+  window.addEventListener('resize', function () {
+    const narrow = mapIsNarrow();
+    if (narrow === mapNarrow) return;
+    mapNarrow = narrow;
+    setVehicleCardExpanded(!narrow);
+  });
   showSkeleton();
   checkAuth().then(function () { loadSolution(); refresh(); });
   setInterval(function () { refresh(); renderVerticalDashboard(); }, 15000);

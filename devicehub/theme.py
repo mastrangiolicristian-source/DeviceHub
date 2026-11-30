@@ -1256,6 +1256,23 @@ DASHBOARD_CSS = BASE_CSS + """
   .vehicle-card::-webkit-scrollbar { width:6px; }
   .vehicle-card::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
   .vehicle-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  .vehicle-ident { min-width:0; }
+  /* Il pulsante di compressione vive solo su schermo stretto: lo mostra
+     la media query, qui resta nascosto e non altera il layout desktop. */
+  .vehicle-collapse {
+    display:none; align-items:center; justify-content:center;
+    flex:0 0 auto; width:32px; height:32px; padding:0; border-radius:10px;
+    background:var(--control); color:var(--muted);
+    border:1px solid var(--glass-line); box-shadow:none; cursor:pointer;
+  }
+  .vehicle-collapse span {
+    width:9px; height:9px; margin-top:-3px;
+    border-right:2px solid currentColor; border-bottom:2px solid currentColor;
+    transform:rotate(45deg); transition:transform .2s ease;
+  }
+  .vehicle-card.expanded .vehicle-collapse span {
+    margin-top:2px; transform:rotate(-135deg);
+  }
   .vehicle-plate {
     font-size:24px; font-weight:800; letter-spacing:-.03em; color:var(--text);
   }
@@ -1648,10 +1665,21 @@ DASHBOARD_CSS = BASE_CSS + """
       flex:0 0 auto; width:auto; min-width:168px; padding:7px 9px;
     }
     .device-sidebar .device-item:hover { transform:none; }
+    /* Scheda mezzo comprimibile: chiusa resta una barra con targa e stato,
+       aperta scorre sopra i controlli senza coprirli. */
     .vehicle-card {
-      display:block; top:auto; left:12px; right:12px; bottom:124px;
-      width:auto; max-height:50%; padding:12px 14px; border-radius:20px;
+      display:block; top:auto; left:10px; right:10px; bottom:54px;
+      width:auto; max-height:calc(100% - 190px); padding:10px 12px;
+      border-radius:18px; overflow-y:auto; overscroll-behavior:contain;
+      z-index:1001;
     }
+    .vehicle-card.expanded { padding:12px 14px 10px; }
+    .vehicle-card .vehicle-head { align-items:center; gap:8px; cursor:pointer; }
+    .vehicle-card .vehicle-head .status-pill { margin-left:auto; }
+    .vehicle-collapse { display:inline-flex; }
+    /* Chiusa: la barra mostra solo targa, stato e freccia. */
+    .vehicle-card:not(.expanded) .vehicle-model,
+    .vehicle-card:not(.expanded) .vehicle-detail { display:none; }
     .vehicle-plate { font-size:20px; }
     /* L'indirizzo resta nella scheda desktop: qui la mappa lo mostra gia'. */
     .vehicle-address { display:none; }
@@ -1667,11 +1695,29 @@ DASHBOARD_CSS = BASE_CSS + """
       flex:0 0 auto; min-height:34px; padding:5px 12px;
       font-size:10.5px; white-space:nowrap;
     }
+    /* Controlli in una riga scorrevole appoggiata al bordo della mappa. */
     .map-controls {
-      left:12px; right:12px; bottom:74px; max-width:none;
-      padding:6px 8px; gap:6px;
+      left:10px; right:10px; bottom:10px; max-width:none;
+      padding:5px 7px; gap:6px; flex-wrap:nowrap; overflow-x:auto;
+      scrollbar-width:none;
     }
+    .map-controls::-webkit-scrollbar { display:none; }
+    .map-controls > * { flex:0 0 auto; }
+    .map-controls button {
+      padding:5px 9px; font-size:10.5px; white-space:nowrap;
+    }
+    .map-controls a { font-size:10.5px; white-space:nowrap; }
     .map-controls #map-note { display:none; }
+    /* Zoom e attribuzione (entrambi in basso a destra) salgono in una riga
+       sopra la barra del mezzo, fuori dai controlli della mappa. */
+    .map-shell .leaflet-bottom.leaflet-right {
+      bottom:112px; left:10px; right:10px;
+      display:flex; align-items:center; justify-content:flex-end; gap:6px;
+    }
+    .map-shell .leaflet-control-zoom { margin:0; order:2; }
+    .map-shell .leaflet-control-attribution {
+      margin:0; order:1; font-size:9px; line-height:1.2; padding:1px 5px;
+    }
     .map-under { padding:0 10px 110px; }
     body.history-mode .device-sidebar,
     body.history-mode .map-search-panel { display:none; }
