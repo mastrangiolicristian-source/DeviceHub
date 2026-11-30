@@ -774,22 +774,18 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
   .topbar .badge, .topbar .sub { white-space:nowrap; }
-  /* Data, ora e freschezza dei dati: cifre tabulari, nessun salto. */
+  /* Data e ora con il solo pallino di stato: il testo resta nel tooltip. */
   .sync-pill {
-    display:flex; flex-direction:column; gap:2px; align-items:flex-end;
-    padding:5px 12px; border-radius:16px; min-width:0;
+    display:flex; flex-direction:row; gap:8px; align-items:center;
+    padding:6px 10px; border-radius:16px; min-width:0;
     background:var(--surface); border:1px solid var(--glass-line);
   }
   .sync-clock {
     font-size:12.5px; font-weight:700; color:var(--text);
     font-variant-numeric:tabular-nums; white-space:nowrap;
   }
-  .sync-state {
-    display:flex; align-items:center; gap:6px; font-size:10px;
-    color:var(--muted); white-space:nowrap;
-  }
   .sync-dot {
-    width:7px; height:7px; flex:0 0 7px; border-radius:50%;
+    width:8px; height:8px; flex:0 0 8px; border-radius:50%;
     background:var(--muted);
   }
   .sync-pill.ok .sync-dot { background:#34c759; box-shadow:0 0 10px rgba(52,199,89,.55); }
@@ -1681,8 +1677,7 @@ DASHBOARD_CSS = BASE_CSS + """
     /* Data e ora su una riga piena, sotto i comandi. */
     .sync-pill {
       order:3; flex:1 1 100%; width:100%;
-      flex-direction:row; align-items:center; justify-content:space-between;
-      padding:5px 10px; border-radius:12px;
+      justify-content:space-between; padding:5px 10px; border-radius:12px;
     }
     .sync-clock { font-size:12px; }
     /* Mappa mobile: un solo breakpoint (900px) per altezza, scheda mezzo,
@@ -1785,65 +1780,40 @@ DASHBOARD_CSS = BASE_CSS + """
       background:rgba(0,0,0,.1); font-size:10px; text-align:center;
     }
     .soc-chip.active .soc-chip-count { background:rgba(255,255,255,.28); }
-    #soc-table thead { display:none; }
-    #soc-table, #soc-table tbody { display:block; width:100%; }
-    #soc-table tr {
+    /* Tabelle con righe a scheda: una sola regola per allarmi e snapshot. */
+    .table-cards thead { display:none; }
+    .table-cards, .table-cards tbody { display:block; width:100%; }
+    .table-cards tr {
       display:block; margin-bottom:8px; padding:10px 12px;
       border-radius:16px; background:var(--surface);
       border:1px solid var(--glass-line);
     }
-    #soc-table tr:hover { background:var(--surface); }
-    #soc-table td {
+    .table-cards tr:hover { background:var(--surface); }
+    .table-cards td {
       display:flex; gap:10px; justify-content:space-between; align-items:baseline;
       padding:3px 0; border:0; font-size:12px;
     }
-    #soc-table td::before {
+    .table-cards td::before {
       content:attr(data-label); flex:0 0 84px;
       font-size:9px; font-weight:700; letter-spacing:.07em;
       text-transform:uppercase; color:var(--muted);
     }
-    #soc-table td[data-label="Dettaglio"] { align-items:flex-start; flex-wrap:wrap; }
-    #soc-table td.soc-actions { display:block; padding-top:8px; }
-    #soc-table td.soc-actions::before { display:none; }
-    #soc-table .soc-actions-row {
+    .table-cards td[data-label="Dettaglio"] { align-items:flex-start; flex-wrap:wrap; }
+    .table-cards td[data-label="Impronta"] { align-items:center; }
+    .table-cards td.cell-actions { display:block; padding-top:8px; }
+    .table-cards td.cell-actions::before { display:none; }
+    .table-cards .actions-grid {
       display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
     }
-    #soc-table .soc-actions-row > * {
+    .table-cards .actions-grid > * {
       width:100%; min-height:40px; display:inline-flex;
       align-items:center; justify-content:center; text-align:center;
       font-size:11.5px;
     }
-    /* Report ESG: barra rapida e righe snapshot come schede con pulsanti grandi. */
+    /* Report ESG: barra rapida con pulsanti a piena larghezza. */
     .report-quick { align-items:stretch; }
     .report-quick-actions { width:100%; }
     .report-quick-actions button { flex:1 1 0; min-height:42px; font-size:12px; }
-    #snap-table thead { display:none; }
-    #snap-table, #snap-table tbody { display:block; width:100%; }
-    #snap-table tr {
-      display:block; margin-bottom:10px; padding:10px 12px;
-      border-radius:16px; background:var(--surface);
-      border:1px solid var(--glass-line);
-    }
-    #snap-table tr:hover { background:var(--surface); }
-    #snap-table td {
-      display:flex; gap:10px; justify-content:space-between;
-      padding:3px 0; border:0; font-size:12px;
-    }
-    #snap-table td::before {
-      content:attr(data-label); flex:0 0 78px;
-      font-size:9px; font-weight:700; letter-spacing:.07em;
-      text-transform:uppercase; color:var(--muted);
-    }
-    #snap-table td.snap-actions { display:block; padding-top:8px; }
-    #snap-table td.snap-actions::before { display:none; }
-    #snap-table .snap-actions-row {
-      display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;
-    }
-    #snap-table .snap-actions-row > * {
-      width:100%; min-height:40px; display:inline-flex;
-      align-items:center; justify-content:center; text-align:center;
-      font-size:11.5px;
-    }
     body.history-mode .device-sidebar,
     body.history-mode .map-search-panel { display:none; }
     body.history-mode .leaflet-control-zoom { display:none; }

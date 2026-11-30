@@ -102,12 +102,9 @@ PAGE = """<!DOCTYPE html>
     </div>
   </div>
   <div class="tools">
-    <div class="sync-pill" id="sync-pill" title="Data, ora e ultimo aggiornamento della flotta">
+    <div class="sync-pill" id="sync-pill" title="Data e ora correnti">
       <span class="sync-clock" id="sync-clock">--/--/---- - --:--:--</span>
-      <span class="sync-state" id="sync-state" aria-live="polite">
-        <span class="sync-dot" aria-hidden="true"></span>
-        <span id="sync-state-text">In attesa del primo aggiornamento</span>
-      </span>
+      <span class="sync-dot" id="sync-dot" aria-hidden="true"></span>
     </div>
     <span class="brand-badge">FleetHUD</span>
     <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
@@ -467,7 +464,7 @@ PAGE = """<!DOCTYPE html>
             <button onclick="loadSnapshots()">Aggiorna</button>
           </div>
         </div>
-        <div class="scroll" style="margin-top:10px"><table id="snap-table">
+        <div class="scroll" style="margin-top:10px"><table id="snap-table" class="table-cards">
           <thead><tr><th>Periodo</th><th>Creato</th><th>Da</th><th>Impronta</th><th>Report</th></tr></thead>
           <tbody id="snap-body"></tbody>
         </table></div>
@@ -771,7 +768,7 @@ PAGE = """<!DOCTYPE html>
           <button type="button" class="soc-chip" data-soc-filter="hours" aria-pressed="false"
                   onclick="setSocFilter('hours')">Fuori orario <span class="soc-chip-count" data-soc-count="hours">0</span></button>
         </div>
-        <div class="scroll" style="margin-top:4px"><table id="soc-table">
+        <div class="scroll" style="margin-top:4px"><table id="soc-table" class="table-cards">
           <thead><tr><th>#</th><th>Ora</th><th>Mezzo</th><th>Tipo</th><th>Gravita</th>
           <th>Dettaglio</th><th>Presa in carico</th></tr></thead>
           <tbody id="soc-body"></tbody>
@@ -2157,27 +2154,31 @@ function renderSyncState(now) {
       now.getFullYear() + ' - ' + syncStamp(now);
   }
   const pill = document.getElementById('sync-pill');
-  const label = document.getElementById('sync-state-text');
-  if (!pill || !label) return;
+  if (!pill) return;
   pill.classList.remove('ok', 'warn', 'bad');
+  let state;
   if (!lastSyncAt) {
     pill.classList.add(lastSyncError ? 'bad' : 'warn');
-    label.textContent = lastSyncError
+    state = lastSyncError
       ? 'Aggiornamento non riuscito'
       : 'In attesa del primo aggiornamento';
-    return;
-  }
-  const stamp = syncStamp(lastSyncAt);
-  if (lastSyncError) {
-    pill.classList.add('bad');
-    label.textContent = 'Tentativo non riuscito \u00b7 dati ' + stamp;
-  } else if (now.getTime() - lastSyncAt.getTime() > 90000) {
-    pill.classList.add('warn');
-    label.textContent = 'Ultimo aggiornamento ' + stamp;
   } else {
-    pill.classList.add('ok');
-    label.textContent = 'Sincronizzato \u00b7 ' + stamp;
+    const stamp = syncStamp(lastSyncAt);
+    if (lastSyncError) {
+      pill.classList.add('bad');
+      state = 'Tentativo non riuscito \u00b7 dati ' + stamp;
+    } else if (now.getTime() - lastSyncAt.getTime() > 90000) {
+      pill.classList.add('warn');
+      state = 'Ultimo aggiornamento ' + stamp;
+    } else {
+      pill.classList.add('ok');
+      state = 'Sincronizzato \u00b7 ' + stamp;
+    }
   }
+  // L'etichetta resta solo nel tooltip e per gli screen reader.
+  const clockText = clock ? clock.textContent : '';
+  pill.title = clockText + ' \u00b7 ' + state;
+  pill.setAttribute('aria-label', clockText + ' \u00b7 ' + state);
 }
 
 function tickClock() {
@@ -2825,8 +2826,8 @@ function renderSocAlerts() {
       el('td', { 'data-label': 'Tipo', text: alertKindLabel(alert.kind) }),
       el('td', { 'data-label': 'Gravita' }, [socSeverityBadge(alert)]),
       el('td', { 'data-label': 'Dettaglio', text: alert.detail || '' }),
-      el('td', { class: 'soc-actions', 'data-label': 'Presa in carico' }, [
-        el('div', { class: 'row soc-actions-row' }, [
+      el('td', { class: 'cell-actions', 'data-label': 'Presa in carico' }, [
+        el('div', { class: 'row actions-grid' }, [
           health,
           hasCoordinates(position.lat, position.lon)
             ? el('a', { class: 'tiny', href: streetViewUrl(position.lat, position.lon),
@@ -3287,7 +3288,16 @@ async function loadSnapshots() {
     const payload = await response.json();
     const body = document.getElementById('snap-body');
     body.textContent = '';
-    const latest = payload.snapshots[0] || null;
+    // "Ultimo report" e' il periodo piu' recente, indipendente dall'ordine
+    // restituito dall'API: a parita' di periodo vince l'id piu' alto.
+    const latest = payload.snapshots.reduce(function (best, snap) {
+      if (!best) return snap;
+      const period = String(snap.period || '');
+      const bestPeriod = String(best.period || '');
+      if (period > bestPeriod) return snap;
+      if (period === bestPeriod && Number(snap.id) > Number(best.id)) return snap;
+      return best;
+    }, null);
     latestSnapshot = latest;
     const quick = document.getElementById('report-quick');
     if (quick) quick.hidden = !latest;
@@ -3300,8 +3310,8 @@ async function loadSnapshots() {
         el('td', { class: 'muted', 'data-label': 'Creato', text: String(snap.created_at || '').replace('T', ' ') }),
         el('td', { class: 'muted', 'data-label': 'Da', text: snap.created_by || '\\u2014' }),
         el('td', { 'data-label': 'Impronta' }, [el('code', { text: snap.digest.slice(0, 12) + '...' })]),
-        el('td', { class: 'snap-actions', 'data-label': 'Report' }, [
-          el('div', { class: 'row snap-actions-row' }, [
+        el('td', { class: 'cell-actions', 'data-label': 'Report' }, [
+          el('div', { class: 'row actions-grid' }, [
             el('button', { class: 'tiny snap-action', text: 'Apri report',
               title: 'Apri il ' + label, 'aria-label': 'Apri il ' + label,
               onclick: function () { window.open('/report/' + snap.id, '_blank', 'noopener'); } }),

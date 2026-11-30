@@ -439,11 +439,13 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   minuti) e audit con operatore, login a
   sessione, isolamento per cliente, allarmi jamming con presa in carico,
   cambio e reset password con blocco dopo N tentativi, stima ESG dal CAN.
-- La testata mostra data e ora correnti (`GG/MM/AAAA - HH:MM:SS`) e la
-  freschezza dei dati: `Sincronizzato` con l'ora dell'ultimo refresh,
-  `Ultimo aggiornamento` oltre 90 secondi, `Tentativo non riuscito` se la
-  lettura della flotta fallisce. Orario e stato si aggiornano ogni secondo,
-  senza chiamate aggiuntive al server.
+- La testata mostra data e ora correnti (`GG/MM/AAAA - HH:MM:SS`) con un
+  solo pallino di stato accanto: verde a refresh riuscito, ambra se i dati
+  hanno piu' di 90 secondi, rosso se la lettura della flotta fallisce. Il
+  dettaglio testuale (`Sincronizzato · HH:MM:SS`, `Ultimo aggiornamento`,
+  `Tentativo non riuscito`) resta nel tooltip e nell'etichetta accessibile,
+  per una topbar minimale. Orario e stato si aggiornano ogni secondo senza
+  chiamate aggiuntive al server.
 - Manca: fascicolo documentale, video, logistica, tachigrafo, chat autisti,
   routing per tablet. Lo stile di guida (frenate/accelerazioni, punteggio,
   badge iButton) e' attivo. Le schede dichiarano il requisito
