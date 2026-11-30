@@ -759,6 +759,12 @@ DASHBOARD_CSS = BASE_CSS + """
     width:28px; height:28px; flex:0 0 28px; border-radius:10px;
     background:linear-gradient(135deg,var(--accent),var(--accent-2));
     box-shadow:0 8px 20px var(--accent-line);
+    overflow:hidden;
+  }
+  .brand-mark img { width:100%; height:100%; object-fit:contain; display:block; }
+  .brand-mark img[hidden] { display:none; }
+  .brand-mark.has-logo {
+    background:#fff; border:1px solid var(--glass-line); box-shadow:none;
   }
   body.dark .brand-mark {
     background:linear-gradient(135deg,#FF9A4D,#FFB173);
@@ -797,6 +803,26 @@ DASHBOARD_CSS = BASE_CSS + """
   .sync-pill.warn .sync-dot { background:#ff9f0a; box-shadow:0 0 10px rgba(255,159,10,.55); }
   .sync-pill.bad .sync-dot { background:#ff453a; box-shadow:0 0 10px rgba(255,69,58,.55); }
   body.dark .sync-pill { background:rgba(255,255,255,.06); }
+  /* Stato flotta in topbar: solo pallino; verticale, rete e mezzi online
+     restano nel tooltip, anche su telefono. */
+  .topbar .status-indicator {
+    width:18px; height:18px; flex:0 0 18px; position:relative;
+    padding:0; border:0; background:transparent; cursor:help;
+    vertical-align:middle;
+  }
+  .topbar .status-indicator::after {
+    content:""; position:absolute; inset:4px; border-radius:50%;
+    background:#8e8e93; box-shadow:0 0 0 3px rgba(120,120,128,.12);
+  }
+  .topbar .status-indicator.ok::after {
+    background:#34c759; box-shadow:0 0 9px rgba(52,199,89,.55);
+  }
+  .topbar .status-indicator.warn::after {
+    background:#ff9f0a; box-shadow:0 0 9px rgba(255,159,10,.55);
+  }
+  .topbar .status-indicator.bad::after {
+    background:#ff453a; box-shadow:0 0 9px rgba(255,69,58,.55);
+  }
 
   /* Sidebar */
   .sidebar {
@@ -1398,6 +1424,23 @@ DASHBOARD_CSS = BASE_CSS + """
     background:rgba(248,113,113,.26); color:#fecdd3;
     border-color:rgba(251,113,133,.62);
   }
+  /* Avviso provider mappa: sopra la mappa, non dietro la dock. */
+  .map-fallback {
+    position:absolute; top:64px; left:50%; transform:translateX(-50%);
+    z-index:500; display:flex; align-items:center; gap:8px;
+    padding:7px 8px 7px 12px; border-radius:12px; max-width:calc(100% - 24px);
+    background:rgba(254,243,199,.96); color:#92400e;
+    border:1px solid #fde68a; font-size:11.5px;
+  }
+  .map-fallback[hidden] { display:none; }
+  .map-fallback button {
+    border:0; background:transparent; color:inherit; padding:0 2px;
+    font-size:15px; line-height:1; cursor:pointer;
+  }
+  body.dark .map-fallback {
+    background:rgba(69,49,10,.94); color:#fcd34d;
+    border-color:rgba(252,211,77,.35);
+  }
   .map-controls {
     bottom:18px; left:20px; display:flex; flex-wrap:wrap; align-items:center;
     gap:8px; padding:9px 12px; max-width:calc(100% - 390px);
@@ -1411,6 +1454,8 @@ DASHBOARD_CSS = BASE_CSS + """
   .map-controls button:hover { background:#fff; }
   .map-controls a { font-size:11px; color:var(--accent); text-decoration:none; }
   .map-controls #map-note { font-size:10.5px; color:var(--muted); }
+  .map-controls #map-note.warn { color:#9a5b00; }
+  body.dark .map-controls #map-note.warn { color:#fbbf24; }
   .map-hint { display:none; }
   .gmaps-frame {
     position:absolute; inset:0; width:100%; height:100%;
@@ -1916,8 +1961,8 @@ DASHBOARD_CSS = BASE_CSS + """
     .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
     .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
     .topbar .brand-badge, .topbar #who { display:none; }
-    /* Il badge verticale e' impostato inline dal JS: qui deve sparire comunque. */
-    .topbar #vertical-badge { display:none !important; }
+    /* Il pallino di stato resta visibile anche su telefono. */
+    .topbar #vertical-badge { flex:0 0 18px; }
     .tools { flex:0 0 auto; flex-wrap:nowrap; gap:6px; position:relative; }
     .sync-pill {
       order:0; flex:0 0 auto; width:auto; padding:4px 8px;
@@ -1952,6 +1997,7 @@ DASHBOARD_CSS = BASE_CSS + """
     .map-search-panel {
       top:8px; left:8px; right:8px; padding:5px 10px; border-radius:12px;
     }
+    .map-fallback { top:56px; font-size:10.5px; }
     .map-search-panel input { font-size:12px; padding:4px 0; }
     .map-count { font-size:10px; padding:2px 6px; }
     /* Striscia flotta a una riga: targa e stato, IMEI nascosto. */

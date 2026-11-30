@@ -84,6 +84,9 @@ class Settings:
     douts: int
     company: str
     app_name: str = ""
+    # Chiave API Google Maps Embed (browser). Se vuota la dashboard usa
+    # OpenStreetMap e lo dichiara, invece di lasciare la mappa vuota.
+    google_maps_key: str = ""
     # Durata dell'impulso del clacson/sirena (DOUT3) comandato dalla dashboard.
     horn_seconds: float = 5.0
     # Sfondo aziendale (white-label): URL dell'immagine dietro il vetro.
@@ -239,6 +242,9 @@ class Settings:
             ),
             company=company,
             app_name=app_name or company,
+            google_maps_key=_env(
+                "DEVICEHUB_GOOGLE_MAPS_KEY", "GOOGLE_MAPS_API_KEY", default=""
+            ).strip(),
             custom_bg_image=_env(
                 "DEVICEHUB_CUSTOM_BG_IMAGE", "APP_BG_IMAGE", default=""
             ).strip(),

@@ -50,6 +50,34 @@ def test_dashboard_is_rendered(tmp_path):
         assert tab in response.text
     assert "__COMPANY__" not in response.text
     assert "__PENDING_TABS__" not in response.text
+    # Intestazione dinamica del branding e logo opzionale.
+    assert 'id="brand-title"' in response.text
+    assert 'id="brand-logo-top"' in response.text
+    assert "loadBrandingHeader" in response.text
+    # Topbar compatta: solo pallino di stato, senza testo nel badge.
+    assert 'id="vertical-badge" class="status-indicator"' in response.text
+    assert "updateFleetStatusDot" in response.text
+    # Senza chiave Google la dashboard resta su OSM e lo dichiara.
+    assert 'const GOOGLE_MAPS_KEY = "";' in response.text
+    assert "Google Maps non configurata: uso OpenStreetMap" in response.text
+    assert 'id="map-fallback"' in response.text
+    assert "maps/embed/v1/place" in response.text
+    assert "output=embed" not in response.text
+
+
+def test_dashboard_exposes_google_maps_key(tmp_path):
+    client, _ = make_client(tmp_path, google_maps_key="chiave-test")
+
+    page = client.get("/").text
+
+    assert 'const GOOGLE_MAPS_KEY = "chiave-test";' in page
+    assert "encodeURIComponent(GOOGLE_MAPS_KEY)" in page
+
+
+def test_google_maps_key_is_read_from_env(monkeypatch):
+    monkeypatch.setenv("DEVICEHUB_GOOGLE_MAPS_KEY", "chiave-env")
+
+    assert Settings.from_env().google_maps_key == "chiave-env"
 
 
 def test_devices_require_token(tmp_path):

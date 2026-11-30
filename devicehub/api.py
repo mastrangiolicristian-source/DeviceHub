@@ -1826,6 +1826,23 @@ def create_app(
             "bg_default": settings.custom_bg_image if bg_mode == "default" else "",
         }
 
+    @app.get("/branding/logo")
+    def read_branding_logo(user: dict = Depends(current_user)) -> Response:
+        """Logo del cliente per l'intestazione della dashboard.
+
+        E' privato come il resto del branding: nessuna cache condivisa, cosi'
+        un logo sostituito compare subito senza svuotare quella del browser.
+        """
+        row = store.tenant_branding(branding_key(user)) or {}
+        data = row.get("logo")
+        if not data:
+            raise HTTPException(status_code=404, detail="logo assente")
+        return Response(
+            content=bytes(data),
+            media_type=row.get("logo_mime") or "image/png",
+            headers={"Cache-Control": "private, no-store"},
+        )
+
     @app.post("/branding")
     def update_branding(
         payload: dict, user: dict = Depends(current_user)

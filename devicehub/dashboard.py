@@ -8,6 +8,7 @@ Nessun dato finto: quello che non c'e' viene detto, non simulato.
 from __future__ import annotations
 
 import html
+import json
 
 from .config import Settings
 from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg
@@ -95,9 +96,9 @@ PAGE = """<!DOCTYPE html>
 <header class="topbar">
   <div class="brand">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione">&#9776;</button>
-    <div class="brand-mark"></div>
+    <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
     <div>
-      <h1>__COMPANY__</h1>
+      <h1 id="brand-title">__COMPANY__</h1>
       <div class="sub">FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__</div>
     </div>
   </div>
@@ -107,7 +108,7 @@ PAGE = """<!DOCTYPE html>
       <span class="sync-dot" id="sync-dot" aria-hidden="true"></span>
     </div>
     <span class="brand-badge">FleetHUD</span>
-    <span id="vertical-badge" class="badge on" style="display:none"></span>
+    <span id="vertical-badge" class="status-indicator" style="display:none" role="status" aria-label="Stato flotta"></span>
     <span id="who" class="sub">&nbsp;</span>
     <button class="tools-toggle" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
     <div class="tools-menu" id="tools-menu">
@@ -215,6 +216,10 @@ PAGE = """<!DOCTYPE html>
         <input id="map-search" placeholder="Cerca targa, modello o IMEI" oninput="renderDeviceSidebar()">
         <span id="map-device-count" class="map-count">0</span>
       </div>
+      <div id="map-fallback" class="map-glass map-fallback" role="status" hidden>
+        <span id="map-fallback-text"></span>
+        <button type="button" onclick="dismissMapFallback()" aria-label="Chiudi avviso">&times;</button>
+      </div>
       <aside class="map-glass device-sidebar">
         <div class="map-side-head">
           <span>Dispositivi</span>
@@ -275,7 +280,7 @@ PAGE = """<!DOCTYPE html>
         </span>
         <a id="gmaps-link" target="_blank" rel="noopener" href="#">Apri 3D</a>
         <a id="street-link" target="_blank" rel="noopener" href="#">Street View</a>
-        <span id="map-note">Esri Dark Gray · marker GPS animati</span>
+        <span id="map-note" role="status">Esri Dark Gray · marker GPS animati</span>
         <span id="map-hint" class="map-hint">Le posizioni arrivano dall'ultimo record di ogni tracker.</span>
       </div>
       <section class="map-glass playback-panel" id="playback-panel" aria-label="Player storico percorsi" hidden>
@@ -1063,6 +1068,8 @@ PAGE = """<!DOCTYPE html>
 
 <script>
 const TOKEN_KEY = 'devicehub_token';
+// Chiave Google Maps Embed configurata sul server (vuota = solo OSM).
+const GOOGLE_MAPS_KEY = __GOOGLE_MAPS_KEY__;
 let devices = [];
 let map = null;
 let markers = {};
@@ -1402,9 +1409,9 @@ function showTab(id, button) {
     if (map) map.invalidateSize();
     requestAnimationFrame(function () { if (map) map.invalidateSize(); });
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
-    if (solutionConfig && solutionConfig.maps === 'google' &&
-        typeof devices !== 'undefined' && devices.length) {
-      openGoogleMap();
+    if (solutionConfig && solutionConfig.maps === 'google' && GOOGLE_MAPS_KEY) {
+      googleMapPending = true;
+      tryOpenGoogleForSolution();
     }
   }
   if (id === 'tab-fleet') { loadFuel(); }
@@ -2421,6 +2428,8 @@ async function refresh() {
     devices = payload.devices;
     renderAll();
     renderVerticalDashboard();
+    updateFleetStatusDot();
+    tryOpenGoogleForSolution();
     markSync(true);
   } catch (error) {
     log('lettura dispositivi: ' + error.message, 'err');
@@ -3655,12 +3664,42 @@ async function rotateKey() {
   }
 }
 
+const DEFAULT_DOC_TITLE = document.title;
+
+// Nome e logo del Branding valgono anche per l'intestazione, non solo per il
+// PDF: la topbar e il titolo della scheda si aggiornano appena arrivano i dati.
+function applyBrandingHeader(data) {
+  const name = data && data.display_name ? String(data.display_name).trim() : '';
+  const title = document.getElementById('brand-title');
+  if (title && name) title.textContent = name;
+  document.title = name ? name + ' - Fleet VisionOS' : DEFAULT_DOC_TITLE;
+  const logo = document.getElementById('brand-logo-top');
+  if (!logo) return;
+  const mark = logo.parentElement;
+  if (data && data.has_logo) {
+    logo.src = '/branding/logo?v=' + Date.now();
+    logo.hidden = false;
+    if (mark) mark.classList.add('has-logo');
+  } else {
+    logo.hidden = true;
+    logo.removeAttribute('src');
+    if (mark) mark.classList.remove('has-logo');
+  }
+}
+
+async function loadBrandingHeader() {
+  try {
+    const data = await (await api('/branding')).json();
+    applyBrandingHeader(data);
+  } catch (error) { /* la topbar resta sul nome predefinito */ }
+}
+
 async function loadBranding() {
   const note = document.getElementById('brand-logo-note');
-  if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'manager')) return;
   try {
     const response = await api('/branding');
     const data = await response.json();
+    applyBrandingHeader(data);
     const nameInput = document.getElementById('brand-name');
     const colorInput = document.getElementById('brand-color');
     if (nameInput) nameInput.value = data.display_name || '';
@@ -4302,6 +4341,8 @@ function fillSafetyDevices() {
 }
 
 let solutionConfig = null;
+let googleMapPending = false;
+let googleMapTimer = null;
 
 async function renderVerticalDashboard() {
   const panel = document.getElementById('vertical-panel');
@@ -4437,20 +4478,113 @@ async function renderHeavyPanel() {
   });
 }
 
-function toggleMapTracks() {
-  const body = document.body;
-  body.classList.toggle('maps-google');
-  const googleOn = body.classList.contains('maps-google');
-  const toggle = document.getElementById('map-toggle');
-  if (toggle) toggle.textContent = googleOn ? 'Mostra tracce' : 'Google Maps';
+function mapProviderNote() {
+  const maps = solutionConfig && solutionConfig.maps;
+  if (maps === 'google') {
+    return 'Modalità Google: embed come mappa; “Mostra tracce” riporta a OpenStreetMap';
+  }
+  if (maps === 'swiss') return 'Mappe SwissTopo; tracce e marker sulla mappa';
+  return 'mappa incorporata OpenStreetMap, Google in embed';
+}
+
+function setMapNote(text, warn) {
+  const note = document.getElementById('map-note');
+  if (!note) return;
+  note.textContent = text;
+  note.classList.toggle('warn', !!warn);
+}
+
+function hideGoogleMapFrame() {
+  clearTimeout(googleMapTimer);
+  googleMapTimer = null;
   const frame = document.getElementById('gmaps-frame');
-  if (googleOn && frame && frame.src) {
-    frame.style.display = 'block';
-  } else if (!googleOn && frame) {
+  if (frame) {
     frame.style.display = 'none';
+    frame.removeAttribute('src');
+  }
+  document.body.classList.remove('maps-google');
+}
+
+function setMapFallbackNotice(message) {
+  const box = document.getElementById('map-fallback');
+  const text = document.getElementById('map-fallback-text');
+  if (text) text.textContent = message;
+  if (box) box.hidden = false;
+  setMapNote(message, true);
+}
+
+function dismissMapFallback() {
+  const box = document.getElementById('map-fallback');
+  if (box) box.hidden = true;
+}
+
+function fallbackToOsm(message) {
+  googleMapPending = false;
+  hideGoogleMapFrame();
+  const toggle = document.getElementById('map-toggle');
+  if (toggle) toggle.style.display = 'none';
+  setMapFallbackNotice(message);
+  ensureMap();
+  if (map) setTimeout(function () { map.invalidateSize(); }, 100);
+}
+
+function showGoogleMap(lat, lon) {
+  if (!GOOGLE_MAPS_KEY) {
+    fallbackToOsm('Google Maps non configurata: uso OpenStreetMap');
+    return;
+  }
+  const frame = document.getElementById('gmaps-frame');
+  if (!frame) return;
+  clearTimeout(googleMapTimer);
+  frame.onload = function () {
+    clearTimeout(googleMapTimer);
+    googleMapTimer = null;
+  };
+  frame.onerror = function () {
+    fallbackToOsm('Google Maps non disponibile: uso OpenStreetMap');
+  };
+  frame.style.display = 'block';
+  const toggle = document.getElementById('map-toggle');
+  if (toggle) { toggle.textContent = 'Mostra tracce'; toggle.style.display = ''; }
+  dismissMapFallback();
+  setMapNote(mapProviderNote(), false);
+  frame.src = 'https://www.google.com/maps/embed/v1/place?key=' +
+    encodeURIComponent(GOOGLE_MAPS_KEY) + '&q=' + lat + ',' + lon +
+    '&zoom=16&language=it';
+  document.body.classList.add('maps-google');
+  // Un iframe bloccato dal browser non emette error: oltre la soglia si
+  // riporta l'operatore sulla mappa vettoriale, senza area scura.
+  googleMapTimer = setTimeout(function () {
+    fallbackToOsm('Google Maps non risponde: uso OpenStreetMap');
+  }, 8000);
+}
+
+function tryOpenGoogleForSolution() {
+  if (!googleMapPending || !solutionConfig || solutionConfig.maps !== 'google') return;
+  if (!GOOGLE_MAPS_KEY || typeof devices === 'undefined') return;
+  const device = devices.find(function (item) {
+    return item.latitude !== null && item.latitude !== undefined;
+  });
+  if (!device) return;
+  googleMapPending = false;
+  openGoogleMap();
+}
+
+function toggleMapTracks() {
+  const toggle = document.getElementById('map-toggle');
+  if (document.body.classList.contains('maps-google')) {
+    hideGoogleMapFrame();
+    setMapNote(mapProviderNote(), false);
+    if (toggle) {
+      toggle.textContent = 'Google Maps';
+      toggle.style.display = GOOGLE_MAPS_KEY ? '' : 'none';
+    }
     ensureMap();
     setTimeout(function () { if (map) map.invalidateSize(); }, 100);
+    return;
   }
+  if (toggle) toggle.textContent = 'Mostra tracce';
+  openGoogleMap();
 }
 
 function applySolution(data) {
@@ -4473,12 +4607,8 @@ function applySolution(data) {
     imbarcazioni: 'In navigazione', persone: 'In movimento',
     trasporti: 'In movimento'
   };
-  const badge = document.getElementById('vertical-badge');
-  if (badge) {
-    badge.textContent = (labels[data.vertical] || data.vertical) + ' · ' +
-      data.connectivity.toUpperCase();
-    badge.style.display = 'inline-block';
-  }
+  data.vertical_label = labels[data.vertical] || data.vertical;
+  updateFleetStatusDot();
   const panel = document.getElementById('vertical-panel');
   if (panel) {
     panel.style.display = 'block';
@@ -4503,17 +4633,24 @@ function applySolution(data) {
     });
     addBaseLayer();
   }
-  document.body.classList.toggle('maps-google', data.maps === 'google');
-  const mapNote = document.getElementById('map-note');
-  if (mapNote) {
-    mapNote.textContent = data.maps === 'google'
-      ? 'Modalità Google: embed come mappa; “Mostra tracce” riporta a OpenStreetMap'
-      : data.maps === 'swiss'
-        ? 'Mappe SwissTopo; tracce e marker sulla mappa'
-        : 'mappa incorporata OpenStreetMap, Google in embed';
+  // La modalità Google si apre solo con chiave e posizione: senza chiave la
+  // mappa resta OpenStreetMap, con un avviso discreto al posto dell'area vuota.
+  googleMapPending = data.maps === 'google' && !!GOOGLE_MAPS_KEY;
+  if (data.maps === 'google' && !GOOGLE_MAPS_KEY) {
+    fallbackToOsm('Google Maps non configurata: uso OpenStreetMap');
+  } else if (googleMapPending) {
+    tryOpenGoogleForSolution();
+    setMapNote(googleMapPending
+      ? 'Google Maps: in attesa della posizione del mezzo'
+      : mapProviderNote(), false);
+  } else {
+    hideGoogleMapFrame();
+    dismissMapFallback();
+    setMapNote(mapProviderNote(), false);
   }
   const toggle = document.getElementById('map-toggle');
-  if (toggle) toggle.style.display = data.maps === 'google' ? '' : 'none';
+  if (toggle) toggle.style.display =
+    data.maps === 'google' && GOOGLE_MAPS_KEY ? '' : 'none';
   const movingLabel = document.getElementById('v-moving-label');
   if (movingLabel) {
     movingLabel.textContent = movingLabels[data.vertical] || 'In uso';
@@ -4524,6 +4661,31 @@ function applySolution(data) {
   }
   renderVerticalDashboard();
   renderHeavyPanel();
+}
+
+// Indicatore compatto in topbar: solo pallino, il testo (verticale,
+// connettività e mezzi online) resta nel tooltip e per gli screen reader.
+function updateFleetStatusDot() {
+  const dot = document.getElementById('vertical-badge');
+  if (!dot) return;
+  const config = solutionConfig || {};
+  const label = config.vertical_label || config.vertical || 'Flotta';
+  const connectivity = config.connectivity ? config.connectivity.toUpperCase() : '';
+  const total = typeof devices !== 'undefined' ? devices.length : 0;
+  const online = typeof devices !== 'undefined'
+    ? devices.filter(function (device) { return device.connected; }).length : 0;
+  let state = '';
+  if (total && online === total) state = 'ok';
+  else if (online > 0) state = 'warn';
+  else if (total) state = 'bad';
+  dot.className = 'status-indicator' + (state ? ' ' + state : '');
+  const parts = [label];
+  if (connectivity) parts.push(connectivity);
+  parts.push(total ? online + '/' + total + ' mezzi online' : 'in attesa di mezzi');
+  const text = parts.join(' · ');
+  dot.title = text;
+  dot.setAttribute('aria-label', text);
+  dot.style.display = 'inline-block';
 }
 
 async function loadSolution() {
@@ -4714,13 +4876,13 @@ function openGoogleMap() {
       return item.latitude !== null && item.latitude !== undefined;
     });
   }
-  if (!device) { toast('Nessun mezzo con posizione', 'bad'); return; }
+  if (!device) {
+    if (GOOGLE_MAPS_KEY) toast('Nessun mezzo con posizione', 'bad');
+    return;
+  }
   const lat = device.latitude;
   const lon = device.longitude;
-  const frame = document.getElementById('gmaps-frame');
-  frame.style.display = 'block';
-  frame.src = 'https://maps.google.com/maps?q=' + lat + ',' + lon +
-    '&z=16&output=embed';
+  showGoogleMap(lat, lon);
   document.getElementById('gmaps-link').href =
     'https://www.google.com/maps?q=' + lat + ',' + lon;
   document.getElementById('street-link').href =
@@ -5276,7 +5438,7 @@ window.addEventListener('load', function () {
   tickClock();
   setInterval(tickClock, 1000);
   showSkeleton();
-  checkAuth().then(function () { loadSolution(); refresh(); });
+  checkAuth().then(function () { loadSolution(); loadBrandingHeader(); refresh(); });
   setInterval(function () { refresh(); renderVerticalDashboard(); }, 15000);
   updateOfflineBanner();
   flushQueue();
@@ -5316,6 +5478,10 @@ def _pending_tabs() -> str:
 def render_dashboard(settings: Settings, bg_url: str = "") -> str:
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
+        .replace(
+            "__GOOGLE_MAPS_KEY__",
+            json.dumps(settings.google_maps_key).replace("<", "\\u003c"),
+        )
         .replace("__TCP_PORT__", str(settings.tcp_port))
         .replace("__API_PORT__", str(settings.api_port))
         .replace("__PUBLIC_HOST__", html.escape(settings.public_host))
