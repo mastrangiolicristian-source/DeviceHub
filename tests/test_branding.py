@@ -117,11 +117,12 @@ def test_logo_is_served_privately_for_topbar(tmp_path):
     assert client.get("/branding/logo").status_code == 404
 
 
-def test_first_run_branding_saves_without_session(tmp_path):
+def test_demo_first_run_branding_saves_without_session(tmp_path):
     settings = replace(
         Settings.from_env(),
         db_path=str(tmp_path / "first-run.db"),
         session_secret="k",
+        environment="demo",
         api_token="",
         admin_password="",
     )

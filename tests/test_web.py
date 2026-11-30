@@ -15,10 +15,12 @@ IMEI = "352093086403655"
 
 
 def make_client(tmp_path, **overrides):
+    defaults = {"environment": "demo"}
+    defaults.update(overrides)
     settings = replace(
         Settings.from_env(),
         db_path=str(tmp_path / "web.db"),
-        **overrides,
+        **defaults,
     )
     store = TelemetryStore(settings.db_path)
     return TestClient(create_app(settings, store)), store

@@ -40,11 +40,13 @@ class DownIngest:
 
 
 def build(tmp_path, ingest=None, login: bool = True, **overrides):
+    defaults = {"environment": "demo"}
+    defaults.update(overrides)
     settings = replace(
         Settings.from_env(),
         db_path=str(tmp_path / "horn.db"),
         session_secret="k",
-        **overrides,
+        **defaults,
     )
     store = TelemetryStore(settings.db_path)
     store.create_user("admin", "password-admin-1", "admin")

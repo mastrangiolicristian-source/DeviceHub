@@ -218,7 +218,10 @@ def test_only_admin_manages_users(tmp_path):
 
 def test_open_mode_until_first_user(tmp_path):
     settings = replace(
-        Settings.from_env(), db_path=str(tmp_path / "open.db"), session_secret="k"
+        Settings.from_env(),
+        db_path=str(tmp_path / "open.db"),
+        session_secret="k",
+        environment="demo",
     )
     store = TelemetryStore(settings.db_path)
     client = TestClient(create_app(settings, store))
@@ -230,6 +233,26 @@ def test_open_mode_until_first_user(tmp_path):
 
     assert client.get("/health").json()["auth"] == "required"
     assert client.get("/devices").status_code == 401
+
+
+def test_production_requires_login_even_without_users(tmp_path):
+    settings = replace(
+        Settings.from_env(),
+        db_path=str(tmp_path / "prod-open.db"),
+        session_secret="k",
+        environment="production",
+        api_token="",
+        admin_password="",
+    )
+    store = TelemetryStore(settings.db_path)
+    client = TestClient(create_app(settings, store))
+
+    assert client.get("/health").json()["auth"] == "required"
+    assert client.get("/devices").status_code == 401
+    page = client.get("/", follow_redirects=False)
+    assert page.status_code == 303
+    assert page.headers["location"] == "/login"
+    assert client.get("/login").status_code == 200
 
 
 def test_seed_admin_from_environment(tmp_path):

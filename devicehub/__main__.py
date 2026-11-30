@@ -31,17 +31,24 @@ def build_store(settings: Settings) -> TelemetryStore:
 def seed_admin(settings: Settings, store: TelemetryStore) -> None:
     """Primo avvio: crea l'amministratore dalle variabili d'ambiente.
 
-    La password non ha un default: senza `DEVICEHUB_ADMIN_PASSWORD` il login
-    resta disattivato e il servizio va in modalita' primo avvio, dichiarata
+    La password non ha un default. In produzione senza
+    `DEVICEHUB_ADMIN_PASSWORD` non esiste nessun account e l'accesso resta
+    chiuso; fuori produzione il primo avvio resta aperto e viene dichiarato
     nella pagina e in /health.
     """
     if store.count_users():
         return
     if not settings.admin_password:
-        logging.warning(
-            "Nessun utente configurato: login disattivato (modalita' primo avvio)."
-            " Impostare DEVICEHUB_ADMIN_PASSWORD per attivare l'accesso."
-        )
+        if settings.environment == "production":
+            logging.warning(
+                "Nessun utente configurato in produzione: accesso chiuso."
+                " Impostare DEVICEHUB_ADMIN_PASSWORD al primo avvio."
+            )
+        else:
+            logging.warning(
+                "Nessun utente configurato: login disattivato (modalita' primo avvio)."
+                " Impostare DEVICEHUB_ADMIN_PASSWORD per attivare l'accesso."
+            )
         return
     tenant_id = store.ensure_tenant(settings.admin_tenant)
     created = store.create_user(

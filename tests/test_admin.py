@@ -20,7 +20,10 @@ DAY_MS = 86_400_000
 
 def build(tmp_path):
     settings = replace(
-        Settings.from_env(), db_path=str(tmp_path / "admin.db"), session_secret="k"
+        Settings.from_env(),
+        db_path=str(tmp_path / "admin.db"),
+        session_secret="k",
+        environment="demo",
     )
     store = TelemetryStore(
         settings.db_path, DeviceProfile.from_file("profiles/fmc150.json")

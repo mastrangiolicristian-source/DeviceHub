@@ -49,6 +49,29 @@ def build(tmp_path):
     return client, store
 
 
+def test_geofence_drawing_ui_has_vertices_and_circle(tmp_path):
+    client, _ = build(tmp_path)
+
+    page = client.get("/").text
+
+    # Disegno diretto su Leaflet/OSM, senza embed Google durante i vertici.
+    assert 'id="g_draw_undo"' in page
+    assert "Annulla vertice" in page
+    assert "geofence-drawing" in page
+    assert "undoGeofencePoint" in page
+    assert "removeGeofencePoint" in page
+    assert "forceGeofenceMapView" in page
+    assert "!geofenceDrawing" in page
+    assert 'id="map-geofence-actions"' in page
+    assert "map-draw-actions" in page
+    # Cerchio disegnato con centro e bordo, coordinate riportate nel form.
+    assert "geofenceCircle" in page
+    assert "writeGeofenceCircleFields" in page
+    assert "Clicca il centro del cerchio" in page
+    assert 'id="g_draw_summary"' in page
+    assert "output=embed" not in page
+
+
 def test_enter_and_exit_generate_alerts(tmp_path):
     client, store = build(tmp_path)
     created = client.post(

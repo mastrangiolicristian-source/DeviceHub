@@ -220,6 +220,13 @@ PAGE = """<!DOCTYPE html>
         <span id="map-fallback-text"></span>
         <button type="button" onclick="dismissMapFallback()" aria-label="Chiudi avviso">&times;</button>
       </div>
+      <div id="map-geofence-actions" class="map-glass map-draw-actions" style="display:none"
+           role="group" aria-label="Disegno area">
+        <span id="g_draw_count" class="sub"></span>
+        <button id="g_draw_undo" onclick="undoGeofencePoint()" disabled>Annulla vertice</button>
+        <button class="ok" onclick="createGeofence()">Salva area</button>
+        <button onclick="cancelGeofenceDrawing()">Annulla area</button>
+      </div>
       <aside class="map-glass device-sidebar">
         <div class="map-side-head">
           <span>Dispositivi</span>
@@ -274,10 +281,6 @@ PAGE = """<!DOCTYPE html>
         <button onclick="clearTrack()">Pulisci traccia</button>
         <button onclick="openGoogleMap()">Google</button>
         <button id="map-toggle" style="display:none" onclick="toggleMapTracks()">Mostra tracce</button>
-        <span id="map-geofence-actions" style="display:none;gap:6px">
-          <button class="ok" onclick="createGeofence()">Salva area</button>
-          <button onclick="cancelGeofenceDrawing()">Annulla area</button>
-        </span>
         <a id="gmaps-link" target="_blank" rel="noopener" href="#">Apri 3D</a>
         <a id="street-link" target="_blank" rel="noopener" href="#">Street View</a>
         <span id="map-note" role="status">Esri Dark Gray · marker GPS animati</span>
@@ -848,6 +851,9 @@ PAGE = """<!DOCTYPE html>
           <button id="g_draw_cancel" onclick="cancelGeofenceDrawing()" disabled>Annulla</button>
           <span id="g_draw_hint" class="sub">Per il poligono servono almeno 3 punti; per la linea 2.</span>
         </div>
+        <div class="row" style="margin-top:6px">
+          <span id="g_draw_summary" class="sub"></span>
+        </div>
         <div class="row" style="margin-top:10px">
           <label class="sub"><input type="checkbox" id="g_schedule"> fasce orarie</label>
           <label class="sub"><input type="checkbox" id="g_weekdays" checked> Lun–Ven</label>
@@ -1078,6 +1084,7 @@ let geofences = [];
 let geofenceLayer = null;
 let geofenceDraftLayer = null;
 let geofenceDraft = [];
+let geofenceCircle = null;
 let geofenceDrawing = false;
 let playback = {
   active: false, imei: null, date: null, points: [], stats: null,
@@ -1409,7 +1416,8 @@ function showTab(id, button) {
     if (map) map.invalidateSize();
     requestAnimationFrame(function () { if (map) map.invalidateSize(); });
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
-    if (solutionConfig && solutionConfig.maps === 'google' && GOOGLE_MAPS_KEY) {
+    if (solutionConfig && solutionConfig.maps === 'google' && GOOGLE_MAPS_KEY &&
+        !geofenceDrawing) {
       googleMapPending = true;
       tryOpenGoogleForSolution();
     }
@@ -4043,51 +4051,202 @@ function renderGeofenceLayers() {
   });
 }
 
+function geofenceVertexMarker(point, index, label) {
+  const marker = L.circleMarker(point, {
+    radius: 6, color: '#fbbf24', fillColor: '#fbbf24', fillOpacity: 1,
+    bubblingMouseEvents: false
+  });
+  marker.bindTooltip(label || ('Vertice ' + (index + 1) + ' · clic per rimuovere'));
+  marker.on('click', function (event) {
+    L.DomEvent.stopPropagation(event);
+    removeGeofencePoint(index);
+  });
+  return marker;
+}
+
+function geofenceRadius(value) {
+  const radius = Number(value);
+  if (!isFinite(radius)) return 500;
+  return Math.max(25, Math.min(50000, Math.round(radius)));
+}
+
+function writeGeofenceCircleFields(center, radius) {
+  const lat = document.getElementById('g_lat');
+  const lon = document.getElementById('g_lon');
+  const rad = document.getElementById('g_radius');
+  if (lat) lat.value = Number(center[0]).toFixed(7);
+  if (lon) lon.value = Number(center[1]).toFixed(7);
+  if (rad) rad.value = String(geofenceRadius(radius));
+}
+
 function drawGeofenceDraft() {
   if (!map) return;
   if (!geofenceDraftLayer) geofenceDraftLayer = L.layerGroup().addTo(map);
   geofenceDraftLayer.clearLayers();
   if (!geofenceDraft.length) return;
   const shape = document.getElementById('g_shape').value;
-  const points = geofenceDraft.map(function (point) { return [point[0], point[1]]; });
   const style = { color: '#fbbf24', weight: 3, dashArray: '7 5', fillOpacity: .08 };
+  if (shape === 'circle') {
+    if (!geofenceCircle) return;
+    L.circle(geofenceCircle.center, {
+      radius: geofenceCircle.radius, color: style.color, weight: style.weight,
+      dashArray: style.dashArray, fillColor: style.color, fillOpacity: .12
+    }).addTo(geofenceDraftLayer);
+    geofenceVertexMarker(geofenceCircle.center, 0,
+      'Centro · clic per annullare').addTo(geofenceDraftLayer);
+    if (geofenceDraft.length > 1) {
+      geofenceVertexMarker(geofenceDraft[1], 1,
+        'Bordo · clic per annullare').addTo(geofenceDraftLayer);
+    }
+    return;
+  }
+  const points = geofenceDraft.map(function (point) { return [point[0], point[1]]; });
   if (shape === 'polygon' && points.length >= 3) {
     L.polygon(points, style).addTo(geofenceDraftLayer);
   } else if (points.length >= 2) {
     L.polyline(points, style).addTo(geofenceDraftLayer);
   }
   geofenceDraft.forEach(function (point, index) {
-    L.circleMarker(point, { radius: 5, color: '#fbbf24', fillColor: '#fbbf24',
-      fillOpacity: 1 }).bindTooltip(String(index + 1)).addTo(geofenceDraftLayer);
+    geofenceVertexMarker(point, index).addTo(geofenceDraftLayer);
   });
+}
+
+function updateGeofenceSummary() {
+  const box = document.getElementById('g_draw_summary');
+  if (!box) return;
+  if (!geofenceDraft.length) { box.textContent = ''; return; }
+  const shape = document.getElementById('g_shape').value;
+  if (shape === 'circle' && geofenceCircle) {
+    box.textContent = 'Centro ' + geofenceCircle.center[0].toFixed(6) + ', ' +
+      geofenceCircle.center[1].toFixed(6) + ' · raggio ' + geofenceCircle.radius + ' m';
+    return;
+  }
+  const shown = geofenceDraft.slice(0, 8).map(function (point) {
+    return point[0].toFixed(6) + ', ' + point[1].toFixed(6);
+  });
+  const more = geofenceDraft.length > shown.length
+    ? ' · +' + (geofenceDraft.length - shown.length) + ' altri' : '';
+  box.textContent = geofenceDraft.length + ' punti: ' + shown.join(' · ') + more;
 }
 
 function addGeofencePoint(latlng) {
   if (!geofenceDrawing) return;
-  geofenceDraft.push([Number(latlng.lat.toFixed(7)), Number(latlng.lng.toFixed(7))]);
-  drawGeofenceDraft();
+  const shape = document.getElementById('g_shape').value;
+  const point = [Number(latlng.lat.toFixed(7)), Number(latlng.lng.toFixed(7))];
   const hint = document.getElementById('g_draw_hint');
+  if (shape === 'circle') {
+    if (!geofenceCircle) {
+      geofenceCircle = {
+        center: point,
+        radius: geofenceRadius(document.getElementById('g_radius').value)
+      };
+      geofenceDraft = [point];
+      writeGeofenceCircleFields(point, geofenceCircle.radius);
+      if (hint) hint.textContent = 'Clicca un punto sul bordo per definire il raggio.';
+    } else {
+      const distance = map.distance(
+        L.latLng(geofenceCircle.center[0], geofenceCircle.center[1]), latlng);
+      geofenceCircle.radius = geofenceRadius(distance);
+      geofenceDraft = [geofenceCircle.center, point];
+      writeGeofenceCircleFields(geofenceCircle.center, geofenceCircle.radius);
+      geofenceDrawing = false;
+      if (hint) {
+        hint.textContent = 'Raggio ' + geofenceCircle.radius + ' m: premi Salva area.';
+      }
+    }
+    drawGeofenceDraft();
+    updateGeofenceDrawingButtons();
+    updateGeofenceSummary();
+    return;
+  }
+  geofenceDraft.push(point);
+  drawGeofenceDraft();
+  updateGeofenceDrawingButtons();
+  updateGeofenceSummary();
   if (hint) hint.textContent = geofenceDraft.length + ' punti: continua a cliccare la mappa.';
 }
 
+function removeGeofencePoint(index) {
+  const shape = document.getElementById('g_shape').value;
+  const hint = document.getElementById('g_draw_hint');
+  if (shape === 'circle') {
+    if (geofenceDraft.length > 1 && geofenceCircle) {
+      geofenceDraft = [geofenceCircle.center];
+      geofenceCircle.radius = geofenceRadius(document.getElementById('g_radius').value);
+      writeGeofenceCircleFields(geofenceCircle.center, geofenceCircle.radius);
+      geofenceDrawing = true;
+      if (hint) hint.textContent = 'Clicca di nuovo il bordo per ridisegnare il raggio.';
+    } else {
+      geofenceDraft = [];
+      geofenceCircle = null;
+      geofenceDrawing = true;
+      ['g_lat', 'g_lon'].forEach(function (id) {
+        const input = document.getElementById(id);
+        if (input) input.value = '';
+      });
+      if (hint) hint.textContent = 'Clicca il centro del cerchio.';
+    }
+    drawGeofenceDraft();
+    updateGeofenceDrawingButtons();
+    updateGeofenceSummary();
+    return;
+  }
+  if (!geofenceDraft.length) return;
+  const at = index < 0 || index >= geofenceDraft.length
+    ? geofenceDraft.length - 1 : index;
+  geofenceDraft.splice(at, 1);
+  geofenceDrawing = true;
+  drawGeofenceDraft();
+  updateGeofenceDrawingButtons();
+  updateGeofenceSummary();
+  if (hint) {
+    hint.textContent = geofenceDraft.length
+      ? geofenceDraft.length + ' punti: continua a cliccare la mappa.'
+      : 'Clicca sulla mappa per aggiungere il primo punto.';
+  }
+}
+
+function undoGeofencePoint() {
+  if (!geofenceDraft.length) return;
+  removeGeofencePoint(geofenceDraft.length - 1);
+}
+
 function updateGeofenceDrawingButtons() {
+  const shape = document.getElementById('g_shape').value;
   const start = document.getElementById('g_draw_start');
   const finish = document.getElementById('g_draw_finish');
   const cancel = document.getElementById('g_draw_cancel');
+  const undo = document.getElementById('g_draw_undo');
   if (start) start.disabled = geofenceDrawing;
-  if (finish) finish.disabled = !geofenceDrawing;
+  if (finish) finish.disabled = shape === 'circle' ? true : !geofenceDrawing;
   if (cancel) cancel.disabled = !geofenceDrawing && !geofenceDraft.length;
+  if (undo) undo.disabled = !geofenceDraft.length;
+  const count = document.getElementById('g_draw_count');
+  if (count) {
+    count.textContent = shape === 'circle'
+      ? (geofenceDraft.length ? 'cerchio pronto' : '0 punti')
+      : geofenceDraft.length + ' punti';
+  }
   const actions = document.getElementById('map-geofence-actions');
-  if (actions) actions.style.display = (geofenceDrawing || geofenceDraft.length) ? 'inline-flex' : 'none';
+  if (actions) actions.style.display =
+    (geofenceDrawing || geofenceDraft.length) ? 'flex' : 'none';
 }
 
 function clearGeofenceDraft() {
   geofenceDraft = [];
+  geofenceCircle = null;
   geofenceDrawing = false;
+  document.body.classList.remove('geofence-drawing');
   if (geofenceDraftLayer) geofenceDraftLayer.clearLayers();
   updateGeofenceDrawingButtons();
+  updateGeofenceSummary();
   const hint = document.getElementById('g_draw_hint');
-  if (hint) hint.textContent = 'Per il poligono servono almeno 3 punti; per la linea 2.';
+  if (hint) {
+    const shape = document.getElementById('g_shape').value;
+    hint.textContent = shape === 'circle'
+      ? 'Clicca “Disegna sulla mappa”, poi il centro e un punto sul bordo.'
+      : 'Per il poligono servono almeno 3 punti; per la linea 2.';
+  }
 }
 
 function updateGeofenceShape() {
@@ -4095,30 +4254,59 @@ function updateGeofenceShape() {
   const circle = document.getElementById('g_circle_fields');
   if (circle) circle.style.display = shape === 'circle' ? 'flex' : 'none';
   clearGeofenceDraft();
-  if (shape !== 'circle') {
-    const hint = document.getElementById('g_draw_hint');
-    if (hint) hint.textContent = 'Scegli “Disegna sulla mappa”, poi clicca i vertici.';
+  const hint = document.getElementById('g_draw_hint');
+  if (hint) {
+    hint.textContent = shape === 'circle'
+      ? 'Clicca “Disegna sulla mappa”, poi il centro e un punto sul bordo.'
+      : 'Scegli “Disegna sulla mappa”, poi clicca i vertici.';
   }
 }
 
+function forceGeofenceMapView() {
+  googleMapPending = false;
+  hideGoogleMapFrame();
+  dismissMapFallback();
+  ensureMap();
+  if (map) setTimeout(function () { map.invalidateSize(); }, 120);
+}
+
 function startGeofenceDrawing() {
-  const shape = document.getElementById('g_shape').value;
-  if (shape === 'circle') {
-    toast('Per il cerchio usa centro e raggio, oppure scegli poligono/linea', 'bad');
+  if (!document.getElementById('g_name').value.trim()) {
+    toast('Scrivi il nome della zona prima di disegnare', 'bad');
     return;
   }
   ensureMap();
-  geofenceDraft = [];
+  clearGeofenceDraft();
   geofenceDrawing = true;
+  document.body.classList.add('geofence-drawing');
   showTab('tab-map', document.querySelector('[data-tab="tab-map"]'));
+  // Il disegno usa sempre il layer Leaflet/OSM: nessun iframe da bloccare.
+  forceGeofenceMapView();
+  // Su telefono la scheda SOC puo' essere scorsa in basso: la mappa e i suoi
+  // comandi devono tornare visibili subito.
+  window.scrollTo(0, 0);
+  const shape = document.getElementById('g_shape').value;
   drawGeofenceDraft();
   updateGeofenceDrawingButtons();
+  updateGeofenceSummary();
   const hint = document.getElementById('g_draw_hint');
-  if (hint) hint.textContent = 'Clicca sulla mappa per aggiungere i punti.';
+  if (hint) {
+    hint.textContent = shape === 'circle'
+      ? 'Clicca il centro del cerchio sulla mappa.'
+      : 'Clicca sulla mappa per aggiungere i punti.';
+  }
 }
 
 function finishGeofenceDrawing() {
   const shape = document.getElementById('g_shape').value;
+  if (shape === 'circle') {
+    if (!geofenceCircle) { toast('Clicca prima il centro del cerchio', 'bad'); return; }
+    geofenceDrawing = false;
+    updateGeofenceDrawingButtons();
+    const hint = document.getElementById('g_draw_hint');
+    if (hint) hint.textContent = 'Cerchio pronto: premi Salva area.';
+    return;
+  }
   const minimum = shape === 'polygon' ? 3 : 2;
   if (geofenceDraft.length < minimum) {
     toast(shape === 'polygon' ? 'Servono almeno 3 vertici' : 'Servono almeno 2 punti', 'bad');
@@ -4127,11 +4315,14 @@ function finishGeofenceDrawing() {
   geofenceDrawing = false;
   updateGeofenceDrawingButtons();
   const hint = document.getElementById('g_draw_hint');
-  if (hint) hint.textContent = geofenceDraft.length + ' punti pronti: premi Crea per salvare.';
+  if (hint) hint.textContent = geofenceDraft.length + ' punti pronti: premi Salva area.';
 }
 
 function cancelGeofenceDrawing() {
   clearGeofenceDraft();
+  if (document.getElementById('tab-map').classList.contains('active')) {
+    showTab('tab-soc', document.querySelector('[data-tab="tab-soc"]'));
+  }
 }
 
 function buildGeofenceSchedule() {
@@ -4215,6 +4406,9 @@ async function createGeofence() {
     clearGeofenceDraft();
     document.getElementById('g_name').value = '';
     await loadGeofences();
+    if (document.getElementById('tab-map').classList.contains('active')) {
+      showTab('tab-soc', document.querySelector('[data-tab="tab-soc"]'));
+    }
   } catch (error) {
     toast('Zona: ' + error.message, 'bad');
   }
@@ -4560,6 +4754,7 @@ function showGoogleMap(lat, lon) {
 }
 
 function tryOpenGoogleForSolution() {
+  if (geofenceDrawing) return;
   if (!googleMapPending || !solutionConfig || solutionConfig.maps !== 'google') return;
   if (!GOOGLE_MAPS_KEY || typeof devices === 'undefined') return;
   const device = devices.find(function (item) {

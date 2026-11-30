@@ -48,8 +48,8 @@ raggiungibile e un nome con HTTPS.
 
    Il tunnel stampa un indirizzo `https://...` valido finche' il processo resta
    acceso. Prima di condividerlo impostare `DEVICEHUB_ADMIN_PASSWORD` e
-   `DEVICEHUB_SESSION_SECRET`: senza utenti il servizio e' in primo avvio e
-   chiunque abbia l'indirizzo entra come amministratore.
+   `DEVICEHUB_SESSION_SECRET`: in produzione la dashboard richiede sempre il
+   login e senza un amministratore creato non c'e' nessun account utilizzabile.
 3. **Anteprima del workspace**: la scheda Browser qui accanto mostra il
    servizio in esecuzione, ma l'indirizzo e' riservato a chi sta lavorando e
    non e' adatto a un cliente.
@@ -88,9 +88,12 @@ sessione: cookie `dh_session` HttpOnly, ruoli `admin` / `manager` / `soc` /
 `viewer` e isolamento per cliente (tenant). Il cookie si rinnova mentre la
 dashboard e' in uso; alla scadenza la pagina riporta al login.
 
-Finche' non esiste un utente e non e' impostata una chiave API il servizio
-resta in **primo avvio** (accesso aperto, `/health` risponde `"auth": "open"`):
-serve a installare, non va lasciato cosi' su un server pubblico.
+In **produzione** (`ENVIRONMENT=production`) la dashboard non viene mai
+servita senza una sessione valida: senza cookie il browser va a `/login`,
+anche se il database e' vuoto. Il primo amministratore va creato con
+`DEVICEHUB_ADMIN_PASSWORD`. Solo fuori produzione, e finche' non esistono
+utenti o chiavi API, vale il **primo avvio** con accesso aperto (`/health`
+risponde `"auth": "open"`): serve a installare o provare in locale.
 
 | Metodo | Percorso | Descrizione |
 | --- | --- | --- |
@@ -195,7 +198,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_PROFILE` | vuoto | es. `profiles/fmc150.json` |
 | `DEVICEHUB_LOG_IO` | `0` | logga gli AVL ID grezzi: serve a mappare i CAN |
 | `DEVICEHUB_REJECT_UNKNOWN` | `0` | `1` = rifiuta IMEI non abilitati |
-| `DEVICEHUB_ADMIN_PASSWORD` | vuoto | solo primo avvio: crea `admin`; senza, login disattivato |
+| `DEVICEHUB_ADMIN_PASSWORD` | vuoto | solo primo avvio: crea `admin`; in produzione e' necessario, altrimenti non esiste nessun account |
 | `DEVICEHUB_ADMIN_TENANT` | `Default` | cliente dell'amministratore iniziale |
 | `DEVICEHUB_SESSION_SECRET` | casuale | firma dei cookie; `scripts/demo.sh` la salva in `.env`, senza la sessione cade a ogni riavvio |
 | `DEVICEHUB_SESSION_TTL_HOURS` | `12` | durata della sessione |

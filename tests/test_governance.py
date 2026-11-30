@@ -19,11 +19,13 @@ DAY_MS = 86_400_000
 
 
 def build(tmp_path, **overrides):
+    defaults = {"environment": "demo"}
+    defaults.update(overrides)
     settings = replace(
         Settings.from_env(),
         db_path=str(tmp_path / "gov.db"),
         session_secret="k",
-        **overrides,
+        **defaults,
     )
     store = TelemetryStore(
         settings.db_path, DeviceProfile.from_file("profiles/fmc150.json")

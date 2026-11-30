@@ -1427,8 +1427,9 @@ DASHBOARD_CSS = BASE_CSS + """
   /* Avviso provider mappa: sopra la mappa, non dietro la dock. */
   .map-fallback {
     position:absolute; top:64px; left:50%; transform:translateX(-50%);
-    z-index:500; display:flex; align-items:center; gap:8px;
-    padding:7px 8px 7px 12px; border-radius:12px; max-width:calc(100% - 24px);
+    animation:none; z-index:500; display:flex; align-items:center; gap:8px;
+    width:max-content; padding:7px 8px 7px 12px; border-radius:12px;
+    max-width:calc(100% - 24px);
     background:rgba(254,243,199,.96); color:#92400e;
     border:1px solid #fde68a; font-size:11.5px;
   }
@@ -1436,6 +1437,23 @@ DASHBOARD_CSS = BASE_CSS + """
   .map-fallback button {
     border:0; background:transparent; color:inherit; padding:0 2px;
     font-size:15px; line-height:1; cursor:pointer;
+  }
+  /* Comandi del disegno area sopra la dock, non dietro. */
+  .map-draw-actions {
+    position:absolute; left:50%; top:64px; transform:translateX(-50%);
+    animation:none; z-index:620; display:flex; align-items:center; gap:8px;
+    width:max-content; max-width:calc(100% - 24px);
+    padding:8px 10px; border-radius:14px;
+  }
+  .map-draw-actions .sub { font-size:11px; white-space:nowrap; }
+  .map-draw-actions button { padding:6px 10px; font-size:11.5px; }
+  /* Durante il disegno i comandi mappa lasciano il posto a Salva/Annulla. */
+  body.geofence-drawing .map-controls { display:none; }
+  @media (max-width:640px) {
+    .map-draw-actions {
+      top:56px; gap:6px; padding:6px 8px; flex-wrap:nowrap; justify-content:center;
+    }
+    .map-draw-actions .sub { display:none; }
   }
   body.dark .map-fallback {
     background:rgba(69,49,10,.94); color:#fcd34d;
