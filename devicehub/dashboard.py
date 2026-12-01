@@ -12,6 +12,7 @@ import json
 
 from .config import Settings
 from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg
+from .version import __version__
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -94,31 +95,44 @@ PAGE = """<!DOCTYPE html>
 
 <div class="workspace">
 <header class="topbar">
-  <div class="brand">
+  <div class="topbar-left" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione">&#9776;</button>
-    <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
-    <div>
-      <h1 id="brand-title">__COMPANY__</h1>
-      <div class="sub">FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__</div>
+    <div class="brand">
+      <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
+      <div class="brand-text">
+        <h1 id="brand-title">__COMPANY__</h1>
+        <span class="brand-product">DeviceHub</span>
+      </div>
+    </div>
+    <span id="who" class="sr-only">&nbsp;</span>
+  </div>
+  <div class="topbar-center">
+    <div class="status-pill" id="sync-pill" title="Data e ora correnti">
+      <span class="sync-clock" id="sync-clock"><span class="sync-date" id="sync-date">--/--/---- - </span><span class="sync-time" id="sync-time">--:--:--</span></span>
+      <span class="status-divider" aria-hidden="true"></span>
+      <span class="fleet-status">
+        <span id="vertical-badge" class="status-indicator" role="status" aria-label="Stato flotta"></span>
+        <span class="fleet-status-text" id="fleet-status-text">In attesa</span>
+      </span>
     </div>
   </div>
-  <div class="tools">
-    <div class="sync-pill" id="sync-pill" title="Data e ora correnti">
-      <span class="sync-clock" id="sync-clock"><span class="sync-date" id="sync-date">--/--/---- - </span><span class="sync-time" id="sync-time">--:--:--</span></span>
-      <span class="sync-dot" id="sync-dot" aria-hidden="true"></span>
+  <div class="topbar-right">
+    <div class="quick-controls">
+      <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+      <button class="tools-audio" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali">🔔 <span class="audio-label">Audio</span></button>
     </div>
-    <span class="brand-badge">FleetHUD</span>
-    <span id="vertical-badge" class="status-indicator" style="display:none" role="status" aria-label="Stato flotta"></span>
-    <span id="who" class="sub">&nbsp;</span>
     <button class="tools-toggle" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
     <div class="tools-menu" id="tools-menu">
-      <button class="theme-toggle" id="theme-toggle" onclick="closeToolsMenu();toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
-      <button class="tools-audio" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali">🔔 Audio</button>
-      <input id="token" type="password" placeholder="token API" style="width:150px">
-      <button onclick="closeToolsMenu();saveToken()">Salva</button>
-      <button onclick="closeToolsMenu();refresh()">Aggiorna</button>
-      <button onclick="closeToolsMenu();changePassword()">Password</button>
-      <button onclick="closeToolsMenu();logout()">Esci</button>
+      <div class="token-group">
+        <label class="sr-only" for="token">Token API</label>
+        <input id="token" type="password" placeholder="token API" autocomplete="off">
+        <button class="ok" onclick="closeToolsMenu();saveToken()">Salva</button>
+      </div>
+      <div class="action-group">
+        <button onclick="closeToolsMenu();refresh()">Aggiorna</button>
+        <button onclick="closeToolsMenu();changePassword()">Password</button>
+        <button class="danger" onclick="closeToolsMenu();logout()">Esci</button>
+      </div>
     </div>
   </div>
 </header>
@@ -1204,8 +1218,17 @@ let announcedAlertId = null;
 function updateAudioToggle() {
   const button = document.getElementById('audio-toggle');
   if (!button) return;
-  button.textContent = audioAlertsEnabled ? '🔔 Audio' : '🔇 Audio spento';
+  // L'etichetta resta in uno span: sugli schermi stretti il CSS la nasconde
+  // e lascia solo l'icona, senza perdere lo stato per gli screen reader.
+  button.textContent = (audioAlertsEnabled ? '🔔' : '🔇') + ' ';
+  const label = document.createElement('span');
+  label.className = 'audio-label';
+  label.textContent = audioAlertsEnabled ? 'Audio' : 'Audio spento';
+  button.appendChild(label);
   button.setAttribute('aria-pressed', audioAlertsEnabled ? 'true' : 'false');
+  button.setAttribute('aria-label', audioAlertsEnabled
+    ? 'Disattiva avvisi sonori e vocali'
+    : 'Attiva avvisi sonori e vocali');
   button.title = audioAlertsEnabled
     ? 'Avvisi sonori e vocali attivi: clic per silenziarli'
     : 'Avvisi sonori e vocali spenti: clic per riattivarli';
@@ -5017,6 +5040,11 @@ function updateFleetStatusDot() {
   else if (online > 0) state = 'warn';
   else if (total) state = 'bad';
   dot.className = 'status-indicator' + (state ? ' ' + state : '');
+  const labelNode = document.getElementById('fleet-status-text');
+  if (labelNode) {
+    labelNode.textContent = !total ? 'In attesa'
+      : (online === total ? 'Online' : (online > 0 ? 'Parziale' : 'Offline'));
+  }
   const parts = [label];
   if (connectivity) parts.push(connectivity);
   parts.push(total ? online + '/' + total + ' mezzi online' : 'in attesa di mezzi');
@@ -5798,6 +5826,7 @@ def render_dashboard(settings: Settings, bg_url: str = "") -> str:
         )
         .replace("__TCP_PORT__", str(settings.tcp_port))
         .replace("__API_PORT__", str(settings.api_port))
+        .replace("__VERSION__", html.escape(__version__))
         .replace("__PUBLIC_HOST__", html.escape(settings.public_host))
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))

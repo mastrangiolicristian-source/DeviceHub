@@ -743,10 +743,13 @@ DASHBOARD_CSS = BASE_CSS + """
   /* La dock fluttua sempre su spazio vuoto: 100px riservati in fondo. */
   body { padding-bottom:100px; }
 
-  /* Barra superiore */
+  /* Barra superiore: tre blocchi (brand, stato, comandi) su una griglia
+     elastica. Sotto i 1080px lo stato passa sotto il brand, mentre i comandi
+     di servizio restano a destra; sotto i 900px entrano nel menu a tendina. */
   .topbar {
-    display:flex; justify-content:space-between; align-items:center;
-    gap:14px; flex-wrap:wrap;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto auto;
+    align-items:center; gap:12px 18px;
     margin:14px 16px 0; padding:12px 20px;
     background:var(--surface);
     border:1px solid var(--glass-line); border-radius:24px;
@@ -754,6 +757,12 @@ DASHBOARD_CSS = BASE_CSS + """
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
     position:sticky; top:12px; z-index:900;
   }
+  .sr-only {
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0;
+  }
+  .topbar-left { display:flex; align-items:center; gap:10px; min-width:0; }
+  .topbar-left .brand { min-width:0; }
   .brand { display:flex; align-items:center; gap:10px; min-width:0; }
   .brand-mark {
     width:28px; height:28px; flex:0 0 28px; border-radius:10px;
@@ -770,41 +779,41 @@ DASHBOARD_CSS = BASE_CSS + """
     background:linear-gradient(135deg,#FF9A4D,#FFB173);
     box-shadow:0 0 18px rgba(255,154,77,.35);
   }
-  .brand h1 { font-size:15px; margin:0; color:var(--text); }
+  .brand-text { display:flex; align-items:center; gap:8px; min-width:0; }
+  .brand h1 {
+    font-size:15px; margin:0; color:var(--text);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
   .brand .sub { font-size:11.5px; }
-  .brand-badge {
-    padding:5px 12px; border-radius:999px; white-space:nowrap;
+  .brand-product {
+    padding:2px 8px; border-radius:999px; flex:0 0 auto;
     background:var(--accent-soft); color:var(--accent);
     border:1px solid var(--accent-line);
-    font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+    font-size:9.5px; font-weight:700; letter-spacing:.08em;
+    text-transform:uppercase; white-space:nowrap;
   }
-  .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
-  /* Desktop: i comandi restano in linea; menu e pulsante esistono solo su telefono. */
-  .tools-menu { display:contents; }
-  .tools-toggle { display:none; }
-  /* Il toggle audio resta compatto in topbar e mostra lo stato con l'icona. */
-  .tools-audio[aria-pressed="false"] { opacity:.72; }
-  .topbar .badge, .topbar .sub { white-space:nowrap; }
-  /* Data e ora con il solo pallino di stato: il testo resta nel tooltip. */
-  .sync-pill {
-    display:flex; flex-direction:row; gap:8px; align-items:center;
-    padding:6px 10px; border-radius:16px; min-width:0;
+  .topbar-center { justify-self:center; min-width:0; }
+  /* Pillola unica: orologio, separatore e indicatore online della flotta. */
+  .topbar .status-pill {
+    display:flex; align-items:center; gap:9px;
+    padding:7px 12px; border-radius:999px; min-width:0;
     background:var(--surface); border:1px solid var(--glass-line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.65);
+    transition:border-color .2s ease, background .2s ease;
   }
+  .status-divider { width:1px; height:16px; flex:0 0 1px; background:var(--line); }
   .sync-clock {
     font-size:12.5px; font-weight:700; color:var(--text);
     font-variant-numeric:tabular-nums; white-space:nowrap;
   }
-  .sync-dot {
-    width:8px; height:8px; flex:0 0 8px; border-radius:50%;
-    background:var(--muted);
+  .fleet-status { display:flex; align-items:center; gap:6px; min-width:0; }
+  .fleet-status-text {
+    font-size:11px; font-weight:700; color:var(--muted); white-space:nowrap;
   }
-  .sync-pill.ok .sync-dot { background:#34c759; box-shadow:0 0 10px rgba(52,199,89,.55); }
-  .sync-pill.warn .sync-dot { background:#ff9f0a; box-shadow:0 0 10px rgba(255,159,10,.55); }
-  .sync-pill.bad .sync-dot { background:#ff453a; box-shadow:0 0 10px rgba(255,69,58,.55); }
-  body.dark .sync-pill { background:rgba(255,255,255,.06); }
-  /* Stato flotta in topbar: solo pallino; verticale, rete e mezzi online
-     restano nel tooltip, anche su telefono. */
+  .topbar .status-pill.warn { border-color:rgba(255,159,10,.42); }
+  .topbar .status-pill.bad { border-color:rgba(255,69,58,.45); }
+  body.dark .topbar .status-pill { background:rgba(255,255,255,.06); }
+  /* Indicatore online: pallino con tooltip; il testo resta compatto accanto. */
   .topbar .status-indicator {
     width:18px; height:18px; flex:0 0 18px; position:relative;
     padding:0; border:0; background:transparent; cursor:help;
@@ -823,6 +832,20 @@ DASHBOARD_CSS = BASE_CSS + """
   .topbar .status-indicator.bad::after {
     background:#ff453a; box-shadow:0 0 9px rgba(255,69,58,.55);
   }
+  .topbar-right {
+    display:flex; align-items:center; justify-content:flex-end;
+    gap:8px; min-width:0; position:relative;
+  }
+  .topbar-right button { flex:0 0 auto; white-space:nowrap; }
+  .quick-controls, .token-group, .action-group {
+    display:flex; align-items:center; gap:6px; min-width:0;
+  }
+  .token-group input { width:150px; flex:0 0 150px; }
+  /* Desktop: i comandi restano in linea; il menu esiste solo su schermi stretti. */
+  .tools-menu { display:contents; }
+  .tools-toggle { display:none; }
+  .tools-audio[aria-pressed="false"] { opacity:.72; }
+  .topbar .badge, .topbar .sub { white-space:nowrap; }
 
   /* Sidebar */
   .sidebar {
@@ -1704,8 +1727,19 @@ DASHBOARD_CSS = BASE_CSS + """
       grid-template-columns:repeat(3, minmax(0, 1fr));
     }
   }
-  @media (min-width:1101px) {
-    .topbar { justify-content:space-between; }
+  @media (max-width:1240px) {
+    .topbar { gap:10px 14px; padding:11px 16px; }
+    .topbar-right { gap:6px; }
+    .token-group input { width:120px; flex-basis:120px; }
+    .audio-label, .topbar .brand-product { display:none; }
+    .topbar-right button { padding:7px 11px; }
+  }
+  @media (max-width:1080px) {
+    /* Due righe: brand e stato a sinistra, comandi raggruppati a destra. */
+    .topbar { grid-template-columns:minmax(0,1fr) auto; }
+    .topbar-left { grid-column:1; grid-row:1; }
+    .topbar-center { grid-column:1; grid-row:2; justify-self:start; }
+    .topbar-right { grid-column:2; grid-row:1 / span 2; }
   }
   @media (max-width:1100px) {
     .menu-toggle { display:inline-flex; align-items:center; }
@@ -1744,16 +1778,36 @@ DASHBOARD_CSS = BASE_CSS + """
     .tab:not([data-view="dashboard"]) .kpi {
       backdrop-filter:none; -webkit-backdrop-filter:none;
     }
-    /* Topbar compatta: una riga di comandi invece di tre. */
-    .topbar { padding:10px 14px; gap:10px; }
-    .topbar .brand-badge, .topbar #who { display:none; }
-    .topbar #token { width:110px; }
-    /* Data e ora su una riga piena, sotto i comandi. */
-    .sync-pill {
-      order:3; flex:1 1 100%; width:100%;
-      justify-content:space-between; padding:5px 10px; border-radius:12px;
+    /* Topbar compatta: brand e comandi in alto, pillola di stato a piena
+       larghezza sotto; token e azioni passano nel menu a tendina. */
+    .topbar { padding:10px 14px; gap:8px 10px; }
+    .topbar-center { grid-column:1 / -1; grid-row:2; justify-self:start; }
+    .topbar .status-pill {
+      width:auto; justify-content:flex-start;
+      padding:6px 12px; border-radius:12px;
     }
     .sync-clock { font-size:12px; }
+    .topbar-right { grid-column:2; grid-row:1; }
+    .tools-toggle {
+      display:inline-flex; align-items:center; justify-content:center;
+      width:32px; height:32px; padding:0; border-radius:10px;
+      font-size:17px; line-height:1; flex:0 0 auto;
+    }
+    .tools-menu {
+      display:none; position:absolute; top:calc(100% + 8px); right:0; z-index:950;
+      width:min(280px, calc(100vw - 24px)); padding:10px;
+      flex-direction:column; align-items:stretch; gap:8px;
+      background:var(--surface-solid); border:1px solid var(--glass-line);
+      border-radius:16px; box-shadow:var(--shadow-float);
+    }
+    .tools-menu.open { display:flex; }
+    .tools-menu .token-group { flex-direction:row; }
+    .tools-menu .token-group input { width:100%; flex:1 1 auto; min-width:0; }
+    .tools-menu .token-group button { width:auto; flex:0 0 auto; }
+    .tools-menu .action-group { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+    .tools-menu button {
+      width:100%; justify-content:center; padding:8px 6px; font-size:11.5px;
+    }
     /* Mappa mobile: un solo breakpoint (900px) per altezza, scheda mezzo,
        controlli e widget Leaflet, cosi' le regole non si sovrappongono. */
     .map-shell {
@@ -1960,49 +2014,45 @@ DASHBOARD_CSS = BASE_CSS + """
      ×; zoom e attribuzione salgono in colonna sul bordo destro. Il centro
      della mappa resta libero per marker, pan e HUD degli allarmi. */
   @media (max-width:640px) {
-    /* Topbar su una riga: brand, orologio con pallino e menu comandi.
+    /* Topbar su una riga: brand, pillola orologio/online e comandi rapidi.
        Token, Salva, Aggiorna, Password ed Esci vivono nel menu a tendina,
        quindi non occupano spazio sopra la mappa. */
     .topbar {
+      grid-template-columns:minmax(0,1fr) auto auto;
       margin:8px 8px 0; padding:8px 10px; gap:8px; top:6px;
-      flex-wrap:nowrap; border-radius:16px;
+      border-radius:16px;
     }
+    .topbar-left { grid-column:1; grid-row:1; overflow:hidden; }
+    .topbar-center { grid-column:2; grid-row:1; justify-self:end; }
+    .topbar .status-pill {
+      width:auto; justify-content:flex-start;
+      padding:4px 8px; border-radius:10px; gap:6px;
+    }
+    .status-divider { display:none; }
+    .fleet-status-text { display:none; }
+    .topbar .status-indicator { width:14px; height:14px; flex:0 0 14px; }
+    .topbar-right { grid-column:3; grid-row:1; gap:4px; }
+    .quick-controls { gap:4px; }
     .brand { flex:1 1 auto; min-width:0; gap:8px; overflow:hidden; }
-    .brand > div:last-child { min-width:0; flex:1 1 auto; }
+    .brand-text { min-width:0; flex:1 1 auto; }
     .brand h1 {
       font-size:13.5px; max-width:100%; white-space:nowrap;
       overflow:hidden; text-overflow:ellipsis;
     }
-    .brand .sub { display:none; }
+    .brand .sub, .brand-product { display:none; }
     .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
     .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
-    .topbar .brand-badge, .topbar #who { display:none; }
-    /* Il pallino di stato resta visibile anche su telefono. */
-    .topbar #vertical-badge { flex:0 0 18px; }
-    .tools { flex:0 0 auto; flex-wrap:nowrap; gap:6px; position:relative; }
-    .sync-pill {
-      order:0; flex:0 0 auto; width:auto; padding:4px 8px;
-      border-radius:10px; gap:6px; justify-content:flex-start;
+    .topbar .theme-toggle, .topbar .tools-toggle {
+      width:30px; height:30px; padding:0; border-radius:9px;
+      font-size:15px; line-height:1; flex:0 0 auto;
+    }
+    .topbar .tools-audio {
+      height:30px; padding:0 8px; border-radius:9px; font-size:12px;
     }
     .sync-clock { font-size:11px; }
-    /* Solo l'ora: la data completa resta nel tooltip del pallino. */
+    /* Solo l'ora: la data completa resta nel tooltip della pillola. */
     .sync-clock .sync-date { display:none; }
-    .tools-toggle {
-      display:inline-flex; align-items:center; justify-content:center;
-      width:30px; height:30px; padding:0; border-radius:9px;
-      font-size:16px; line-height:1; flex:0 0 auto;
-    }
-    .tools-menu {
-      display:none; position:absolute; top:calc(100% + 8px); right:0; z-index:950;
-      width:min(230px, calc(100vw - 24px)); padding:10px;
-      flex-direction:column; align-items:stretch; gap:8px;
-      background:var(--surface-solid); border:1px solid var(--glass-line);
-      border-radius:16px; box-shadow:var(--shadow-float);
-    }
-    .tools-menu.open { display:flex; }
-    .tools-menu button { width:100%; justify-content:center; }
-    .tools-menu .theme-toggle { width:100%; height:32px; border-radius:10px; }
-    .tools-menu input { width:100% !important; }
+    .tools-menu { width:min(240px, calc(100vw - 16px)); }
     /* L'altezza lascia fuori topbar compatta e dock: cosi' i controlli in
        basso restano cliccabili senza scrollare la pagina. */
     .map-shell, body.map-mode .map-shell {

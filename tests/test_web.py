@@ -10,6 +10,7 @@ from devicehub.api import create_app
 from devicehub.config import Settings
 from devicehub.simulator import make_record
 from devicehub.store import TelemetryStore
+from devicehub.version import __version__
 
 IMEI = "352093086403655"
 
@@ -56,9 +57,20 @@ def test_dashboard_is_rendered(tmp_path):
     assert 'id="brand-title"' in response.text
     assert 'id="brand-logo-top"' in response.text
     assert "loadBrandingHeader" in response.text
-    # Topbar compatta: solo pallino di stato, senza testo nel badge.
+    # Topbar in tre blocchi: brand, pillola stato e comandi.
+    assert 'class="topbar-left"' in response.text
+    assert 'class="topbar-center"' in response.text
+    assert 'class="topbar-right"' in response.text
+    assert 'class="brand-product">DeviceHub' in response.text
+    assert f'versione {__version__}' in response.text
+    assert 'id="fleet-status-text"' in response.text
     assert 'id="vertical-badge" class="status-indicator"' in response.text
     assert "updateFleetStatusDot" in response.text
+    # Salva resta il comando in evidenza; Esci e' l'azione distruttiva.
+    assert 'class="token-group"' in response.text
+    assert 'class="action-group"' in response.text
+    assert 'button class="ok"' in response.text
+    assert 'button class="danger"' in response.text
     # Mappa unica: Google Maps JavaScript API sopra OSM di riserva silenziosa.
     assert 'const GOOGLE_MAPS_KEY = "";' in response.text
     assert "maps.googleapis.com/maps/api/js" in response.text
