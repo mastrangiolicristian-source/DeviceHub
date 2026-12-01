@@ -3011,3 +3011,31 @@ def create_app(
         threading.Thread(target=webhook_worker, daemon=True).start()
 
     return app
+
+import os
+
+# Istanza globale per il servizio Render (uvicorn devicehub.api:app). La
+# guardia RENDER, sempre attiva sulla piattaforma, evita che test e avvio
+# locale creino un database in /data al solo import del modulo.
+if os.getenv("RENDER"):
+    settings = Settings(
+        db_path=os.getenv("DATABASE_URL", "/data/devicehub.db").replace("sqlite:////", "/").replace("sqlite:///", "/"),
+        tcp_host=os.getenv("DEVICEHUB_TCP_HOST", "0.0.0.0"),
+        tcp_port=int(os.getenv("DEVICEHUB_TCP_PORT", "5000")),
+        api_host=os.getenv("DEVICEHUB_API_HOST", "0.0.0.0"),
+        api_port=int(os.getenv("DEVICEHUB_API_PORT", "10000")),
+        api_token=os.getenv("DEVICEHUB_API_TOKEN", ""),
+        allow_unknown_devices=True,
+        reject_unknown_devices=False,
+        log_io=True,
+        profile_path=os.getenv("DEVICEHUB_PROFILE_PATH", "/data/profiles"),
+        idle_timeout=300,
+        public_host=os.getenv("DEVICEHUB_PUBLIC_HOST", "devicehub-dpy1.onrender.com"),
+        public_port=int(os.getenv("DEVICEHUB_PUBLIC_PORT", "443")),
+        apn=os.getenv("DEVICEHUB_APN", "internet"),
+        codec=8,
+        douts=2,
+        company=os.getenv("DEVICEHUB_COMPANY", "DeviceHub"),
+    )
+    store = TelemetryStore(settings.db_path)
+    app = create_app(settings, store)
