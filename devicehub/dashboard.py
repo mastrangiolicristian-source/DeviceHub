@@ -95,14 +95,14 @@ PAGE = """<!DOCTYPE html>
 
 <div class="workspace">
 <header class="topbar">
-  <div class="topbar-left" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__">
+  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione">&#9776;</button>
     <div class="brand">
       <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
         <span class="brand-product">DeviceHub</span>
-        <span class="brand-badge">FLEETHUD</span>
+        <span class="brand-tip has-tooltip" tabindex="0" data-tooltip="FLEETHUD &middot; DeviceHub __VERSION__&#10;Ingestione TCP __TCP_PORT__ &middot; API __API_PORT__"><span class="brand-badge">FLEETHUD</span></span>
       </div>
     </div>
     <span id="who" class="sr-only">&nbsp;</span>
@@ -111,7 +111,7 @@ PAGE = """<!DOCTYPE html>
     <div class="status-pill" id="sync-pill" title="Data e ora correnti">
       <span class="sync-clock" id="sync-clock"><span class="sync-date" id="sync-date">--/--/---- - </span><span class="sync-time" id="sync-time">--:--:--</span></span>
       <span class="status-divider" aria-hidden="true"></span>
-      <span class="fleet-status">
+      <span class="fleet-status has-tooltip" id="fleet-status" tabindex="0" data-tooltip="Stato flotta in aggiornamento">
         <span id="vertical-badge" class="status-indicator" role="status" aria-label="Stato flotta"></span>
         <span class="fleet-status-text" id="fleet-status-text">In attesa</span>
       </span>
@@ -1088,6 +1088,27 @@ PAGE = """<!DOCTYPE html>
   <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico">👤</span>Utenti</button>
 </nav>
 <div id="toast-stack" class="toast-stack" role="region" aria-label="Notifiche" aria-live="polite"></div>
+<div id="command-palette" class="command-palette" role="dialog" aria-modal="true"
+     aria-labelledby="command-title" aria-hidden="true">
+  <div class="command-card" role="document">
+    <div class="command-head">
+      <span class="command-kbd" aria-hidden="true">⌘K</span>
+      <h2 id="command-title" class="sr-only">Cerca un mezzo</h2>
+      <input id="command-input" type="text" role="combobox" autocomplete="off"
+             spellcheck="false" aria-autocomplete="list" aria-expanded="false"
+             aria-controls="command-results" aria-activedescendant=""
+             placeholder="Cerca per targa, modello o IMEI…">
+      <button type="button" class="command-close" onclick="closeCommandPalette()"
+              aria-label="Chiudi ricerca">&times;</button>
+    </div>
+    <div id="command-results" class="command-results" role="listbox" aria-label="Mezzi trovati"></div>
+    <div class="command-foot" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd> naviga</span>
+      <span><kbd>Invio</kbd> apri</span>
+      <span><kbd>Esc</kbd> chiudi</span>
+    </div>
+  </div>
+</div>
 <div id="modal" class="modal">
   <div class="modal-card">
     <h3 id="modal-title"></h3>
@@ -1105,6 +1126,10 @@ const TOKEN_KEY = 'devicehub_token';
 // Chiave Google Maps JavaScript API configurata sul server (vuota = OSM).
 const GOOGLE_MAPS_KEY = __GOOGLE_MAPS_KEY__;
 let devices = [];
+let lastApiLatencyMs = null;
+let commandResults = [];
+let commandIndex = 0;
+let commandReturnFocus = null;
 let map = null;
 let baseLayer = null;
 let googleMap = null;
@@ -1246,8 +1271,52 @@ document.addEventListener('click', function (event) {
   closeToolsMenu();
 });
 
+// Scorciatoie globali: Ctrl/Cmd+K apre la ricerca, R aggiorna i dati,
+// Esc chiude nell'ordine l'elemento attivo piu' superficiale.
 document.addEventListener('keydown', function (event) {
-  if (event.key === 'Escape') closeToolsMenu();
+  const palette = document.getElementById('command-palette');
+  const paletteOpen = !!palette && palette.classList.contains('open');
+  if ((event.ctrlKey || event.metaKey) && !event.altKey &&
+      String(event.key).toLowerCase() === 'k') {
+    event.preventDefault();
+    if (paletteOpen) closeCommandPalette();
+    else openCommandPalette();
+    return;
+  }
+  if (event.key === 'Escape') {
+    if (paletteOpen) {
+      event.preventDefault();
+      closeCommandPalette();
+      return;
+    }
+    const modal = document.getElementById('modal');
+    if (modal && modal.classList.contains('open')) {
+      event.preventDefault();
+      modalCancel();
+      return;
+    }
+    const menu = document.getElementById('tools-menu');
+    if (menu && menu.classList.contains('open')) {
+      closeToolsMenu();
+      return;
+    }
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar && sidebar.classList.contains('open')) {
+      toggleSidebar(false);
+      return;
+    }
+    return;
+  }
+  if (String(event.key).toLowerCase() !== 'r' || event.ctrlKey || event.metaKey ||
+      event.altKey || event.shiftKey) return;
+  const target = event.target;
+  if (target && target.closest &&
+      target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (paletteOpen) return;
+  const modal = document.getElementById('modal');
+  if (modal && modal.classList.contains('open')) return;
+  event.preventDefault();
+  refresh(true);
 });
 
 // Avvisi dell'operatore: bip con la Web Audio API e messaggio con la Web
@@ -1719,6 +1788,7 @@ function renderAll() {
 }
 
 function renderKpis() {
+  clearSkeleton();
   const online = devices.filter(function (d) { return d.connected; }).length;
   const moving = devices.filter(function (d) { return (d.speed || 0) > 1; }).length;
   const pending = devices.filter(function (d) { return d.status !== 'active'; }).length;
@@ -1738,9 +1808,18 @@ function statusBadge(device) {
   return el('span', { class: 'badge on', text: 'abilitato' });
 }
 
+function devicePing(device) {
+  if (!device || !device.last_seen) return 'nessun ping';
+  const raw = String(device.last_seen).replace('T', ' ');
+  return raw.length >= 19 ? raw.slice(11, 19) : raw;
+}
+
 function linkBadge(device) {
-  return el('span', { class: 'badge ' + (device.connected ? 'on' : 'off'),
-                      text: device.connected ? 'online' : 'offline' });
+  return el('span', {
+    class: 'badge ' + (device.connected ? 'on' : 'off'),
+    text: device.connected ? 'online' : 'offline',
+    title: (device.connected ? 'Online' : 'Offline') + ' · ultimo ping ' + devicePing(device)
+  });
 }
 
 function actionButtons(device, compact) {
@@ -1788,21 +1867,54 @@ function actionButtons(device, compact) {
   return wrap;
 }
 
-function showSkeleton() {
-  const tbody = document.getElementById('fleet-body');
-  if (tbody && !tbody.children.length) {
-    for (let i = 0; i < 3; i += 1) {
-      tbody.appendChild(el('tr', {}, [el('td', { colspan: '10' }, [
-        el('div', { class: 'skeleton-glass', style: 'height:16px' })
-      ])]));
+function skeletonTable(tbody, rows, columns) {
+  if (!tbody || tbody.children.length) return;
+  const widths = ['52%', '78%', '64%', '84%', '46%', '70%'];
+  for (let i = 0; i < rows; i += 1) {
+    const tr = el('tr', { class: 'skeleton-row' });
+    for (let c = 0; c < columns; c += 1) {
+      tr.appendChild(el('td', { colspan: String(Math.max(1, Math.floor(10 / columns))) }, [
+        el('div', {
+          class: 'skeleton-glass',
+          style: 'height:14px;width:' + widths[c % widths.length]
+        })
+      ]));
     }
+    tbody.appendChild(tr);
   }
+}
+
+function showSkeleton() {
+  // Card, tabella e lista partono con la stessa geometria dei dati reali,
+  // cosi' il primo render non fa saltare il layout.
+  document.querySelectorAll('.kpi .value').forEach(function (node) {
+    if (!node.textContent.trim() || node.textContent.trim() === '0') {
+      node.classList.add('skeleton-value');
+    }
+  });
+  skeletonTable(document.getElementById('fleet-body'), 4, 5);
+  skeletonTable(document.getElementById('fleet-full-body'), 4, 5);
+  skeletonTable(document.getElementById('census-body'), 3, 5);
   const list = document.getElementById('device-list');
   if (list && !list.children.length) {
-    for (let j = 0; j < 3; j += 1) {
-      list.appendChild(el('div', { class: 'skeleton-glass', style: 'height:44px;margin-bottom:6px' }));
+    for (let j = 0; j < 4; j += 1) {
+      const item = el('div', { class: 'skeleton-device' }, [
+        el('div', { class: 'skeleton-glass',
+          style: 'width:28px;height:28px;border-radius:50%;flex:0 0 28px' }),
+        el('div', { class: 'skeleton-lines' }, [
+          el('div', { class: 'skeleton-glass', style: 'height:11px;width:58%' }),
+          el('div', { class: 'skeleton-glass', style: 'height:9px;width:36%' })
+        ])
+      ]);
+      list.appendChild(item);
     }
   }
+}
+
+function clearSkeleton() {
+  document.querySelectorAll('.skeleton-value').forEach(function (node) {
+    node.classList.remove('skeleton-value');
+  });
 }
 
 function renderFleet(tbody, compact) {
@@ -2323,7 +2435,8 @@ function renderDeviceSidebar() {
       class: 'device-item' + (device.imei === selectedImei ? ' selected' : ''),
       onclick: function () { selectVehicle(device.imei); }
     }, [
-      el('span', { class: 'status-dot ' + status.key, title: status.label }),
+      el('span', { class: 'status-dot ' + status.key,
+        title: status.label + ' · ultimo ping ' + devicePing(device) }),
       el('span', { class: 'device-main' }, [
         el('strong', { text: vehicleLabel(device) }),
         el('small', { text: device.imei })
@@ -2391,6 +2504,141 @@ function selectVehicle(imei) {
     if (map.getSize().x > 0) fly();
     else setTimeout(function () { if (map) { map.invalidateSize(); fly(); } }, 250);
   }
+}
+
+// Command palette: ricerca immediata tra targa, modello e IMEI. Il focus
+// resta nell'input e le frecce spostano la selezione nell'elenco.
+function commandMatches(term) {
+  const query = String(term || '').trim().toLowerCase();
+  return devices.filter(function (device) {
+    const haystack = [vehicleLabel(device), device.plate, device.model, device.imei]
+      .filter(Boolean).join(' ').toLowerCase();
+    return !query || haystack.indexOf(query) !== -1;
+  }).slice(0, 8);
+}
+
+function setCommandIndex(next, scroll) {
+  if (!commandResults.length) { commandIndex = 0; return; }
+  commandIndex = Math.max(0, Math.min(commandResults.length - 1, Number(next) || 0));
+  document.querySelectorAll('.command-item').forEach(function (node, index) {
+    const active = index === commandIndex;
+    node.classList.toggle('active', active);
+    node.setAttribute('aria-selected', active ? 'true' : 'false');
+    if (active && scroll) node.scrollIntoView({ block: 'nearest' });
+  });
+  const input = document.getElementById('command-input');
+  if (input) {
+    input.setAttribute('aria-activedescendant',
+      commandResults[commandIndex] ? 'command-option-' + commandIndex : '');
+  }
+}
+
+function renderCommandResults() {
+  const input = document.getElementById('command-input');
+  const box = document.getElementById('command-results');
+  if (!input || !box) return;
+  commandResults = commandMatches(input.value);
+  commandIndex = 0;
+  box.textContent = '';
+  if (!commandResults.length) {
+    box.appendChild(el('div', { class: 'command-empty',
+      text: input.value.trim() ? 'Nessun mezzo trovato per “' + input.value.trim() + '”.'
+        : 'Nessun mezzo disponibile.' }));
+    input.setAttribute('aria-activedescendant', '');
+    return;
+  }
+  commandResults.forEach(function (device, index) {
+    const status = deviceStatus(device);
+    const item = el('button', {
+      type: 'button', id: 'command-option-' + index, role: 'option',
+      class: 'command-item' + (index === 0 ? ' active' : ''),
+      'aria-selected': index === 0 ? 'true' : 'false'
+    }, [
+      el('span', { class: 'status-dot ' + status.key, 'aria-hidden': 'true' }),
+      el('span', { class: 'command-main' }, [
+        el('strong', { text: vehicleLabel(device) }),
+        el('small', { text: device.imei })
+      ]),
+      el('span', { class: 'command-state ' + status.key, text: status.label })
+    ]);
+    item.addEventListener('click', function () { commandPick(device.imei); });
+    item.addEventListener('mouseenter', function () { setCommandIndex(index, false); });
+    box.appendChild(item);
+  });
+  setCommandIndex(0, false);
+}
+
+function openCommandPalette() {
+  const palette = document.getElementById('command-palette');
+  const modal = document.getElementById('modal');
+  if (!palette || (modal && modal.classList.contains('open'))) return;
+  commandReturnFocus = document.activeElement;
+  closeToolsMenu();
+  toggleSidebar(false);
+  const input = document.getElementById('command-input');
+  if (input) input.value = '';
+  renderCommandResults();
+  palette.classList.add('open');
+  palette.setAttribute('aria-hidden', 'false');
+  if (input) input.setAttribute('aria-expanded', 'true');
+  document.body.classList.add('command-open');
+  if (input) setTimeout(function () { input.focus(); input.select(); }, 0);
+}
+
+function closeCommandPalette() {
+  const palette = document.getElementById('command-palette');
+  if (!palette || !palette.classList.contains('open')) return;
+  palette.classList.remove('open');
+  palette.setAttribute('aria-hidden', 'true');
+  const input = document.getElementById('command-input');
+  if (input) {
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-activedescendant', '');
+  }
+  document.body.classList.remove('command-open');
+  const previous = commandReturnFocus;
+  commandReturnFocus = null;
+  if (previous && typeof previous.focus === 'function') {
+    try { previous.focus({ preventScroll: true }); } catch (error) {}
+  }
+}
+
+function commandPick(imei) {
+  const device = devices.find(function (item) { return item.imei === imei; });
+  closeCommandPalette();
+  showTab('tab-map', document.querySelector('.dock [data-tab="tab-map"]'));
+  selectVehicle(imei);
+  if (device) log('command palette: ' + vehicleLabel(device), 'okv');
+}
+
+const commandInput = document.getElementById('command-input');
+if (commandInput) {
+  commandInput.addEventListener('input', renderCommandResults);
+  commandInput.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!commandResults.length) return;
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      setCommandIndex((commandIndex + delta + commandResults.length) % commandResults.length, true);
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (commandResults[commandIndex]) commandPick(commandResults[commandIndex].imei);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeCommandPalette();
+    }
+  });
+}
+const commandPalette = document.getElementById('command-palette');
+if (commandPalette) {
+  commandPalette.addEventListener('click', function (event) {
+    if (event.target === commandPalette) closeCommandPalette();
+  });
 }
 
 function centerSelected() {
@@ -2577,10 +2825,14 @@ function markSync(ok) {
 
 async function refresh(feedback) {
   let failed = false;
+  const started = performance.now();
   try {
     const response = await api('/devices');
     const payload = await response.json();
+    lastApiLatencyMs = Math.round(performance.now() - started);
     devices = payload.devices;
+    const palette = document.getElementById('command-palette');
+    if (palette && palette.classList.contains('open')) renderCommandResults();
     renderAll();
     renderVerticalDashboard();
     updateFleetStatusDot();
@@ -2595,6 +2847,7 @@ async function refresh(feedback) {
     const open = (alerts.alerts || []).length;
     const kpiAlerts = document.getElementById('kpi-alerts');
     if (kpiAlerts) {
+      kpiAlerts.classList.remove('skeleton-value');
       kpiAlerts.textContent = open;
       const alertCard = kpiAlerts.closest('.kpi');
       if (alertCard) alertCard.classList.toggle('card-alert-active', open > 0);
@@ -5150,6 +5403,17 @@ function applySolution(data) {
 
 // Indicatore compatto in topbar: solo pallino, il testo (verticale,
 // connettività e mezzi online) resta nel tooltip e per gli screen reader.
+function fleetLastPing() {
+  let latest = null;
+  (typeof devices !== 'undefined' ? devices : []).forEach(function (device) {
+    if (!device || !device.last_seen) return;
+    if (!latest || String(device.last_seen) > String(latest)) latest = device.last_seen;
+  });
+  if (!latest) return '—';
+  const raw = String(latest).replace('T', ' ');
+  return raw.length >= 19 ? raw.slice(11, 19) : raw;
+}
+
 function updateFleetStatusDot() {
   const dot = document.getElementById('vertical-badge');
   if (!dot) return;
@@ -5173,10 +5437,28 @@ function updateFleetStatusDot() {
   if (connectivity) parts.push(connectivity);
   parts.push(total ? online + '/' + total + ' mezzi online' : 'in attesa di mezzi');
   const text = parts.join(' · ');
-  dot.title = text;
+  const topbar = document.querySelector('.topbar-left');
+  const tcpPort = topbar && topbar.dataset ? topbar.dataset.tcpPort : '';
+  const latency = lastApiLatencyMs === null ? '—' : lastApiLatencyMs + ' ms';
+  const tooltip = [
+    label + (connectivity ? ' · ' + connectivity : ''),
+    total ? online + '/' + total + ' mezzi online' : 'in attesa di mezzi',
+    'Ultimo ping: ' + fleetLastPing(),
+    'Latenza API: ' + latency,
+    'Socket TCP: ' + (tcpPort ? tcpPort + ' configurato' : 'non configurato'),
+    'Rete: ' + (navigator.onLine ? 'online' : 'offline')
+  ].join('\\n');
   dot.setAttribute('aria-label', text);
   dot.style.display = 'inline-block';
+  const fleet = document.getElementById('fleet-status');
+  if (fleet) {
+    fleet.setAttribute('data-tooltip', tooltip);
+    fleet.setAttribute('aria-label', text);
+  }
 }
+
+window.addEventListener('online', function () { updateFleetStatusDot(); });
+window.addEventListener('offline', function () { updateFleetStatusDot(); });
 
 async function loadSolution() {
   try {

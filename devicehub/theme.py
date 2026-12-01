@@ -420,6 +420,28 @@ BASE_CSS = TOKENS + """
     from { background-position:200% 0; }
     to { background-position:-200% 0; }
   }
+  /* Le card KPI restano leggibili come struttura, ma il numero diventa
+     una sagoma finche' il primo fetch non consegna i dati veri. */
+  .kpi .value.skeleton-value {
+    display:inline-block; width:58px; height:26px; border-radius:9px;
+    color:transparent !important; overflow:hidden; vertical-align:middle;
+    background-image:linear-gradient(90deg,
+      rgba(255,255,255,.34) 0%, rgba(255,255,255,.72) 50%, rgba(255,255,255,.34) 100%);
+    background-size:200% 100%;
+    animation:shimmerGlass 1.4s linear infinite;
+  }
+  body.dark .kpi .value.skeleton-value {
+    background-image:linear-gradient(90deg,
+      rgba(255,255,255,.06) 0%, rgba(255,255,255,.18) 50%, rgba(255,255,255,.06) 100%);
+  }
+  .skeleton-device {
+    display:flex; align-items:center; gap:10px; padding:9px 10px;
+    margin-bottom:6px; border-radius:12px; border:1px solid var(--line);
+    background:var(--surface);
+  }
+  .skeleton-device .skeleton-glass { margin:0; }
+  .skeleton-device .skeleton-lines { flex:1; min-width:0; display:flex;
+    flex-direction:column; gap:7px; }
 
   .theme-toggle {
     width:36px; height:36px; padding:0; border-radius:12px;
@@ -843,6 +865,43 @@ DASHBOARD_CSS = BASE_CSS + """
   .topbar .status-indicator.bad::after {
     background:#ff453a; box-shadow:0 0 9px rgba(255,69,58,.55);
   }
+  /* Tooltip informativi: compaiono sotto il badge senza spostare il layout. */
+  .has-tooltip { position:relative; }
+  .brand-tip { display:inline-flex; min-width:0; }
+  .has-tooltip::before {
+    content:""; position:absolute; top:calc(100% + 4px); left:50%;
+    width:8px; height:8px; border-radius:2px; z-index:12001;
+    background:rgba(20,22,26,.96); transform:translateX(-50%) rotate(45deg);
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .16s ease, visibility .16s ease;
+  }
+  .has-tooltip::after {
+    content:attr(data-tooltip); position:absolute; top:calc(100% + 9px);
+    left:50%; transform:translate(-50%,-4px); width:max-content;
+    max-width:min(300px, calc(100vw - 24px)); padding:9px 11px;
+    border-radius:10px; z-index:12002; background:rgba(20,22,26,.96);
+    color:#fff; font-size:10.5px; line-height:1.5; font-weight:500;
+    letter-spacing:0; text-transform:none; white-space:pre-line;
+    text-align:left; box-shadow:0 12px 30px rgba(0,0,0,.28);
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .16s ease, transform .16s ease, visibility .16s ease;
+  }
+  .has-tooltip:hover::before, .has-tooltip:focus-visible::before,
+  .has-tooltip:focus-within::before,
+  .has-tooltip:hover::after, .has-tooltip:focus-visible::after,
+  .has-tooltip:focus-within::after {
+    opacity:1; visibility:visible;
+  }
+  .has-tooltip:hover::after, .has-tooltip:focus-visible::after,
+  .has-tooltip:focus-within::after { transform:translate(-50%,0); }
+  body.dark .has-tooltip::before, body.dark .has-tooltip::after {
+    background:rgba(30,33,38,.97); color:#fff;
+    box-shadow:0 12px 30px rgba(0,0,0,.55),
+      0 0 0 1px rgba(255,154,77,.22);
+  }
+  body.dark .has-tooltip::before { box-shadow:none; }
+  .has-tooltip:focus-visible { outline:2px solid var(--accent); outline-offset:3px;
+    border-radius:8px; }
   .topbar-right {
     display:flex; align-items:center; justify-content:flex-end;
     gap:8px; min-width:0; position:relative; flex:0 0 auto;
@@ -1160,6 +1219,102 @@ DASHBOARD_CSS = BASE_CSS + """
   .pending-note {
     border-left:3px solid #ff9f0a; padding-left:12px;
     color:var(--muted); font-size:12.5px;
+  }
+
+  /* Command palette (Ctrl/Cmd+K): ricerca rapida dei mezzi. */
+  .command-palette {
+    position:fixed; inset:0; z-index:10050; display:none;
+    align-items:flex-start; justify-content:center;
+    padding:min(14vh, 120px) 16px 20px;
+    background:rgba(9,10,12,.34);
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  }
+  .command-palette.open { display:flex; }
+  body.command-open { overflow:hidden; }
+  .command-card {
+    width:min(560px, 100%); max-height:min(70vh, 560px);
+    display:flex; flex-direction:column; overflow:hidden;
+    border-radius:20px; border:1px solid var(--glass-line);
+    background:var(--surface-solid); color:var(--text);
+    box-shadow:0 28px 80px rgba(4,42,31,.28),
+               inset 0 1px 0 rgba(255,255,255,.92);
+    animation:commandIn .16s ease-out;
+  }
+  body.dark .command-card {
+    background:#17191d; box-shadow:0 28px 80px rgba(0,0,0,.55),
+      inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  @keyframes commandIn {
+    from { opacity:0; transform:translateY(-8px) scale(.985); }
+    to { opacity:1; transform:none; }
+  }
+  .command-head {
+    display:flex; align-items:center; gap:10px;
+    padding:13px 15px; border-bottom:1px solid var(--line);
+  }
+  .command-head:focus-within {
+    box-shadow:inset 0 0 0 2px var(--accent);
+  }
+  .command-kbd {
+    flex:0 0 auto; padding:3px 7px; border-radius:7px;
+    border:1px solid var(--line); color:var(--muted);
+    font-size:10px; font-weight:700; letter-spacing:.03em;
+    background:var(--control-hover);
+  }
+  .command-head input {
+    flex:1 1 auto; min-width:0; padding:2px 0; border:0;
+    background:transparent; color:var(--text); font-size:15px;
+    outline:none !important; box-shadow:none;
+  }
+  .command-head input::placeholder { color:var(--muted); }
+  .command-close {
+    flex:0 0 30px; width:30px; height:30px; padding:0;
+    border-radius:9px; font-size:18px; line-height:1;
+    color:var(--muted); background:var(--control-hover);
+    border-color:var(--field-line);
+  }
+  .command-results { overflow-y:auto; padding:6px; min-height:64px; }
+  .command-item {
+    width:100%; display:flex; align-items:center; gap:10px;
+    padding:9px 11px; border:0; border-radius:11px;
+    background:transparent; color:var(--text); text-align:left;
+    cursor:pointer;
+  }
+  .command-item:hover, .command-item.active {
+    background:var(--accent-soft);
+    box-shadow:inset 0 0 0 1px var(--accent-line);
+  }
+  .command-item .status-dot { flex:0 0 9px; }
+  .command-main { flex:1 1 auto; min-width:0; display:flex;
+    flex-direction:column; gap:1px; }
+  .command-main strong { font-size:13px; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .command-main small { color:var(--muted); font-size:10.5px;
+    font-variant-numeric:tabular-nums; }
+  .command-state { flex:0 0 auto; font-size:9.5px; font-weight:700;
+    letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .command-state.moving { color:#1c7c34; }
+  .command-state.alarm { color:#c31d10; }
+  .command-empty { padding:18px 14px; color:var(--muted); font-size:12px; }
+  .command-foot {
+    display:flex; align-items:center; gap:14px; padding:9px 14px;
+    border-top:1px solid var(--line); color:var(--muted); font-size:10px;
+  }
+  .command-foot kbd {
+    display:inline-block; min-width:17px; padding:1px 4px; margin-right:2px;
+    border-radius:4px; border:1px solid var(--line);
+    background:var(--control-hover); font:inherit; text-align:center;
+  }
+  body.dark .command-state.moving { color:#6EE7A0; }
+  body.dark .command-state.alarm { color:#FDA4AF; }
+  @media (max-width:640px) {
+    .command-palette { padding:64px 10px 10px; }
+    .command-card { max-height:calc(100vh - 90px); border-radius:16px; }
+    .command-foot span:nth-child(2) { display:none; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .command-card { animation:none; }
+    .has-tooltip::before, .has-tooltip::after { transition:none; }
   }
 
   /* Dialoghi e messaggi */
@@ -2077,7 +2232,7 @@ DASHBOARD_CSS = BASE_CSS + """
       overflow:hidden; text-overflow:ellipsis;
     }
     .brand .sub, .brand-product { display:none; }
-    .brand-badge { display:none; }
+    .brand-tip, .brand-badge { display:none; }
     .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
     .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
     .topbar .theme-toggle, .topbar .tools-toggle {
