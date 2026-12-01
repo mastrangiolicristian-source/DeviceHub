@@ -287,10 +287,11 @@ PAGE = """<!DOCTYPE html>
         <button type="button" id="map-traffic" style="display:none"
                 title="Traffico in tempo reale" aria-pressed="false"
                 onclick="toggleGoogleTraffic()">Traffico</button>
-        <a id="gmaps-link" target="_blank" rel="noopener" href="#">Apri 3D</a>
-        <a id="street-link" target="_blank" rel="noopener" href="#">Street View</a>
+        <a id="gmaps-link" target="_blank" rel="noopener" class="disabled"
+           aria-disabled="true" tabindex="-1">Apri 3D</a>
+        <a id="street-link" target="_blank" rel="noopener" class="disabled"
+           aria-disabled="true" tabindex="-1">Street View</a>
         <span id="map-note" role="status">Marker GPS animati · ultimo record per tracker</span>
-        <span id="map-hint" class="map-hint">Le posizioni arrivano dall'ultimo record di ogni tracker.</span>
       </div>
       <section class="map-glass playback-panel" id="playback-panel" aria-label="Player storico percorsi" hidden>
         <div class="playback-head">
@@ -1853,6 +1854,41 @@ function streetViewUrl(lat, lon) {
     encodeURIComponent(lat) + ',' + encodeURIComponent(lon);
 }
 
+function maps3dUrl(lat, lon) {
+  return 'https://www.google.com/maps?q=' + encodeURIComponent(lat) + ',' +
+    encodeURIComponent(lon);
+}
+
+// I link fissi della barra mappa seguono il mezzo selezionato: senza
+// coordinate restano inerti invece di puntare a "#".
+function updateMapLinks() {
+  const device = devices.find(function (item) { return item.imei === selectedImei; });
+  const available = !!device && hasCoordinates(device.latitude, device.longitude);
+  const targets = [
+    ['gmaps-link', available ? maps3dUrl(device.latitude, device.longitude) : '',
+      'Apri Google Maps 3D'],
+    ['street-link', available ? streetViewUrl(device.latitude, device.longitude) : '',
+      'Apri Google Street View']
+  ];
+  targets.forEach(function (target) {
+    const link = document.getElementById(target[0]);
+    if (!link) return;
+    if (target[1]) {
+      link.href = target[1];
+      link.classList.remove('disabled');
+      link.removeAttribute('aria-disabled');
+      link.removeAttribute('tabindex');
+      link.title = target[2];
+    } else {
+      link.removeAttribute('href');
+      link.classList.add('disabled');
+      link.setAttribute('aria-disabled', 'true');
+      link.setAttribute('tabindex', '-1');
+      link.title = 'Coordinate non disponibili o oscurate dalla modalità privacy';
+    }
+  });
+}
+
 function openStreetView(lat, lon) {
   if (!hasCoordinates(lat, lon)) {
     toast('Posizione non disponibile o oscurata dalla modalità privacy', 'bad');
@@ -1957,8 +1993,7 @@ function mapPopup(device) {
     return head + '<br><span class="muted">Posizione non disponibile (privacy)</span>';
   }
   return head + '<br>' +
-    '<a href="https://www.google.com/maps?q=' + encodeURIComponent(lat) + ',' +
-    encodeURIComponent(lon) + '" target="_blank" rel="noopener">Google Maps 3D</a> · ' +
+    '<a href="' + maps3dUrl(lat, lon) + '" target="_blank" rel="noopener">Google Maps 3D</a> · ' +
     '<a href="' + streetViewUrl(lat, lon) +
     '" target="_blank" rel="noopener">Street View</a>';
 }
@@ -2138,6 +2173,7 @@ let vehicleCardNarrow = mapIsNarrow();
 setVehicleCardCollapsed(vehicleCardNarrow);
 
 function renderVehicleCard() {
+  updateMapLinks();
   const device = devices.find(function (item) { return item.imei === selectedImei; });
   if (!device) return;
   const status = deviceStatus(device);
@@ -2880,9 +2916,6 @@ async function loadHistoryDate(date) {
     if (play) play.disabled = !playback.points.length;
     const slider = document.getElementById('pb-slider');
     if (slider) slider.disabled = !playback.points.length;
-    document.getElementById('map-hint').textContent = data.raw_count
-      ? 'Storico ' + imei + ': ' + data.raw_count + ' posizioni, ' + data.count + ' punti dopo RDP'
-      : 'Nessuna posizione per il giorno selezionato';
   } catch (error) {
     if (request !== playback.request || !playback.active) return;
     clearPlaybackLayers();
@@ -2947,13 +2980,11 @@ function exitHistory() {
   restoreLiveMarkers();
   renderDeviceSidebar();
   if (playback.imei) selectVehicle(playback.imei);
-  document.getElementById('map-hint').textContent = "Le posizioni arrivano dall'ultimo record di ogni tracker.";
 }
 
 function clearTrack() {
   if (playback.active) { exitHistory(); return; }
   clearPlaybackLayers();
-  document.getElementById('map-hint').textContent = "Le posizioni arrivano dall'ultimo record di ogni tracker.";
 }
 
 async function loadProvisioning() {
@@ -4747,11 +4778,10 @@ function mapProviderNote() {
   return 'Marker GPS animati · ultimo record per tracker';
 }
 
-function setMapNote(text, warn) {
+function setMapNote(text) {
   const note = document.getElementById('map-note');
   if (!note) return;
   note.textContent = text;
-  note.classList.toggle('warn', !!warn);
 }
 
 function updateGoogleMapControls() {
@@ -4811,7 +4841,8 @@ function enableGoogleBase() {
     fullscreenControl: false,
     mapTypeControl: false,
     zoomControl: false,
-    backgroundColor: '#0B0E14'
+    // Stesso fondo della shell: nessun lampo scuro mentre caricano le tile.
+    backgroundColor: document.body.classList.contains('dark') ? '#0B0E14' : '#e8eef8'
   });
   googleTrafficLayer = new google.maps.TrafficLayer();
   if (googleMapFailed) {
@@ -4819,17 +4850,25 @@ function enableGoogleBase() {
     disableGoogleBase();
     return;
   }
+  // Rimossa la tile OSM, Leaflet non ha piu' il limite di zoom del layer:
+  // senza questo la base Google resterebbe bloccata a zoom 16.
+  map.setMaxZoom(20);
   googleMapEnabled = true;
   document.body.classList.add('maps-google');
   // La base OSM sparisce: restano solo marker, tracce e disegno Leaflet.
   if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
   if (!map._googleSync) {
     map.on('move zoom', syncGoogleView);
+    // La scheda mappa passa da display:none a visibile: Google non osserva il
+    // contenitore, quindi il resize di Leaflet va inoltrato alla mappa.
+    map.on('resize', function () {
+      if (googleMap) google.maps.event.trigger(googleMap, 'resize');
+    });
     map._googleSync = true;
   }
   syncGoogleView();
   updateGoogleMapControls();
-  setMapNote(mapProviderNote(), false);
+  setMapNote(mapProviderNote());
 }
 
 function disableGoogleBase() {
@@ -4840,8 +4879,13 @@ function disableGoogleBase() {
   const host = document.getElementById('google-map');
   if (host) host.innerHTML = '';
   updateGoogleMapControls();
-  if (map) { addBaseLayer(); map.invalidateSize(); }
-  setMapNote(mapProviderNote(), false);
+  if (map) {
+    addBaseLayer();
+    // La base OSM si ferma a zoom 16: se Google era piu' vicino, si rientra.
+    if (map.getZoom() > map.getMaxZoom()) map.setZoom(map.getMaxZoom());
+    map.invalidateSize();
+  }
+  setMapNote(mapProviderNote());
 }
 
 function loadGoogleMaps() {
@@ -4943,11 +4987,11 @@ function applySolution(data) {
     if (document.getElementById('tab-map').classList.contains('active')) {
       ensureGoogleMap();
     }
-    setMapNote(googleMapEnabled ? mapProviderNote() : 'Marker GPS animati · ultimo record per tracker', false);
+    setMapNote(mapProviderNote());
   } else {
     if (googleMapEnabled) disableGoogleBase();
     updateGoogleMapControls();
-    setMapNote(mapProviderNote(), false);
+    setMapNote(mapProviderNote());
   }
   const movingLabel = document.getElementById('v-moving-label');
   if (movingLabel) {

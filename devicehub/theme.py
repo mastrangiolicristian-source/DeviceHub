@@ -1461,10 +1461,8 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .map-controls button:hover { background:#fff; }
   .map-controls a { font-size:11px; color:var(--accent); text-decoration:none; }
+  .map-controls a.disabled { color:var(--muted); opacity:.55; cursor:not-allowed; }
   .map-controls #map-note { font-size:10.5px; color:var(--muted); }
-  .map-controls #map-note.warn { color:#9a5b00; }
-  body.dark .map-controls #map-note.warn { color:#fbbf24; }
-  .map-hint { display:none; }
   /* Selettore Mappa/Satellite e traffico: compaiono solo con Google attivo. */
   .map-type-switch {
     display:inline-flex; align-items:center; gap:2px; padding:2px;

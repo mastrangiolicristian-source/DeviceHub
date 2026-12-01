@@ -77,6 +77,26 @@ def test_dashboard_is_rendered(tmp_path):
     assert "function openSelectedWaze" in response.text
 
 
+def test_map_panel_links_follow_selected_vehicle(tmp_path):
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/").text
+
+    for link_id in ("gmaps-link", "street-link"):
+        marker = '<a id="%s"' % link_id
+        assert marker in page
+        start = page.index(marker)
+        tag = page[start:page.index(">", start)]
+        # Niente segnaposto: i link restano inerti finche' non c'e' un mezzo.
+        assert 'href="#"' not in tag
+        assert 'aria-disabled="true"' in tag
+    assert "function maps3dUrl" in page
+    assert "https://www.google.com/maps?q=" in page
+    assert "function updateMapLinks" in page
+    card = page.split("function renderVehicleCard()", 1)[1].split("\nfunction ", 1)[0]
+    assert "updateMapLinks();" in card
+
+
 def test_dashboard_exposes_google_maps_key(tmp_path):
     client, _ = make_client(tmp_path, google_maps_key="chiave-test")
 
