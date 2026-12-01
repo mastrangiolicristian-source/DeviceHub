@@ -743,13 +743,12 @@ DASHBOARD_CSS = BASE_CSS + """
   /* La dock fluttua sempre su spazio vuoto: 100px riservati in fondo. */
   body { padding-bottom:100px; }
 
-  /* Barra superiore: tre blocchi (brand, stato, comandi) su una griglia
-     elastica. Sotto i 1080px lo stato passa sotto il brand, mentre i comandi
-     di servizio restano a destra; sotto i 900px entrano nel menu a tendina. */
+  /* Barra superiore: tre blocchi logici in flexbox. Il centro scompare
+     sotto i 1180px per lasciare respiro a brand e comandi; sotto i 900px
+     token e azioni entrano nel menu a tendina. */
   .topbar {
-    display:grid;
-    grid-template-columns:minmax(0,1fr) auto auto;
-    align-items:center; gap:12px 18px;
+    display:flex; justify-content:space-between; align-items:center;
+    flex-wrap:nowrap; gap:14px;
     margin:14px 16px 0; padding:12px 20px;
     background:var(--surface);
     border:1px solid var(--glass-line); border-radius:24px;
@@ -792,7 +791,16 @@ DASHBOARD_CSS = BASE_CSS + """
     font-size:9.5px; font-weight:700; letter-spacing:.08em;
     text-transform:uppercase; white-space:nowrap;
   }
-  .topbar-center { justify-self:center; min-width:0; }
+  .brand-badge {
+    padding:2px 7px; border-radius:999px; flex:0 0 auto;
+    border:1px solid var(--line); color:var(--muted);
+    font-size:9px; font-weight:700; letter-spacing:.08em;
+    text-transform:uppercase; white-space:nowrap;
+  }
+  body.dark .brand-badge { border-color:rgba(255,154,77,.22); }
+  .topbar-center {
+    display:flex; justify-content:center; min-width:0; flex:0 1 auto;
+  }
   /* Pillola unica: orologio, separatore e indicatore online della flotta. */
   .topbar .status-pill {
     display:flex; align-items:center; gap:9px;
@@ -809,6 +817,9 @@ DASHBOARD_CSS = BASE_CSS + """
   .fleet-status { display:flex; align-items:center; gap:6px; min-width:0; }
   .fleet-status-text {
     font-size:11px; font-weight:700; color:var(--muted); white-space:nowrap;
+  }
+  .status-role {
+    font-size:10.5px; font-weight:700; color:var(--muted); white-space:nowrap;
   }
   .topbar .status-pill.warn { border-color:rgba(255,159,10,.42); }
   .topbar .status-pill.bad { border-color:rgba(255,69,58,.45); }
@@ -834,13 +845,17 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .topbar-right {
     display:flex; align-items:center; justify-content:flex-end;
-    gap:8px; min-width:0; position:relative;
+    gap:8px; min-width:0; position:relative; flex:0 0 auto;
   }
   .topbar-right button { flex:0 0 auto; white-space:nowrap; }
   .quick-controls, .token-group, .action-group {
     display:flex; align-items:center; gap:6px; min-width:0;
   }
   .token-group input { width:150px; flex:0 0 150px; }
+  .topbar-sep {
+    width:1px; height:20px; flex:0 0 1px;
+    background:var(--glass-line); margin:0 2px;
+  }
   /* Desktop: i comandi restano in linea; il menu esiste solo su schermi stretti. */
   .tools-menu { display:contents; }
   .tools-toggle { display:none; }
@@ -1727,19 +1742,20 @@ DASHBOARD_CSS = BASE_CSS + """
       grid-template-columns:repeat(3, minmax(0, 1fr));
     }
   }
-  @media (max-width:1240px) {
-    .topbar { gap:10px 14px; padding:11px 16px; }
+  @media (max-width:1400px) {
+    .topbar { gap:10px; padding:11px 16px; }
     .topbar-right { gap:6px; }
     .token-group input { width:120px; flex-basis:120px; }
-    .audio-label, .topbar .brand-product { display:none; }
+    .audio-label { display:none; }
     .topbar-right button { padding:7px 11px; }
   }
-  @media (max-width:1080px) {
-    /* Due righe: brand e stato a sinistra, comandi raggruppati a destra. */
-    .topbar { grid-template-columns:minmax(0,1fr) auto; }
-    .topbar-left { grid-column:1; grid-row:1; }
-    .topbar-center { grid-column:1; grid-row:2; justify-self:start; }
-    .topbar-right { grid-column:2; grid-row:1 / span 2; }
+  @media (max-width:1280px) {
+    /* Il chip prodotto lascia spazio alla pillola con il ruolo utente. */
+    .topbar .brand-product { display:none; }
+  }
+  @media (max-width:1180px) {
+    /* Sotto questa soglia il centro sparisce: marchio e comandi restano puliti. */
+    .topbar-center { display:none; }
   }
   @media (max-width:1100px) {
     .menu-toggle { display:inline-flex; align-items:center; }
@@ -1778,16 +1794,10 @@ DASHBOARD_CSS = BASE_CSS + """
     .tab:not([data-view="dashboard"]) .kpi {
       backdrop-filter:none; -webkit-backdrop-filter:none;
     }
-    /* Topbar compatta: brand e comandi in alto, pillola di stato a piena
-       larghezza sotto; token e azioni passano nel menu a tendina. */
-    .topbar { padding:10px 14px; gap:8px 10px; }
-    .topbar-center { grid-column:1 / -1; grid-row:2; justify-self:start; }
-    .topbar .status-pill {
-      width:auto; justify-content:flex-start;
-      padding:6px 12px; border-radius:12px;
-    }
-    .sync-clock { font-size:12px; }
-    .topbar-right { grid-column:2; grid-row:1; }
+    /* Topbar compatta: brand e comandi sulla stessa riga; token e azioni
+       passano nel menu a tendina e la pillola centrale e' gia' nascosta. */
+    .topbar { padding:10px 14px; gap:10px; }
+    .topbar-sep { display:none; }
     .tools-toggle {
       display:inline-flex; align-items:center; justify-content:center;
       width:32px; height:32px; padding:0; border-radius:10px;
@@ -2018,20 +2028,11 @@ DASHBOARD_CSS = BASE_CSS + """
        Token, Salva, Aggiorna, Password ed Esci vivono nel menu a tendina,
        quindi non occupano spazio sopra la mappa. */
     .topbar {
-      grid-template-columns:minmax(0,1fr) auto auto;
       margin:8px 8px 0; padding:8px 10px; gap:8px; top:6px;
       border-radius:16px;
     }
-    .topbar-left { grid-column:1; grid-row:1; overflow:hidden; }
-    .topbar-center { grid-column:2; grid-row:1; justify-self:end; }
-    .topbar .status-pill {
-      width:auto; justify-content:flex-start;
-      padding:4px 8px; border-radius:10px; gap:6px;
-    }
-    .status-divider { display:none; }
-    .fleet-status-text { display:none; }
-    .topbar .status-indicator { width:14px; height:14px; flex:0 0 14px; }
-    .topbar-right { grid-column:3; grid-row:1; gap:4px; }
+    .topbar-left { overflow:hidden; }
+    .topbar-right { gap:4px; }
     .quick-controls { gap:4px; }
     .brand { flex:1 1 auto; min-width:0; gap:8px; overflow:hidden; }
     .brand-text { min-width:0; flex:1 1 auto; }
@@ -2040,6 +2041,7 @@ DASHBOARD_CSS = BASE_CSS + """
       overflow:hidden; text-overflow:ellipsis;
     }
     .brand .sub, .brand-product { display:none; }
+    .brand-badge { display:none; }
     .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
     .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
     .topbar .theme-toggle, .topbar .tools-toggle {
@@ -2138,7 +2140,26 @@ LOGIN_CSS = BASE_CSS + """
   body {
     display:grid; place-items:center; padding:24px;
   }
-  .card { width:100%; max-width:390px; padding:30px; }
+  .card {
+    width:100%; max-width:390px; padding:30px;
+    animation:loginEntrance .35s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .card.is-exiting {
+    animation:loginExit .25s ease-in both; pointer-events:none;
+  }
+  @keyframes loginEntrance {
+    from { opacity:0; transform:translateY(10px) scale(.97); }
+    to { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes loginExit {
+    from { opacity:1; transform:translateY(0) scale(1); }
+    to { opacity:0; transform:translateY(-6px) scale(.96); }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    /* L'animazione resta misurabile: animationend deve poter sincronizzare
+       il redirect anche con le motion ridotte. */
+    .card, .card.is-exiting { animation-duration:.01s; }
+  }
   .card h1 { font-size:24px; margin:0 0 4px; font-weight:600; }
   .card .sub { font-size:12px; margin-bottom:18px; }
   label {

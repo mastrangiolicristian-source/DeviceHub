@@ -62,12 +62,16 @@ def test_dashboard_is_rendered(tmp_path):
     assert 'class="topbar-center"' in response.text
     assert 'class="topbar-right"' in response.text
     assert 'class="brand-product">DeviceHub' in response.text
+    assert 'class="brand-badge">FLEETHUD' in response.text
     assert f'versione {__version__}' in response.text
     assert 'id="fleet-status-text"' in response.text
+    assert 'id="status-role"' in response.text
     assert 'id="vertical-badge" class="status-indicator"' in response.text
     assert "updateFleetStatusDot" in response.text
+    assert "getElementById('status-role')" in response.text
     # Salva resta il comando in evidenza; Esci e' l'azione distruttiva.
     assert 'class="token-group"' in response.text
+    assert 'class="topbar-sep"' in response.text
     assert 'class="action-group"' in response.text
     assert 'button class="ok"' in response.text
     assert 'button class="danger"' in response.text
@@ -87,6 +91,21 @@ def test_dashboard_is_rendered(tmp_path):
     assert "https://waze.com/ul?ll=" in response.text
     assert "&navigate=yes" in response.text
     assert "function openSelectedWaze" in response.text
+
+
+def test_login_exit_animation_uses_animationend(tmp_path):
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/login").text
+
+    assert "@keyframes loginEntrance" in page
+    assert "@keyframes loginExit" in page
+    assert ".card.is-exiting" in page
+    assert "animation:loginExit .25s" in page
+    assert "loginForm.classList.add('is-exiting')" in page
+    assert "event.animationName !== 'loginExit'" in page
+    assert "removeEventListener('animationend', onExit)" in page
+    assert "window.location.href = target" in page
 
 
 def test_map_panel_links_follow_selected_vehicle(tmp_path):

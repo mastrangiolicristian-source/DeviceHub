@@ -331,7 +331,28 @@ LOGIN_PAGE = """<!DOCTYPE html>
 </form>
 <script>
 __THEME_JS__
-document.getElementById('form').addEventListener('submit', async function (event) {
+const loginForm = document.getElementById('form');
+let leavingLogin = false;
+
+// L'uscita non usa timer: il redirect parte quando il browser ha davvero
+// completato loginExit. Il listener si rimuove subito dopo l'esecuzione.
+function leaveLogin(next) {
+  if (leavingLogin) return;
+  leavingLogin = true;
+  const submit = loginForm.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  const target = (next && next.charAt(0) === '/' && next.charAt(1) !== '/')
+    ? next : '/';
+  const onExit = function (event) {
+    if (event.target !== loginForm || event.animationName !== 'loginExit') return;
+    loginForm.removeEventListener('animationend', onExit);
+    window.location.href = target;
+  };
+  loginForm.addEventListener('animationend', onExit);
+  loginForm.classList.add('is-exiting');
+}
+
+loginForm.addEventListener('submit', async function (event) {
   event.preventDefault();
   const errorBox = document.getElementById('error');
   errorBox.textContent = '';
@@ -349,9 +370,7 @@ document.getElementById('form').addEventListener('submit', async function (event
       try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
       throw new Error(detail);
     }
-    const next = new URLSearchParams(window.location.search).get('next');
-    window.location.href = (next && next.charAt(0) === '/' && next.charAt(1) !== '/')
-      ? next : '/';
+    leaveLogin(new URLSearchParams(window.location.search).get('next'));
   } catch (error) {
     errorBox.textContent = error.message;
   }

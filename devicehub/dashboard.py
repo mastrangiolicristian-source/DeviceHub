@@ -102,6 +102,7 @@ PAGE = """<!DOCTYPE html>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
         <span class="brand-product">DeviceHub</span>
+        <span class="brand-badge">FLEETHUD</span>
       </div>
     </div>
     <span id="who" class="sr-only">&nbsp;</span>
@@ -114,6 +115,8 @@ PAGE = """<!DOCTYPE html>
         <span id="vertical-badge" class="status-indicator" role="status" aria-label="Stato flotta"></span>
         <span class="fleet-status-text" id="fleet-status-text">In attesa</span>
       </span>
+      <span class="status-divider" aria-hidden="true"></span>
+      <span class="status-role" id="status-role">&mdash;</span>
     </div>
   </div>
   <div class="topbar-right">
@@ -128,6 +131,7 @@ PAGE = """<!DOCTYPE html>
         <input id="token" type="password" placeholder="token API" autocomplete="off">
         <button class="ok" onclick="closeToolsMenu();saveToken()">Salva</button>
       </div>
+      <span class="topbar-sep" aria-hidden="true"></span>
       <div class="action-group">
         <button onclick="closeToolsMenu();refresh()">Aggiorna</button>
         <button onclick="closeToolsMenu();changePassword()">Password</button>
@@ -3060,6 +3064,11 @@ async function checkAuth() {
         : (user.role === 'manager' ? 'Manager flotta' : 'Vista flotta');
       sideRole.textContent = roleLabel +
         (user.tenant_name ? ' \\u00b7 ' + user.tenant_name : '');
+    }
+    const statusRole = document.getElementById('status-role');
+    if (statusRole) {
+      statusRole.textContent = user.role === 'admin' ? 'Admin'
+        : (user.role === 'manager' ? 'Manager' : 'Vista');
     }
     const sideAvatar = document.getElementById('side-avatar');
     if (sideAvatar) {
