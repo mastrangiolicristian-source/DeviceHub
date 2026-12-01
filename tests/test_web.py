@@ -75,6 +75,20 @@ def test_dashboard_is_rendered(tmp_path):
     assert 'class="action-group"' in response.text
     assert 'button class="ok"' in response.text
     assert 'button class="danger"' in response.text
+    # Toast globali e preferenze locali protette da try/catch.
+    assert 'id="toast-stack"' in response.text
+    assert "function showToast(message, type)" in response.text
+    assert "TOAST_AUTO_CLOSE_MS = 3500" in response.text
+    assert "@keyframes toastIn" in response.text
+    assert "@keyframes toastOut" in response.text
+    assert "event.animationName !== 'toastOut'" in response.text
+    assert "showToast('Token API salvato', 'success')" in response.text
+    assert "'Dati aggiornati'," in response.text
+    assert "showToast('Password aggiornata" in response.text
+    assert "dh_last_view" in response.text
+    assert "dh_playback_prefs" in response.text
+    assert "function readUserPref" in response.text
+    assert "function writeUserPref" in response.text
     # Mappa unica: Google Maps JavaScript API sopra OSM di riserva silenziosa.
     assert 'const GOOGLE_MAPS_KEY = "";' in response.text
     assert "maps.googleapis.com/maps/api/js" in response.text

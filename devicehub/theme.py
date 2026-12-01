@@ -657,7 +657,7 @@ BASE_CSS = TOKENS + """
   /* Fallback: senza backdrop-filter il vetro diventa superficie piena. */
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
     .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
-    .modal-card, #toast, .playback-panel, .side-results {
+    .modal-card, .toast-item, .playback-panel, .side-results {
       background:var(--surface-solid);
     }
   }
@@ -665,7 +665,7 @@ BASE_CSS = TOKENS + """
      anche quando regole successive (mobile compreso) riaccendono il blur. */
   @media (prefers-reduced-transparency:reduce) {
     .panel, .card, .kpi, .topbar, .sidebar, .dock, .map-glass,
-    .modal-card, #toast, .playback-panel, .side-results,
+    .modal-card, .toast-item, .playback-panel, .side-results,
     [data-view="dashboard"] .panel, [data-view="dashboard"] .card, [data-view="dashboard"] .kpi {
       background:var(--surface-flat) !important;
       backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
@@ -1112,7 +1112,7 @@ DASHBOARD_CSS = BASE_CSS + """
     box-shadow:0 28px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(251,113,133,.16);
   }
   body.dark .modal-card { background:rgba(16,18,25,.97); border-color:rgba(255,255,255,.16); }
-  body.dark #toast { background:rgba(16,18,25,.96); border-color:rgba(255,255,255,.16); }
+  body.dark .toast-item { background:rgba(16,18,25,.94); border-color:rgba(255,255,255,.16); }
   body.dark .playback-kpis div, body.dark .playback-speed {
     background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.12);
   }
@@ -1178,20 +1178,56 @@ DASHBOARD_CSS = BASE_CSS + """
     color:var(--text);
   }
   .modal-card h3 { margin:0 0 8px; font-size:15px; color:var(--text); }
-  #toast {
-    position:fixed; left:50%; bottom:112px;
-    transform:translateX(-50%) translateY(18px);
-    background:var(--surface-solid); color:var(--text);
-    border:1px solid var(--glass-line); border-radius:14px;
-    padding:11px 16px; font-size:12.5px; max-width:72vw;
-    opacity:0; pointer-events:none; transition:.22s; z-index:1350;
-    box-shadow:var(--shadow-float);
-    backdrop-filter:blur(16px) saturate(150%);
-    -webkit-backdrop-filter:blur(16px) saturate(150%);
+  /* Notifiche toast: stack in basso a destra, Glass Amber in entrambi i temi. */
+  .toast-stack {
+    position:fixed; bottom:20px; right:20px; z-index:9999;
+    display:flex; flex-direction:column; align-items:flex-end; gap:8px;
+    max-width:min(380px, calc(100vw - 32px)); pointer-events:none;
   }
-  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
-  #toast.bad { border-color:rgba(215,0,21,.35); color:#b00015; }
-  #toast.okv { border-color:rgba(28,138,60,.35); color:#137a32; }
+  .toast-item {
+    pointer-events:auto; display:flex; align-items:flex-start; gap:10px;
+    width:max-content; max-width:100%; padding:11px 14px;
+    background:rgba(255,252,247,.92); color:var(--text);
+    border:1px solid var(--glass-line); border-left:3px solid var(--accent);
+    border-radius:14px; box-shadow:var(--shadow-float);
+    font-size:12.5px; line-height:1.35; cursor:pointer;
+    backdrop-filter:blur(18px) saturate(150%);
+    -webkit-backdrop-filter:blur(18px) saturate(150%);
+    animation:toastIn .28s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .toast-item.success { border-left-color:var(--ok); }
+  .toast-item.error { border-left-color:var(--bad); }
+  .toast-item.info { border-left-color:var(--accent); }
+  .toast-item.out { animation:toastOut .22s ease-in both; }
+  .toast-item:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .toast-icon {
+    width:20px; height:20px; flex:0 0 20px; border-radius:50%;
+    display:grid; place-items:center; font-size:11px; font-weight:800;
+    background:var(--accent-soft); color:var(--accent);
+  }
+  .toast-item.success .toast-icon { background:rgba(15,122,78,.14); color:var(--ok); }
+  .toast-item.error .toast-icon { background:rgba(215,0,21,.12); color:var(--bad); }
+  .toast-text { min-width:0; overflow-wrap:anywhere; }
+  body.dark .toast-item.success .toast-icon { background:rgba(52,199,89,.16); color:#6EE7A0; }
+  body.dark .toast-item.error .toast-icon { background:rgba(255,69,58,.16); color:#FDA4AF; }
+  @keyframes toastIn {
+    from { opacity:0; transform:translateX(16px) scale(.98); }
+    to { opacity:1; transform:translateX(0) scale(1); }
+  }
+  @keyframes toastOut {
+    from { opacity:1; transform:translateX(0) scale(1); }
+    to { opacity:0; transform:translateX(16px) scale(.97); }
+  }
+  @media (max-width:640px) {
+    .toast-stack {
+      left:12px; right:12px; bottom:96px;
+      max-width:none; align-items:stretch;
+    }
+    .toast-item { width:auto; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .toast-item, .toast-item.out { animation-duration:.01s; }
+  }
   #offline-banner {
     background:rgba(255,159,10,.16); color:#7a4a00;
     border:1px solid rgba(255,159,10,.35); border-radius:16px;
@@ -1785,7 +1821,7 @@ DASHBOARD_CSS = BASE_CSS + """
       backdrop-filter:blur(10px) saturate(130%);
       -webkit-backdrop-filter:blur(10px) saturate(130%);
     }
-    .topbar, .dock, .sidebar, .map-glass, .modal-card, #toast {
+    .topbar, .dock, .sidebar, .map-glass, .modal-card, .toast-item {
       backdrop-filter:blur(12px) saturate(130%);
       -webkit-backdrop-filter:blur(12px) saturate(130%);
     }

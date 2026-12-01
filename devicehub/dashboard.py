@@ -133,7 +133,7 @@ PAGE = """<!DOCTYPE html>
       </div>
       <span class="topbar-sep" aria-hidden="true"></span>
       <div class="action-group">
-        <button onclick="closeToolsMenu();refresh()">Aggiorna</button>
+        <button onclick="closeToolsMenu();refresh(true)">Aggiorna</button>
         <button onclick="closeToolsMenu();changePassword()">Password</button>
         <button class="danger" onclick="closeToolsMenu();logout()">Esci</button>
       </div>
@@ -1087,7 +1087,7 @@ PAGE = """<!DOCTYPE html>
   <button data-tab="tab-system" id="dock-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico">⚙️</span>Sistema</button>
   <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico">👤</span>Utenti</button>
 </nav>
-<div id="toast"></div>
+<div id="toast-stack" class="toast-stack" role="region" aria-label="Notifiche" aria-live="polite"></div>
 <div id="modal" class="modal">
   <div class="modal-card">
     <h3 id="modal-title"></h3>
@@ -1127,6 +1127,48 @@ let playback = {
   lastFrame: 0, request: 0, layers: null, marker: null,
   line: null, casing: null
 };
+const LAST_VIEW_KEY = 'dh_last_view';
+const PLAYBACK_PREFS_KEY = 'dh_playback_prefs';
+const RESTORABLE_TABS = [
+  'tab-dashboard', 'tab-map', 'tab-fleet', 'tab-census', 'tab-soc', 'tab-esg',
+  'tab-maintenance', 'tab-dossier', 'tab-video', 'tab-logistics',
+  'tab-compliance', 'tab-branding', 'tab-guida', 'tab-soluzioni', 'tab-safety'
+];
+
+// Preferenze locali: ogni accesso e' protetto, cosi' la navigazione privata
+// restrittiva non interrompe la dashboard.
+function readUserPref(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (error) { return null; }
+}
+
+function writeUserPref(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) {}
+}
+
+function savedPlaybackPrefs() {
+  const prefs = readUserPref(PLAYBACK_PREFS_KEY);
+  return prefs && typeof prefs === 'object' ? prefs : {};
+}
+
+function restoreUserPreferences() {
+  const view = readUserPref(LAST_VIEW_KEY);
+  if (typeof view === 'string' && RESTORABLE_TABS.indexOf(view) !== -1 &&
+      document.getElementById(view)) {
+    showTab(view, document.querySelector('.dock [data-tab="' + view + '"]'));
+  }
+  const prefs = savedPlaybackPrefs();
+  const speed = Number(prefs.speed);
+  if ([1, 2, 5, 10].indexOf(speed) !== -1) setPlaybackSpeed(speed);
+  if (prefs.kind === 'today') markPlaybackDate('today', localDay(0));
+  else if (prefs.kind === 'yesterday') markPlaybackDate('yesterday', localDay(-1));
+  else if (prefs.kind === 'custom' && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(prefs.date || ''))) {
+    markPlaybackDate('custom', prefs.date);
+  }
+}
+
 let selectedImei = null;
 let followImei = null;
 let currentUpdate = null;
@@ -1160,10 +1202,21 @@ function log(message, kind) {
 
 function saveToken() {
   const value = document.getElementById('token').value.trim();
-  if (value) { localStorage.setItem(TOKEN_KEY, value); log('token salvato', 'okv'); }
-  else { localStorage.removeItem(TOKEN_KEY); log('token rimosso'); }
+  try {
+    if (value) {
+      localStorage.setItem(TOKEN_KEY, value);
+      log('token salvato', 'okv');
+      showToast('Token API salvato', 'success');
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      log('token rimosso');
+      showToast('Token API rimosso', 'info');
+    }
+  } catch (error) {
+    showToast('Token API non salvato: archivio locale non disponibile', 'error');
+  }
   document.getElementById('token').value = '';
-  refresh();
+  refresh(true);
 }
 
 // Su telefono i comandi di servizio stanno in un menu a tendina: la topbar
@@ -1454,6 +1507,7 @@ function showTab(id, button) {
   if (sideBox) { sideBox.classList.remove('open'); }
   toggleSidebar(false);
   document.body.classList.toggle('map-mode', id === 'tab-map');
+  writeUserPref(LAST_VIEW_KEY, id);
   if (id === 'tab-map') {
     ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
     // La scheda era display:none: Leaflet va riallineato alla nuova altezza.
@@ -2521,7 +2575,8 @@ function markSync(ok) {
   renderSyncState(new Date());
 }
 
-async function refresh() {
+async function refresh(feedback) {
+  let failed = false;
   try {
     const response = await api('/devices');
     const payload = await response.json();
@@ -2531,6 +2586,7 @@ async function refresh() {
     updateFleetStatusDot();
     markSync(true);
   } catch (error) {
+    failed = true;
     log('lettura dispositivi: ' + error.message, 'err');
     markSync(false);
   }
@@ -2547,7 +2603,12 @@ async function refresh() {
     if (sideSoc) sideSoc.textContent = open;
     updateEmergencyHud(alerts.alerts || []);
   } catch (error) {
+    failed = true;
     log('lettura allarmi: ' + error.message, 'err');
+  }
+  if (feedback) {
+    showToast(failed ? 'Aggiornamento non riuscito' : 'Dati aggiornati',
+      failed ? 'error' : 'success');
   }
 }
 
@@ -2688,6 +2749,11 @@ function markPlaybackDate(kind, date) {
   });
   const input = document.getElementById('pb-date');
   if (input) input.value = date;
+  const prefs = savedPlaybackPrefs();
+  prefs.kind = kind;
+  prefs.date = date;
+  prefs.speed = playback.speed || prefs.speed || 1;
+  writeUserPref(PLAYBACK_PREFS_KEY, prefs);
 }
 
 function clearPlaybackLayers() {
@@ -2874,6 +2940,9 @@ function setPlaybackSpeed(value) {
     button.classList.toggle('active', Number(button.getAttribute('data-speed')) === playback.speed);
   });
   playback.lastFrame = performance.now();
+  const prefs = savedPlaybackPrefs();
+  prefs.speed = playback.speed;
+  writeUserPref(PLAYBACK_PREFS_KEY, prefs);
 }
 
 function updatePlaybackSummary(data) {
@@ -2962,18 +3031,29 @@ async function openHistory(imei, range) {
   selectedImei = imei;
   playback.active = true;
   playback.imei = imei;
-  playback.speed = 1;
+  const prefs = savedPlaybackPrefs();
+  const savedSpeed = [1, 2, 5, 10].indexOf(Number(prefs.speed)) !== -1
+    ? Number(prefs.speed) : 1;
+  playback.speed = savedSpeed;
   playback.progress = 0;
   playback.playing = false;
   document.querySelectorAll('.playback-speed [data-speed]').forEach(function (button) {
-    button.classList.toggle('active', button.getAttribute('data-speed') === '1');
+    button.classList.toggle('active', Number(button.getAttribute('data-speed')) === savedSpeed);
   });
   document.body.classList.add('history-mode');
   const panel = document.getElementById('playback-panel');
   if (panel) panel.hidden = false;
-  const date = range === 'yesterday' ? localDay(-1)
+  let date = range === 'yesterday' ? localDay(-1)
     : (range && /^\\d{4}-\\d{2}-\\d{2}$/.test(range) ? range : localDay(0));
-  const kind = range === 'yesterday' ? 'yesterday' : (range && /^\\d{4}/.test(range) ? 'custom' : 'today');
+  let kind = range === 'yesterday' ? 'yesterday' : (range && /^\\d{4}/.test(range) ? 'custom' : 'today');
+  // All'apertura riprendiamo l'ultimo filtro scelto dall'utente, se il
+  // chiamante non ne impone uno diverso da "oggi".
+  if ((!range || range === 'today') && prefs.kind === 'yesterday') {
+    kind = 'yesterday'; date = localDay(-1);
+  } else if ((!range || range === 'today') && prefs.kind === 'custom' &&
+             /^\\d{4}-\\d{2}-\\d{2}$/.test(String(prefs.date || ''))) {
+    kind = 'custom'; date = prefs.date;
+  }
   markPlaybackDate(kind, date);
   showTab('tab-map', document.querySelector('[data-tab="tab-map"]'));
   renderVehicleCard();
@@ -3336,11 +3416,11 @@ async function changePassword() {
       body: JSON.stringify({ current: current, new: next })
     });
     log('password aggiornata', 'okv');
-    toast('Password aggiornata: la sessione resta valida', 'okv');
+    showToast('Password aggiornata: la sessione resta valida', 'success');
     checkAuth();
   } catch (error) {
     log('password: ' + error.message, 'err');
-    toast('Password non aggiornata: ' + error.message, 'bad');
+    showToast('Password non aggiornata: ' + error.message, 'error');
   }
 }
 
@@ -3406,15 +3486,50 @@ async function loadEsg() {
 }
 
 let currentUser = null;
-let toastTimer = null;
+const TOAST_AUTO_CLOSE_MS = 3500;
 
+// Notifica globale: stack in basso a destra, chiusura automatica o al clic.
+// L'uscita e' rimossa dal DOM solo quando toastOut termina davvero.
+function showToast(message, type) {
+  const stack = document.getElementById('toast-stack');
+  if (!stack) return null;
+  const kind = (type === 'success' || type === 'error' || type === 'info') ? type : 'info';
+  const item = el('div', { class: 'toast-item ' + kind, role: 'status', tabindex: '0' });
+  const icon = el('span', {
+    class: 'toast-icon', 'aria-hidden': 'true',
+    text: kind === 'success' ? '✓' : (kind === 'error' ? '!' : 'i')
+  });
+  const text = el('span', { class: 'toast-text', text: String(message) });
+  item.appendChild(icon);
+  item.appendChild(text);
+  let timer = null;
+  function remove(event) {
+    if (event && (event.target !== item || event.animationName !== 'toastOut')) return;
+    item.removeEventListener('animationend', remove);
+    if (item.parentNode) item.parentNode.removeChild(item);
+  }
+  function dismiss() {
+    if (item.classList.contains('out')) return;
+    item.classList.add('out');
+    if (timer) { clearTimeout(timer); timer = null; }
+  }
+  item.addEventListener('animationend', remove);
+  item.addEventListener('click', dismiss);
+  item.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
+      event.preventDefault();
+      dismiss();
+    }
+  });
+  stack.appendChild(item);
+  timer = setTimeout(dismiss, TOAST_AUTO_CLOSE_MS);
+  return item;
+}
+
+// Compatibilita' con i messaggi esistenti: okv -> success, bad/err -> error.
 function toast(message, kind) {
-  const box = document.getElementById('toast');
-  if (!box) return;
-  box.textContent = message;
-  box.className = 'show' + (kind ? ' ' + kind : '');
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(function () { box.className = ''; }, 4500);
+  showToast(message, kind === 'okv' ? 'success'
+    : (kind === 'bad' || kind === 'err' ? 'error' : 'info'));
 }
 
 async function editEsgParams(imei, fuel, factor) {
@@ -5789,7 +5904,12 @@ window.addEventListener('load', function () {
   tickClock();
   setInterval(tickClock, 1000);
   showSkeleton();
-  checkAuth().then(function () { loadSolution(); loadBrandingHeader(); refresh(); });
+  checkAuth().then(function () {
+    loadSolution();
+    loadBrandingHeader();
+    refresh();
+    restoreUserPreferences();
+  });
   setInterval(function () { refresh(); renderVerticalDashboard(); }, 15000);
   updateOfflineBanner();
   flushQueue();
