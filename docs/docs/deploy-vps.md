@@ -118,10 +118,12 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 c'e' nessun utente, il servizio crea `admin` nel cliente indicato da
 `DEVICEHUB_ADMIN_TENANT`. Va generata, non scelta, e cambiata subito.
 
-**Senza `DEVICEHUB_ADMIN_PASSWORD` e senza utenti il servizio resta in
-"primo avvio": chiunque raggiunga l'API entra come amministratore.** Su un
-server pubblico e' un errore di configurazione, non una comodita': `/health`
-lo dichiara con `"auth": "open"`.
+In **produzione** l'accesso e' sempre obbligatorio: senza sessione la
+dashboard rimanda a `/login`, anche se il database non ha utenti. **Senza
+`DEVICEHUB_ADMIN_PASSWORD` non viene creato nessun account e non e' possibile
+accedere**: e' un errore di configurazione, non una comodita'. Il primo avvio
+con accesso aperto (`"auth": "open"`) esiste solo fuori produzione, per
+installazioni e demo locali.
 
 - Accesso: `https://api.tuodominio.it/login`; cookie `dh_session` HttpOnly,
   SameSite=Lax, scadenza `DEVICEHUB_SESSION_TTL_HOURS` (default 12).

@@ -44,9 +44,10 @@ nella parte disponibile.
   dispositivo. Lo stato della sirena e' salvato su SQLite: se lo spegnimento
   fallisce o il server si riavvia, un watchdog rimanda il reset con backoff
   finche' il device non risponde.
-- **Mappa Google 3D/Street View**: i link per mezzo sono presenti e il
-  pannello Google in embed è stato verificato in browser; i tili Google 3D
-  incorporati richiedono una chiave API e un provider a pagamento.
+- **Mappa Google 3D/Street View/Waze**: i link per mezzo sono presenti; con
+  `DEVICEHUB_GOOGLE_MAPS_KEY` la mappa usa la Google Maps JavaScript API con
+  Mappa/Satellite e Traffico, altrimenti passa a OSM in silenzio. Le tile Google
+  richiedono una chiave API e un provider a pagamento.
 - **SMS**: invio via gateway HTTP generico configurato dal cliente
   (`DEVICEHUB_SMS_URL`), con retry su errori di rete/5xx e webhook delle
   ricevute (`POST /sms/receipts`). Non è incluso un fornitore né un credito.

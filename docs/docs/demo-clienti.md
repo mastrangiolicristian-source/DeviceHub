@@ -83,9 +83,11 @@ svizzere. Dopo il salvataggio, la Dashboard mostra il badge del pacchetto e una
 vista verticale con mezzi, online e km; la mappa usa il provider scelto quando
 è disponibile.
 
-Con **Mappe Google** la scheda Mappa apre automaticamente l'embed Google del
-mezzo selezionato; tracce e marker restano su OpenStreetMap perché i tili
-Google richiedono una chiave API. Con **Svizzera** la base usa SwissTopo.
+Con **Mappe Google** e una chiave JavaScript configurata, la scheda Mappa usa
+Google con selettore Mappa/Satellite e layer Traffico; marker, tracce e disegno
+geofence restano sullo stesso piano operativo. Senza chiave o se Google non
+risponde, la base passa a OpenStreetMap in silenzio. Con **Svizzera** la base
+usa SwissTopo.
 
 Dichiara che connettività e mappe sono configurazione di servizio: non cambiano
 SIM o hardware. Tachigrafo e dashcam restano segnaposto finché non c'è hardware.
