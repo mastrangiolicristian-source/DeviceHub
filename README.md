@@ -48,8 +48,8 @@ raggiungibile e un nome con HTTPS.
 
    Il tunnel stampa un indirizzo `https://...` valido finche' il processo resta
    acceso. Prima di condividerlo impostare `DEVICEHUB_ADMIN_PASSWORD` e
-   `DEVICEHUB_SESSION_SECRET`: senza utenti il servizio e' in primo avvio e
-   chiunque abbia l'indirizzo entra come amministratore.
+   `DEVICEHUB_SESSION_SECRET`: in produzione la dashboard richiede sempre il
+   login e senza un amministratore creato non c'e' nessun account utilizzabile.
 3. **Anteprima del workspace**: la scheda Browser qui accanto mostra il
    servizio in esecuzione, ma l'indirizzo e' riservato a chi sta lavorando e
    non e' adatto a un cliente.
@@ -88,9 +88,12 @@ sessione: cookie `dh_session` HttpOnly, ruoli `admin` / `manager` / `soc` /
 `viewer` e isolamento per cliente (tenant). Il cookie si rinnova mentre la
 dashboard e' in uso; alla scadenza la pagina riporta al login.
 
-Finche' non esiste un utente e non e' impostata una chiave API il servizio
-resta in **primo avvio** (accesso aperto, `/health` risponde `"auth": "open"`):
-serve a installare, non va lasciato cosi' su un server pubblico.
+In **produzione** (`ENVIRONMENT=production`) la dashboard non viene mai
+servita senza una sessione valida: senza cookie il browser va a `/login`,
+anche se il database e' vuoto. Il primo amministratore va creato con
+`DEVICEHUB_ADMIN_PASSWORD`. Solo fuori produzione, e finche' non esistono
+utenti o chiavi API, vale il **primo avvio** con accesso aperto (`/health`
+risponde `"auth": "open"`): serve a installare o provare in locale.
 
 | Metodo | Percorso | Descrizione |
 | --- | --- | --- |
@@ -195,7 +198,7 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_PROFILE` | vuoto | es. `profiles/fmc150.json` |
 | `DEVICEHUB_LOG_IO` | `0` | logga gli AVL ID grezzi: serve a mappare i CAN |
 | `DEVICEHUB_REJECT_UNKNOWN` | `0` | `1` = rifiuta IMEI non abilitati |
-| `DEVICEHUB_ADMIN_PASSWORD` | vuoto | solo primo avvio: crea `admin`; senza, login disattivato |
+| `DEVICEHUB_ADMIN_PASSWORD` | vuoto | solo primo avvio: crea `admin`; in produzione e' necessario, altrimenti non esiste nessun account |
 | `DEVICEHUB_ADMIN_TENANT` | `Default` | cliente dell'amministratore iniziale |
 | `DEVICEHUB_SESSION_SECRET` | casuale | firma dei cookie; `scripts/demo.sh` la salva in `.env`, senza la sessione cade a ogni riavvio |
 | `DEVICEHUB_SESSION_TTL_HOURS` | `12` | durata della sessione |
@@ -203,7 +206,8 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_LOCK_MINUTES` | `15` | durata del blocco dell'account |
 | `DEVICEHUB_FUEL_L_PER_100KM` | `8.0` | consumo usato dalla stima ESG |
 | `DEVICEHUB_CO2_KG_PER_LITER` | `2.65` | fattore di emissione del gasolio |
-| `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome mostrato nella dashboard |
+| `DEVICEHUB_COMPANY` / `APP_NAME` | `CM FleetHUD VisionOS` | nome predefinito; il Branding salvato aggiorna topbar e titolo della scheda |
+| `DEVICEHUB_GOOGLE_MAPS_KEY` / `GOOGLE_MAPS_API_KEY` | vuoto | chiave Google Maps JavaScript API (solo browser, con restrizione per referrer); abilita Mappa/Satellite e il layer Traffico. Senza chiave o se Google non risponde, la mappa usa OpenStreetMap in silenzio |
 | `DEVICEHUB_CUSTOM_BG_IMAGE` | vuoto | sfondo predefinito del server; ogni cliente puo' impostarne uno proprio in Branding (URL o immagine fino a 1,5 MB) |
 | `DEVICEHUB_UPDATE_URL` | vuoto | manifest JSON del canale di rilascio (`http(s)` o `file://`) |
 | `DEVICEHUB_UPDATE_DIR` | cartella dell'app | destinazione dei file del pacchetto, per installazioni separate |
@@ -490,7 +494,9 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   o si scarica senza scorrere la tabella in orizzontale.
 - Nome, colore e logo del PDF sono **branding per cliente** (`tenant_branding`):
   il logo e' PNG o JPEG fino a 512 KB, salvato nel database. Il cliente senza
-  branding usa il nome aziendale e il colore predefinito.
+  branding usa il nome aziendale e il colore predefinito. Nome e logo salvati
+  aggiornano subito anche l'intestazione della topbar e il titolo della scheda
+  del browser (`GET /branding/logo` serve il logo privato, senza cache).
 - Lo **sfondo** e' anch'esso per cliente, con tre stati espliciti
   (`tenant_branding.bg_mode`): `default` eredita `DEVICEHUB_CUSTOM_BG_IMAGE`,
   `custom` usa l'URL o l'immagine PNG/JPEG/WebP fino a 1,5 MB caricata dalla
@@ -580,10 +586,14 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   documenti, dispositivi di protezione), riepilogo conformi/non conformi e
   allarme `SAFETY` per ogni non conformita. E' una registrazione operatore, non
   una lettura automatica del mezzo.
-- **Mappa Google**: link a Google Maps 3D e Street View per ogni mezzo e
-  pannello Google in embed; la mappa principale resta OpenStreetMap. L'embed
-  e' stato verificato in browser (documento Google caricato); la mappa 3D
-  navigabile dentro la dashboard richiederebbe una chiave API.
+- **Mappa Google unica**: con `DEVICEHUB_GOOGLE_MAPS_KEY` la scheda Mappa usa
+  la Google Maps JavaScript API sotto lo stesso layer operativo di marker,
+  tracce e disegno geofence. Il selettore Mappa/Satellite e il toggle Traffico
+  (`google.maps.TrafficLayer`) sono nella barra comandi; il pannello mezzo ha
+  Street View e **Naviga con Waze** con le ultime coordinate valide. Senza
+  chiave, o se Google non risponde, la base passa a OpenStreetMap senza banner
+  né area scura. La chiave e' una chiave browser: va limitata per referrer nel
+  progetto Google Cloud.
 - La **manutenzione ricorrente** pianifica il prossimo intervento alla chiusura
   (ogni N km o N mesi) e un controllo periodico apre `MAINTENANCE_DUE` per gli
   interventi scaduti, con riepilogo email se configurato.
