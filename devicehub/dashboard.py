@@ -1102,10 +1102,11 @@ PAGE = """<!DOCTYPE html>
               aria-label="Chiudi ricerca">&times;</button>
     </div>
     <div id="command-results" class="command-results" role="listbox" aria-label="Mezzi trovati"></div>
-    <div class="command-foot" aria-hidden="true">
-      <span><kbd>↑</kbd><kbd>↓</kbd> naviga</span>
-      <span><kbd>Invio</kbd> apri</span>
-      <span><kbd>Esc</kbd> chiudi</span>
+    <div class="command-foot">
+      <span aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> naviga</span>
+      <span aria-hidden="true"><kbd>Invio</kbd> apri</span>
+      <span aria-hidden="true"><kbd>Esc</kbd> chiudi</span>
+      <span id="command-count" class="command-count" role="status" aria-live="polite">0 risultati</span>
     </div>
   </div>
 </div>
@@ -2533,16 +2534,47 @@ function setCommandIndex(next, scroll) {
   }
 }
 
+// Evidenzia il termine cercato senza innerHTML: ogni occorrenza diventa un
+// <mark>, cosi' targa, modello e IMEI restano leggibili a colpo d'occhio.
+function commandHighlight(text, term) {
+  const raw = String(text || '');
+  const needle = String(term || '').trim().toLowerCase();
+  if (!needle) return document.createTextNode(raw);
+  const lower = raw.toLowerCase();
+  const fragment = document.createDocumentFragment();
+  let cursor = 0;
+  let hit = lower.indexOf(needle);
+  while (hit !== -1) {
+    if (hit > cursor) fragment.appendChild(document.createTextNode(raw.slice(cursor, hit)));
+    fragment.appendChild(el('mark', {
+      class: 'command-hit',
+      text: raw.slice(hit, hit + needle.length)
+    }));
+    cursor = hit + needle.length;
+    hit = lower.indexOf(needle, cursor);
+  }
+  if (!fragment.childNodes.length) return document.createTextNode(raw);
+  if (cursor < raw.length) fragment.appendChild(document.createTextNode(raw.slice(cursor)));
+  return fragment;
+}
+
 function renderCommandResults() {
   const input = document.getElementById('command-input');
   const box = document.getElementById('command-results');
   if (!input || !box) return;
-  commandResults = commandMatches(input.value);
+  const term = input.value.trim();
+  commandResults = commandMatches(term);
   commandIndex = 0;
   box.textContent = '';
+  const count = document.getElementById('command-count');
+  if (count) {
+    count.textContent = commandResults.length
+      ? commandResults.length + (commandResults.length === 1 ? ' risultato' : ' risultati')
+      : 'Nessun risultato';
+  }
   if (!commandResults.length) {
     box.appendChild(el('div', { class: 'command-empty',
-      text: input.value.trim() ? 'Nessun mezzo trovato per “' + input.value.trim() + '”.'
+      text: term ? 'Nessun mezzo trovato per “' + term + '”.'
         : 'Nessun mezzo disponibile.' }));
     input.setAttribute('aria-activedescendant', '');
     return;
@@ -2556,8 +2588,8 @@ function renderCommandResults() {
     }, [
       el('span', { class: 'status-dot ' + status.key, 'aria-hidden': 'true' }),
       el('span', { class: 'command-main' }, [
-        el('strong', { text: vehicleLabel(device) }),
-        el('small', { text: device.imei })
+        el('strong', {}, [commandHighlight(vehicleLabel(device), term)]),
+        el('small', {}, [commandHighlight(device.imei, term)])
       ]),
       el('span', { class: 'command-state ' + status.key, text: status.label })
     ]);
@@ -2638,6 +2670,27 @@ const commandPalette = document.getElementById('command-palette');
 if (commandPalette) {
   commandPalette.addEventListener('click', function (event) {
     if (event.target === commandPalette) closeCommandPalette();
+  });
+  // Il dialogo e' modale: Tab resta dentro palette (input, chiudi, risultati)
+  // invece di finire sui controlli coperti dallo sfondo.
+  commandPalette.addEventListener('keydown', function (event) {
+    if (event.key !== 'Tab' || !commandPalette.classList.contains('open')) return;
+    const nodes = commandPalette.querySelectorAll(
+      'input, button, [href], select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    const focusable = Array.prototype.filter.call(nodes, function (node) {
+      return !node.disabled && node.offsetParent !== null;
+    });
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === commandPalette)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
 }
 

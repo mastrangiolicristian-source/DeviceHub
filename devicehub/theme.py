@@ -1305,6 +1305,13 @@ DASHBOARD_CSS = BASE_CSS + """
     border-radius:4px; border:1px solid var(--line);
     background:var(--control-hover); font:inherit; text-align:center;
   }
+  .command-count {
+    margin-left:auto; color:var(--muted);
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  .command-hit {
+    background:transparent; color:var(--accent); font-weight:800;
+  }
   body.dark .command-state.moving { color:#6EE7A0; }
   body.dark .command-state.alarm { color:#FDA4AF; }
   @media (max-width:640px) {
@@ -2320,7 +2327,10 @@ DASHBOARD_CSS = BASE_CSS + """
     .emergency-actions { margin-top:8px; }
   }
   @media (prefers-reduced-motion:reduce) {
-    .map-glass, .kpi, button, .photo img, .device-item { transition:none; animation:none; }
+    .map-glass, .kpi, button, .photo img, .device-item,
+    .skeleton-glass, .kpi .value.skeleton-value, .kpi.card-alert-active {
+      transition:none; animation:none;
+    }
     .gps-marker.selected .gps-ping { animation:none; opacity:.7; }
     .gps-marker svg.gps-arrow { transition:none; }
   }
