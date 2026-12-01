@@ -101,6 +101,43 @@ def test_invalid_colour_is_rejected(tmp_path):
     assert "colore" in response.json()["detail"]
 
 
+def test_logo_is_served_privately_for_topbar(tmp_path):
+    client, _, _ = build(tmp_path)
+
+    assert client.get("/branding/logo").status_code == 404
+    client.post("/branding/logo", content=PNG, headers={"Content-Type": "image/png"})
+
+    response = client.get("/branding/logo")
+
+    assert response.status_code == 200
+    assert response.content == PNG
+    assert response.headers["content-type"].startswith("image/png")
+    assert "no-store" in response.headers.get("cache-control", "")
+    client.delete("/branding/logo")
+    assert client.get("/branding/logo").status_code == 404
+
+
+def test_demo_first_run_branding_saves_without_session(tmp_path):
+    settings = replace(
+        Settings.from_env(),
+        db_path=str(tmp_path / "first-run.db"),
+        session_secret="k",
+        environment="demo",
+        api_token="",
+        admin_password="",
+    )
+    store = TelemetryStore(settings.db_path)
+    client = TestClient(create_app(settings, store))
+
+    assert client.get("/health").json()["auth"] == "open"
+    saved = client.post("/branding", json={"display_name": "Cristian"})
+    assert saved.status_code == 200
+    assert client.get("/branding").json()["display_name"] == "Cristian"
+    page = client.get("/").text
+    assert 'id="brand-title"' in page
+    assert "loadBrandingHeader" in page
+
+
 def test_logo_upload_and_removal(tmp_path):
     client, store, _ = build(tmp_path)
     snapshot_id = snapshot(client, store)

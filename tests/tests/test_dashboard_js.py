@@ -24,7 +24,10 @@ NODE = shutil.which("node")
 
 def client_for(tmp_path) -> TestClient:
     settings = replace(
-        Settings.from_env(), db_path=str(tmp_path / "js.db"), session_secret="k"
+        Settings.from_env(),
+        db_path=str(tmp_path / "js.db"),
+        session_secret="k",
+        environment="demo",
     )
     return TestClient(create_app(settings, TelemetryStore(settings.db_path)))
 

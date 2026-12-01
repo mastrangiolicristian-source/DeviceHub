@@ -15,10 +15,12 @@ IMEI = "352093086403655"
 
 
 def make_client(tmp_path, **overrides):
+    defaults = {"environment": "demo"}
+    defaults.update(overrides)
     settings = replace(
         Settings.from_env(),
         db_path=str(tmp_path / "web.db"),
-        **overrides,
+        **defaults,
     )
     store = TelemetryStore(settings.db_path)
     return TestClient(create_app(settings, store)), store
@@ -50,6 +52,44 @@ def test_dashboard_is_rendered(tmp_path):
         assert tab in response.text
     assert "__COMPANY__" not in response.text
     assert "__PENDING_TABS__" not in response.text
+    # Intestazione dinamica del branding e logo opzionale.
+    assert 'id="brand-title"' in response.text
+    assert 'id="brand-logo-top"' in response.text
+    assert "loadBrandingHeader" in response.text
+    # Topbar compatta: solo pallino di stato, senza testo nel badge.
+    assert 'id="vertical-badge" class="status-indicator"' in response.text
+    assert "updateFleetStatusDot" in response.text
+    # Mappa unica: Google Maps JavaScript API sopra OSM di riserva silenziosa.
+    assert 'const GOOGLE_MAPS_KEY = "";' in response.text
+    assert "maps.googleapis.com/maps/api/js" in response.text
+    assert "new google.maps.Map" in response.text
+    assert "new google.maps.TrafficLayer" in response.text
+    assert "setGoogleMapType('satellite')" in response.text
+    assert 'id="map-type-satellite"' in response.text
+    assert 'id="map-traffic"' in response.text
+    assert "gmaps-frame" not in response.text
+    assert "maps/embed/v1/place" not in response.text
+    assert "map-fallback" not in response.text
+    # Waze usa le ultime coordinate valide del mezzo selezionato.
+    assert 'id="vd-waze"' in response.text
+    assert "https://waze.com/ul?ll=" in response.text
+    assert "&navigate=yes" in response.text
+    assert "function openSelectedWaze" in response.text
+
+
+def test_dashboard_exposes_google_maps_key(tmp_path):
+    client, _ = make_client(tmp_path, google_maps_key="chiave-test")
+
+    page = client.get("/").text
+
+    assert 'const GOOGLE_MAPS_KEY = "chiave-test";' in page
+    assert "encodeURIComponent(GOOGLE_MAPS_KEY)" in page
+
+
+def test_google_maps_key_is_read_from_env(monkeypatch):
+    monkeypatch.setenv("DEVICEHUB_GOOGLE_MAPS_KEY", "chiave-env")
+
+    assert Settings.from_env().google_maps_key == "chiave-env"
 
 
 def test_devices_require_token(tmp_path):
