@@ -759,6 +759,12 @@ DASHBOARD_CSS = BASE_CSS + """
     width:28px; height:28px; flex:0 0 28px; border-radius:10px;
     background:linear-gradient(135deg,var(--accent),var(--accent-2));
     box-shadow:0 8px 20px var(--accent-line);
+    overflow:hidden;
+  }
+  .brand-mark img { width:100%; height:100%; object-fit:contain; display:block; }
+  .brand-mark img[hidden] { display:none; }
+  .brand-mark.has-logo {
+    background:#fff; border:1px solid var(--glass-line); box-shadow:none;
   }
   body.dark .brand-mark {
     background:linear-gradient(135deg,#FF9A4D,#FFB173);
@@ -797,6 +803,26 @@ DASHBOARD_CSS = BASE_CSS + """
   .sync-pill.warn .sync-dot { background:#ff9f0a; box-shadow:0 0 10px rgba(255,159,10,.55); }
   .sync-pill.bad .sync-dot { background:#ff453a; box-shadow:0 0 10px rgba(255,69,58,.55); }
   body.dark .sync-pill { background:rgba(255,255,255,.06); }
+  /* Stato flotta in topbar: solo pallino; verticale, rete e mezzi online
+     restano nel tooltip, anche su telefono. */
+  .topbar .status-indicator {
+    width:18px; height:18px; flex:0 0 18px; position:relative;
+    padding:0; border:0; background:transparent; cursor:help;
+    vertical-align:middle;
+  }
+  .topbar .status-indicator::after {
+    content:""; position:absolute; inset:4px; border-radius:50%;
+    background:#8e8e93; box-shadow:0 0 0 3px rgba(120,120,128,.12);
+  }
+  .topbar .status-indicator.ok::after {
+    background:#34c759; box-shadow:0 0 9px rgba(52,199,89,.55);
+  }
+  .topbar .status-indicator.warn::after {
+    background:#ff9f0a; box-shadow:0 0 9px rgba(255,159,10,.55);
+  }
+  .topbar .status-indicator.bad::after {
+    background:#ff453a; box-shadow:0 0 9px rgba(255,69,58,.55);
+  }
 
   /* Sidebar */
   .sidebar {
@@ -1142,7 +1168,15 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   body.map-mode main { max-width:none; padding-left:10px; padding-right:10px; }
   body.map-mode .map-shell { height:calc(100vh - 148px); }
-  #map { position:absolute; inset:0; width:100%; height:100%; background:#e8eef8; }
+  #map { position:absolute; inset:0; width:100%; height:100%; z-index:1; background:#e8eef8; }
+  /* Google Maps JavaScript API sotto i marker/tracce Leaflet: una sola mappa
+     operativa, con satellite e traffico nativi. */
+  .google-map { position:absolute; inset:0; z-index:0; background:#e8eef8; }
+  body.maps-google #map,
+  body.maps-google .leaflet-container { background:transparent !important; }
+  body.maps-google .leaflet-tile-pane { display:none; }
+  body.maps-google .leaflet-control-attribution { display:none; }
+  body.maps-google .map-controls { bottom:64px; }
   /* Sfumature fluide sui bordi, sotto marker e pannelli: il centro della
      mappa resta pulito, altrimenti le tile chiare perdono contrasto. */
   .map-shell::after {
@@ -1158,7 +1192,7 @@ DASHBOARD_CSS = BASE_CSS + """
      canvas di tile produce artefatti e sgranature in iOS/Safari, oltre a un
      composito per ogni pan. */
   .map-shell, #map, .leaflet-container, .leaflet-tile-pane,
-  .leaflet-pane, .gmaps-frame {
+  .leaflet-pane, .google-map {
     backdrop-filter:none !important;
     -webkit-backdrop-filter:none !important;
   }
@@ -1398,6 +1432,23 @@ DASHBOARD_CSS = BASE_CSS + """
     background:rgba(248,113,113,.26); color:#fecdd3;
     border-color:rgba(251,113,133,.62);
   }
+  /* Comandi del disegno area sopra la dock, non dietro. */
+  .map-draw-actions {
+    position:absolute; left:50%; top:64px; transform:translateX(-50%);
+    animation:none; z-index:620; display:flex; align-items:center; gap:8px;
+    width:max-content; max-width:calc(100% - 24px);
+    padding:8px 10px; border-radius:14px;
+  }
+  .map-draw-actions .sub { font-size:11px; white-space:nowrap; }
+  .map-draw-actions button { padding:6px 10px; font-size:11.5px; }
+  /* Durante il disegno i comandi mappa lasciano il posto a Salva/Annulla. */
+  body.geofence-drawing .map-controls { display:none; }
+  @media (max-width:640px) {
+    .map-draw-actions {
+      top:56px; gap:6px; padding:6px 8px; flex-wrap:nowrap; justify-content:center;
+    }
+    .map-draw-actions .sub { display:none; }
+  }
   .map-controls {
     bottom:18px; left:20px; display:flex; flex-wrap:wrap; align-items:center;
     gap:8px; padding:9px 12px; max-width:calc(100% - 390px);
@@ -1411,13 +1462,25 @@ DASHBOARD_CSS = BASE_CSS + """
   .map-controls button:hover { background:#fff; }
   .map-controls a { font-size:11px; color:var(--accent); text-decoration:none; }
   .map-controls #map-note { font-size:10.5px; color:var(--muted); }
+  .map-controls #map-note.warn { color:#9a5b00; }
+  body.dark .map-controls #map-note.warn { color:#fbbf24; }
   .map-hint { display:none; }
-  .gmaps-frame {
-    position:absolute; inset:0; width:100%; height:100%;
-    border:0; border-radius:0; z-index:450; display:none;
+  /* Selettore Mappa/Satellite e traffico: compaiono solo con Google attivo. */
+  .map-type-switch {
+    display:inline-flex; align-items:center; gap:2px; padding:2px;
+    border-radius:11px; background:rgba(0,0,0,.06);
   }
-  .maps-google .gmaps-frame { display:block; }
-  .maps-google #map { display:none; }
+  .map-controls .map-type-switch button {
+    border:0; background:transparent; box-shadow:none;
+    padding:5px 9px; border-radius:8px; font-size:11px; color:var(--muted);
+  }
+  .map-controls .map-type-switch button.active {
+    background:var(--accent); color:var(--accent-ink);
+  }
+  .map-controls #map-traffic.active {
+    background:var(--accent); color:var(--accent-ink);
+    border-color:var(--accent-line);
+  }
   .map-under { max-width:1320px; margin:0 auto; padding:0 18px 16px; }
   .fleet-marker { filter:drop-shadow(0 2px 6px rgba(4,42,31,.38)); }
   .gps-route {
@@ -1916,8 +1979,8 @@ DASHBOARD_CSS = BASE_CSS + """
     .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
     .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
     .topbar .brand-badge, .topbar #who { display:none; }
-    /* Il badge verticale e' impostato inline dal JS: qui deve sparire comunque. */
-    .topbar #vertical-badge { display:none !important; }
+    /* Il pallino di stato resta visibile anche su telefono. */
+    .topbar #vertical-badge { flex:0 0 18px; }
     .tools { flex:0 0 auto; flex-wrap:nowrap; gap:6px; position:relative; }
     .sync-pill {
       order:0; flex:0 0 auto; width:auto; padding:4px 8px;

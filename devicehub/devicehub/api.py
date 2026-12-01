@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 from . import updates
 from .auth import COOKIE_NAME, read_session, sign_session, verify_password
@@ -315,12 +315,16 @@ def create_app(
             known_keys.add(legacy_fp)
 
     def open_mode() -> bool:
-        """Primo avvio: nessun utente e nessuna chiave API, accesso aperto.
+        """Primo avvio aperto solo fuori produzione.
 
-        Appena esiste un utente o viene impostata una chiave, l'accesso diventa
-        obbligatorio. Evita sia il blocco totale all'installazione sia un
-        sistema che resta aperto dopo la configurazione.
+        In produzione l'accesso e' sempre obbligatorio: senza sessione valida
+        la dashboard rimanda al login, anche se il database non ha ancora
+        utenti (il primo amministratore arriva da DEVICEHUB_ADMIN_PASSWORD).
+        Fuori produzione, e finche' non esistono utenti o chiavi API, il
+        primo avvio resta accessibile per installazione e demo.
         """
+        if settings.environment == "production":
+            return False
         return not settings.api_token and store.count_users() == 0
 
     def current_user(request: Request) -> dict:
@@ -504,8 +508,17 @@ def create_app(
     # --- pagine -----------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
-    def dashboard_page(request: Request) -> str:
-        """Dashboard operativa unificata (design VisionOS)."""
+    def dashboard_page(request: Request) -> Response:
+        """Dashboard operativa unificata (design VisionOS).
+
+        In produzione non viene mai servita senza una sessione valida: il
+        browser va al login invece di mostrare la dashboard in primo avvio.
+        """
+        if settings.environment == "production":
+            try:
+                current_user(request)
+            except HTTPException:
+                return RedirectResponse("/login", status_code=303)
         return render_dashboard(settings, background_url(request_tenant_key(request)))
 
     @app.get("/favicon.ico", include_in_schema=False)
@@ -1825,6 +1838,23 @@ def create_app(
             "has_saved_bg": bool(row.get("bg_image") or row.get("bg_data")),
             "bg_default": settings.custom_bg_image if bg_mode == "default" else "",
         }
+
+    @app.get("/branding/logo")
+    def read_branding_logo(user: dict = Depends(current_user)) -> Response:
+        """Logo del cliente per l'intestazione della dashboard.
+
+        E' privato come il resto del branding: nessuna cache condivisa, cosi'
+        un logo sostituito compare subito senza svuotare quella del browser.
+        """
+        row = store.tenant_branding(branding_key(user)) or {}
+        data = row.get("logo")
+        if not data:
+            raise HTTPException(status_code=404, detail="logo assente")
+        return Response(
+            content=bytes(data),
+            media_type=row.get("logo_mime") or "image/png",
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     @app.post("/branding")
     def update_branding(
