@@ -337,12 +337,20 @@ BASE_CSS = TOKENS + """
     outline:none; border-color:var(--accent);
   }
   input::placeholder, textarea::placeholder { color:rgba(16,52,42,.7); }
+  /* Il pulsante nativo dei campi file segue i token del tema: la tinta bianca
+     fissa lasciava il testo chiaro su fondo chiaro nel tema notte. */
   input[type=file]::file-selector-button {
     margin-right:10px; padding:7px 12px; border-radius:10px;
-    border:1px solid rgba(255,255,255,.8); background:rgba(255,255,255,.8);
+    border:1px solid var(--glass-line); background:var(--control);
     color:var(--text); font-weight:600; cursor:pointer;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
+    backdrop-filter:blur(10px) saturate(140%);
+    transition:background .15s ease, border-color .15s ease;
   }
-  input[type=file]::file-selector-button:hover { background:#fff; }
+  input[type=file]::file-selector-button:hover { background:var(--control-hover); }
+  input[type=file]::file-selector-button:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
   input[type=color] {
     padding:3px; width:52px; height:34px; border-radius:10px;
     background:rgba(255,255,255,.55); border:1px solid rgba(255,255,255,.8);
@@ -2381,7 +2389,8 @@ DASHBOARD_CSS = BASE_CSS + """
 
 LOGIN_CSS = BASE_CSS + """
   body {
-    display:grid; place-items:center; padding:24px;
+    display:grid; place-items:center; align-content:center; padding:24px;
+    min-height:100vh; min-height:100svh;
   }
   .card {
     width:100%; max-width:390px; padding:30px;
@@ -2492,6 +2501,14 @@ EXPIRED_CSS = BASE_CSS + """
 # restano identici. Viene accodato a ogni foglio per vincere sui fondi
 # dichiarati nelle sezioni, che arrivano dopo BASE_CSS.
 LIQUID_GLASS_CSS = """
+  /* I defs del filtro non devono entrare nel flusso: come figlio diretto del
+     body creavano una riga di grid a altezza zero e, con lo spazio libero
+     distribuito tra le righe, spingevano in basso il contenuto centrato
+     (login e pagina scaduta). */
+  .lg-refract-defs {
+    position:absolute; width:0; height:0; overflow:hidden;
+    pointer-events:none;
+  }
   /* Tinta + filo di luce: il bordo resta di 1px, ma il colore arriva da un
      gradiente in background-clip (padding-box per il riempimento, border-box
      per il filo), cosi' lo spessore ottico non cambia il layout. */
@@ -2651,15 +2668,25 @@ GLASS_FILTER_SVG = (
 
 
 def with_glass_filter(page: str) -> str:
-    """Inserisce i defs del filtro di rifrazione subito dopo ``<body>``.
+    """Inserisce i defs del filtro di rifrazione subito dopo il tag del body.
 
     Il filtro deve esistere nel documento perche' ``backdrop-filter`` lo
     referenzia per id; inserirlo qui evita un secondo giro di templating e
     lascia il markup delle pagine invariato quando il vetro non e' attivo.
+
+    Il tag viene cercato solo dopo ``</head>``: cosi' un ``<body>`` citato
+    dentro un commento o una regola del foglio di stile non puo' catturare
+    l'inserimento (accadde con la nota dei defs fuori dal flusso).
     """
-    if "lg-refract-defs" in page:
+    if 'id="lg-refract"' in page:
         return page
-    return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + GLASS_FILTER_SVG, page, count=1)
+    head_end = page.find("</head>")
+    start = head_end if head_end != -1 else 0
+    match = re.search(r"<body[^>]*>", page[start:])
+    if match is None:
+        return page
+    cut = start + match.end()
+    return page[:cut] + GLASS_FILTER_SVG + page[cut:]
 
 
 _CUSTOM_BG_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
