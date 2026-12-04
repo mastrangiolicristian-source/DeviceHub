@@ -6,7 +6,7 @@ import html
 from urllib.parse import quote
 
 from .config import Settings
-from .theme import EXPIRED_CSS, REPORT_CSS, with_custom_bg
+from .theme import EXPIRED_CSS, REPORT_CSS, with_custom_bg, with_glass_filter
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -174,6 +174,7 @@ function render(data) {
 """
 
 PAGE = PAGE.replace("</head>", "<style>" + REPORT_CSS + "</style></head>")
+PAGE = with_glass_filter(PAGE)
 
 
 def render_report_page(
@@ -237,3 +238,4 @@ EXPIRED_PAGE = """<!DOCTYPE html>
 """
 
 EXPIRED_PAGE = EXPIRED_PAGE.replace("</head>", "<style>" + EXPIRED_CSS + "</style></head>")
+EXPIRED_PAGE = with_glass_filter(EXPIRED_PAGE)

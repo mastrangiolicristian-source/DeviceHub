@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import VERIFY_CSS, with_custom_bg
+from .theme import VERIFY_CSS, with_custom_bg, with_glass_filter
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -271,6 +271,7 @@ window.addEventListener('DOMContentLoaded', wire);
 """
 
 PAGE = PAGE.replace("</head>", "<style>" + VERIFY_CSS + "</style></head>")
+PAGE = with_glass_filter(PAGE)
 
 
 def render_verify_page(settings: Settings, bg_url: str = "") -> str:

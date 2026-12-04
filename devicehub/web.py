@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg
+from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg, with_glass_filter
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -384,6 +384,8 @@ PAGE = PAGE.replace("</head>", "<style>" + BASE_CSS + "</style></head>")
 PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
 LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + "</style></head>")
 LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_JS__", THEME_JS)
+PAGE = with_glass_filter(PAGE)
+LOGIN_PAGE = with_glass_filter(LOGIN_PAGE)
 
 
 def render_login(settings: Settings, bg_url: str = "") -> str:
