@@ -58,6 +58,26 @@ def test_wrong_password_is_rejected(tmp_path):
     assert client.get("/devices").status_code == 401
 
 
+def test_remember_controls_whether_the_cookie_survives_the_browser(tmp_path):
+    client, *_ = build(tmp_path)
+
+    # Senza scelta esplicita il comportamento resta quello storico: persistente.
+    remembered = login(client, "admin", "password-admin-1")
+    assert remembered.status_code == 200
+    assert "max-age=" in remembered.headers["set-cookie"].lower()
+
+    session_only = client.post(
+        "/auth/login",
+        json={
+            "username": "admin",
+            "password": "password-admin-1",
+            "remember": False,
+        },
+    )
+    assert session_only.status_code == 200
+    assert "max-age=" not in session_only.headers["set-cookie"].lower()
+
+
 def test_login_is_rate_limited_per_address(tmp_path):
     client, *_ = build(tmp_path, login_ip_attempt_limit=3, login_ip_block_minutes=15)
     blocked_ip = {"X-Real-IP": "203.0.113.7"}

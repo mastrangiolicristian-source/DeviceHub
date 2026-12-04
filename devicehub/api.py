@@ -376,12 +376,15 @@ def create_app(
             raise HTTPException(status_code=403, detail="Dispositivo di un altro cliente")
         return device
 
-    def session_payload(user: dict) -> dict:
+    def session_payload(user: dict, remember: bool = True) -> dict:
         return {
             "sub": user["username"],
             "role": user["role"],
             "tid": user["tenant_id"],
             "pv": user.get("password_version"),
+            # Il rinnovo deve conservare la scelta: senza "Ricordami" il cookie
+            # resta di sessione e non deve tornare persistente al primo rinnovo.
+            "rmb": bool(remember),
         }
 
     def branding_key(user: dict) -> str:
@@ -446,7 +449,7 @@ def create_app(
             return f"/bg/{tenant_key or '0'}/{stamp}.{ext}"
         return str(row.get("bg_image") or "")
 
-    def cookie_options(request: Request) -> dict:
+    def cookie_options(request: Request, remember: bool = True) -> dict:
         forwarded = request.headers.get("x-forwarded-proto", "")
         host = request.headers.get("host", "").split(":")[0]
         secure = (
@@ -456,18 +459,26 @@ def create_app(
         )
         # Nella preview in iframe il cookie e' di terze parti: senza
         # SameSite=None il browser non lo rimanda e la sessione cade subito.
-        return {
-            "max_age": settings.session_ttl_hours * 3600,
+        options = {
             "httponly": True,
             "samesite": "none" if secure else "lax",
             "secure": secure,
             "path": "/",
         }
+        # Con "Ricordami" il cookie sopravvive alla chiusura del browser (fino
+        # alla scadenza del token); senza, e' un cookie di sessione.
+        if remember:
+            options["max_age"] = settings.session_ttl_hours * 3600
+        return options
 
-    def start_session(user: dict, request: Request, response: Response) -> dict:
+    def start_session(
+        user: dict, request: Request, response: Response, remember: bool = True
+    ) -> dict:
         ttl = settings.session_ttl_hours * 3600
-        token = sign_session(session_payload(user), settings.session_secret, ttl)
-        response.set_cookie(COOKIE_NAME, token, **cookie_options(request))
+        token = sign_session(
+            session_payload(user, remember), settings.session_secret, ttl
+        )
+        response.set_cookie(COOKIE_NAME, token, **cookie_options(request, remember))
         public = {key: value for key, value in user.items() if key != "password_hash"}
         return {"status": "success", "user": public}
 
@@ -498,10 +509,11 @@ def create_app(
             or data.get("pv") != user.get("password_version")
         ):
             return response
+        remember = bool(data.get("rmb", True))
         response.set_cookie(
             COOKIE_NAME,
-            sign_session(session_payload(user), settings.session_secret, ttl),
-            **cookie_options(request),
+            sign_session(session_payload(user, remember), settings.session_secret, ttl),
+            **cookie_options(request, remember),
         )
         return response
 
@@ -779,7 +791,12 @@ def create_app(
         if user and verify_password(password, user["password_hash"]):
             store.clear_login_failures(ip)
             store.register_success(username)
-            return start_session(store.get_user(username) or user, request, response)
+            return start_session(
+                store.get_user(username) or user,
+                request,
+                response,
+                remember=payload.get("remember") is not False,
+            )
 
         # Anche gli username inesistenti contano per l'indirizzo: il blocco per
         # singolo account da solo non ferma il credential stuffing.

@@ -2666,17 +2666,227 @@ LOGIN_CSS = BASE_CSS + """
        il redirect anche con le motion ridotte. */
     .card, .card.is-exiting { animation-duration:.01s; }
   }
-  .card h1 { font-size:24px; margin:0 0 4px; font-weight:600; }
-  .card .sub { font-size:12px; margin-bottom:18px; }
-  label {
-    display:block; margin:14px 0 6px; font-size:10px; font-weight:600;
-    text-transform:uppercase; letter-spacing:.1em; color:var(--muted);
+  /* ===== Glass Orb: disco di vetro convesso =====
+     La lente e' un oggetto sospeso sopra la pagina: tinta densa per tenere il
+     testo sopra AA, filo speculare --lg-pill-rim, rilievo interno e tre ombre
+     direzionali (contatto, stacco, alone). Il diametro e' limitato anche
+     dall'altezza, cosi' resta un cerchio e non un ovale. */
+  .card.glass-login-orb {
+    position:relative; isolation:isolate;
+    max-width:none; min-height:0;
+    width:min(480px, calc(100vw - 32px), calc(100svh - 48px));
+    aspect-ratio:1 / 1;
+    padding:clamp(26px, 5.4vw, 46px);
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    border:1px solid transparent;
+    background-color:var(--lg-fill-float);
+    background-image:linear-gradient(var(--lg-fill-float),var(--lg-fill-float)), var(--lg-pill-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:
+      4px 3px 5px rgba(64,36,18,.10),
+      10px 28px 58px -22px rgba(64,36,18,.34),
+      6px 56px 96px -42px rgba(64,36,18,.42),
+      inset 0 1px 0 rgba(255,255,255,.96),
+      inset 0 -34px 60px -44px rgba(64,36,18,.38);
+    backdrop-filter:var(--lg-blur);
+    -webkit-backdrop-filter:var(--lg-blur);
   }
-  .card input { width:100%; padding:11px 12px; font-size:14px; }
-  .card button { width:100%; margin-top:20px; padding:12px; font-weight:700; }
-  #error { color:#b00015; font-size:12.5px; margin-top:12px; min-height:18px; }
-  body.dark #error { color:#fda4af; }
-  body.dark label { color:var(--muted); }
+  /* Riflesso della lente: luce in alto a sinistra, tinta calda in basso a
+     destra. Solo gradienti sopra il vetro, nessuna immagine. */
+  .card.glass-login-orb::before {
+    content:""; position:absolute; inset:0; border-radius:inherit;
+    pointer-events:none; z-index:0;
+    background:
+      radial-gradient(120% 72% at 26% -8%, rgba(255,255,255,.52), rgba(255,255,255,0) 60%),
+      radial-gradient(96% 64% at 78% 108%, rgba(180,80,26,.12), rgba(180,80,26,0) 64%);
+  }
+  body.dark .card.glass-login-orb {
+    box-shadow:
+      4px 3px 6px rgba(0,0,0,.42),
+      10px 30px 62px -22px rgba(0,0,0,.55),
+      6px 58px 100px -42px rgba(0,0,0,.7),
+      inset 0 1px 0 rgba(255,255,255,.22),
+      inset 0 -34px 60px -44px rgba(0,0,0,.75);
+  }
+  body.dark .card.glass-login-orb::before {
+    background:
+      radial-gradient(120% 72% at 26% -8%, rgba(255,255,255,.18), rgba(255,255,255,0) 60%),
+      radial-gradient(96% 64% at 78% 108%, rgba(255,154,77,.16), rgba(255,154,77,0) 64%);
+  }
+
+  /* Il contenuto vive dentro la corda minima del cerchio: 302px su un disco da
+     480 lasciano margine a ogni altezza, quindi nessun testo esce dalla lente. */
+  .login-orb-inner {
+    position:relative; z-index:1;
+    width:100%; max-width:302px; margin:0 auto;
+    display:flex; flex-direction:column; text-align:center;
+  }
+  .login-eyebrow {
+    font-size:9.5px; font-weight:800; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .card.glass-login-orb h1 {
+    font-size:23px; line-height:1.2; margin:6px 0 0; font-weight:700;
+    letter-spacing:-.015em;
+  }
+  .login-orb-head .sub { font-size:11.5px; margin:6px 0 0; color:var(--muted); }
+
+  .login-field { margin-top:clamp(12px, 2.2vh, 17px); text-align:left; }
+  .login-orb-inner label {
+    display:block; margin:0 0 5px; font-size:9.5px; font-weight:700;
+    text-transform:uppercase; letter-spacing:.12em; color:var(--muted);
+  }
+  .login-orb-inner input[type="text"],
+  .login-orb-inner input[type="password"] {
+    width:100%; padding:10px 13px; font-size:14px; border-radius:14px;
+    background:var(--field); color:var(--text);
+  }
+  .login-secret { position:relative; }
+  .login-orb-inner .login-secret input { padding-right:46px; }
+  .card .login-secret-toggle {
+    position:absolute; top:50%; right:5px;
+    width:34px; height:34px; padding:0; margin:0;
+    display:grid; place-items:center;
+    transform:translateY(-50%);
+    border-radius:50%; border:1px solid transparent;
+    background:transparent; color:var(--muted);
+    box-shadow:none; cursor:pointer;
+  }
+  .card .login-secret-toggle:hover {
+    background:var(--lg-pill-fill-active); color:var(--text);
+    transform:translateY(-50%); box-shadow:none;
+  }
+  .card .login-secret-toggle:active { transform:translateY(-50%) scale(.94); }
+  body.dark .card .login-secret-toggle {
+    background:transparent; color:var(--muted);
+    border-color:transparent; box-shadow:none;
+  }
+  body.dark .card .login-secret-toggle:hover {
+    background:var(--lg-pill-fill-active); color:var(--text);
+  }
+  .login-eye { display:block; }
+  .login-eye-off {
+    display:none; fill:none; stroke:currentColor; stroke-width:1.7;
+    stroke-linecap:round;
+  }
+  .login-secret-toggle[aria-pressed="true"] .login-eye-open { display:none; }
+  .login-secret-toggle[aria-pressed="true"] .login-eye-off { display:block; }
+
+  /* Ricordami: interruttore in vetro, cursore convesso e riempimento d'accento
+     quando e' attivo (la stessa tinta del pulsante principale). */
+  .login-remember { margin-top:clamp(12px, 2.2vh, 16px); }
+  .login-orb-inner .login-switch {
+    display:inline-flex; align-items:center; gap:9px; margin:0;
+    padding:4px 6px; border-radius:999px;
+    font-size:11.5px; font-weight:600; letter-spacing:0; line-height:1.35;
+    text-transform:none; color:var(--text); cursor:pointer;
+  }
+  .login-switch input {
+    position:absolute; width:1px; height:1px; margin:0; opacity:0;
+    clip-path:inset(50%); pointer-events:none;
+  }
+  .login-switch-track {
+    position:relative; flex:0 0 auto; display:inline-block;
+    width:40px; height:23px; border-radius:999px; border:1px solid transparent;
+    background-color:var(--lg-pill-fill);
+    background-image:linear-gradient(var(--lg-pill-fill),var(--lg-pill-fill)), var(--lg-pill-rim);
+    background-origin:border-box; background-clip:padding-box, border-box;
+    box-shadow:var(--lg-inset);
+    transition:background-color .2s ease, box-shadow .2s ease;
+  }
+  .login-switch-knob {
+    position:absolute; top:2px; left:2px; width:17px; height:17px;
+    border-radius:50%; background:var(--surface-flat);
+    box-shadow:0 1px 3px rgba(64,36,18,.38), inset 0 1px 0 rgba(255,255,255,.9);
+    transition:transform .22s cubic-bezier(.32,.72,.24,1), background-color .2s ease;
+  }
+  .login-switch input:checked + .login-switch-track {
+    background-color:var(--accent); background-image:none;
+    border-color:var(--accent-line);
+    box-shadow:0 4px 12px var(--accent-line), inset 0 1px 0 rgba(255,255,255,.28);
+  }
+  .login-switch input:checked + .login-switch-track .login-switch-knob {
+    transform:translateX(17px); background:var(--accent-ink);
+  }
+  .login-switch input:focus-visible + .login-switch-track {
+    outline:2px solid var(--accent); outline-offset:3px;
+  }
+
+  /* Azione principale: pillola piena d'accento (5,1:1 nel giorno, 8,8:1 di
+     notte) per staccare dai campi in vetro. */
+  .card.glass-login-orb .login-submit {
+    width:100%; margin-top:clamp(14px, 2.6vh, 19px); padding:13px 18px;
+    border-radius:999px; font-size:14px; font-weight:800; letter-spacing:.01em;
+    background:var(--accent); color:var(--accent-ink);
+    border:1px solid var(--accent-line);
+    box-shadow:0 10px 24px var(--accent-line), inset 0 1px 0 rgba(255,255,255,.32);
+  }
+  .card.glass-login-orb .login-submit:hover {
+    background:var(--accent); filter:brightness(1.04); transform:translateY(-1px);
+  }
+  .card.glass-login-orb .login-submit:active { transform:translateY(0) scale(.995); }
+
+  #error {
+    color:#B00015; font-size:12px; line-height:1.35; margin-top:10px;
+    min-height:0;
+  }
+  body.dark #error { color:#FFB4BE; }
+  #error:empty { display:none; }
+  .login-foot { margin-top:12px; font-size:11.5px; }
+  .login-foot a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .login-foot a:hover { text-decoration:underline; }
+
+  /* Mobile: la curva diventa uno squircle morbido, senza vincolo di altezza:
+     i campi restano comodi e non c'e' overflow orizzontale. */
+  @media (max-width:440px) {
+    body { padding:14px; }
+    .card.glass-login-orb {
+      width:100%; max-width:none; aspect-ratio:auto;
+      border-radius:48px; padding:26px 22px 24px;
+    }
+    .login-orb-inner { max-width:none; }
+    .login-orb-inner input[type="text"],
+    .login-orb-inner input[type="password"] { font-size:16px; }
+    .card.glass-login-orb h1 { font-size:22px; }
+  }
+
+  @media (prefers-reduced-motion:reduce) {
+    .card .login-secret-toggle, .login-switch-track, .login-switch-knob,
+    .card.glass-login-orb .login-submit { transition:none !important; }
+    .card .login-secret-toggle:hover,
+    .card.glass-login-orb .login-submit:hover { transform:none !important; }
+    .card .login-secret-toggle { transform:translateY(-50%) !important; }
+    .card .login-secret-toggle:active { transform:translateY(-50%) !important; }
+  }
+  /* Trasparenza ridotta: la lente diventa una superficie piena del tema, con
+     il bordo dichiarato e senza riflesso. */
+  @media (prefers-reduced-transparency:reduce) {
+    .card.glass-login-orb {
+      background-color:var(--surface-flat) !important;
+      background-image:none !important;
+      border-color:var(--glass-line) !important;
+      box-shadow:var(--glass-shadow-soft) !important;
+      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+    }
+    .card.glass-login-orb::before { display:none; }
+    .login-switch-track {
+      background-color:var(--surface-flat-hover) !important;
+      background-image:none !important;
+      border-color:var(--glass-line) !important;
+    }
+    .login-switch input:checked + .login-switch-track {
+      background-color:var(--accent) !important;
+    }
+  }
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .card.glass-login-orb {
+      background-color:var(--surface-solid);
+      background-image:none;
+      border-color:var(--glass-line);
+    }
+  }
 """
 
 
@@ -2926,7 +3136,8 @@ LIQUID_GLASS_CSS = """
         html.lg-refract-ready .glass-panel,
         html.lg-refract-ready .glass-card,
         html.lg-refract-ready .glass-modal,
-        html.lg-refract-ready .glass-upload-wrapper {
+        html.lg-refract-ready .glass-upload-wrapper,
+        html.lg-refract-ready .card.glass-login-orb {
           backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
           -webkit-backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
         }

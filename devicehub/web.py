@@ -316,23 +316,66 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
 <button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
-<form class="card" id="form">
-  <h1>__COMPANY__</h1>
-  <div class="sub">Accesso alla piattaforma flotta</div>
-  <label for="username">Utente</label>
-  <input id="username" autocomplete="username" required>
-  <label for="password">Password</label>
-  <input id="password" type="password" autocomplete="current-password" required>
-  <button type="submit">Entra</button>
-  <div id="error"></div>
-  <div class="sub" style="margin-top:16px">
-    <a href="/verify">Verifica uno snapshot esportato</a>
+<form class="card glass-login-orb" id="form">
+  <div class="login-orb-inner">
+    <div class="login-orb-head">
+      <div class="login-eyebrow">Login</div>
+      <h1>__COMPANY__</h1>
+      <div class="sub">Accesso alla piattaforma flotta</div>
+    </div>
+    <div class="login-field">
+      <label for="username">Utente</label>
+      <input id="username" type="text" autocomplete="username" required>
+    </div>
+    <div class="login-field">
+      <label for="password">Password</label>
+      <div class="login-secret">
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="button" class="login-secret-toggle" id="password-toggle"
+                aria-label="Mostra password" aria-pressed="false"
+                aria-controls="password" title="Mostra password">
+          <svg class="login-eye" viewBox="0 0 24 24" width="18" height="18"
+               aria-hidden="true" focusable="false">
+            <path class="login-eye-open" d="M12 5.2c-5.2 0-9.2 4.4-10.2 6.8 1 2.4 5 6.8 10.2 6.8s9.2-4.4 10.2-6.8c-1-2.4-5-6.8-10.2-6.8Zm0 10.9a4.1 4.1 0 1 1 0-8.2 4.1 4.1 0 0 1 0 8.2Zm0-1.9a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z"/>
+            <path class="login-eye-off" d="M3.5 3.5l17 17M9.9 5.6A10.6 10.6 0 0 1 12 5.4c5.2 0 9.2 4.4 10.2 6.6-.5 1.2-1.7 2.9-3.4 4.3m-2.4 1.6A9.6 9.6 0 0 1 12 18.6c-5.2 0-9.2-4.4-10.2-6.6.6-1.4 2.1-3.4 4.2-4.8M9.9 9.9a3 3 0 0 0 4.2 4.2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="login-remember">
+      <label class="login-switch" for="remember">
+        <input id="remember" type="checkbox" checked>
+        <span class="login-switch-track" aria-hidden="true"><span class="login-switch-knob"></span></span>
+        <span class="login-switch-text">Ricordami</span>
+      </label>
+    </div>
+    <button type="submit" class="login-submit">Accedi</button>
+    <div id="error" role="alert"></div>
+    <div class="login-foot">
+      <a href="/verify">Verifica uno snapshot esportato</a>
+    </div>
   </div>
 </form>
 <script>
 __THEME_JS__
 const loginForm = document.getElementById('form');
+const passwordInput = document.getElementById('password');
+const passwordToggle = document.getElementById('password-toggle');
 let leavingLogin = false;
+
+// Mostra/nascondi password: cambia il tipo del campo, non il valore, e tiene
+// il pulsante sincronizzato con lo stato (aria-pressed + etichetta).
+passwordToggle.addEventListener('click', function () {
+  const shown = passwordInput.type === 'text';
+  passwordInput.type = shown ? 'password' : 'text';
+  passwordToggle.setAttribute('aria-pressed', shown ? 'false' : 'true');
+  const label = shown ? 'Mostra password' : 'Nascondi password';
+  passwordToggle.setAttribute('aria-label', label);
+  passwordToggle.title = label;
+  passwordInput.focus({ preventScroll: true });
+  const end = passwordInput.value.length;
+  try { passwordInput.setSelectionRange(end, end); } catch (error) {}
+});
 
 // L'uscita non usa timer: il redirect parte quando il browser ha davvero
 // completato loginExit. Il listener si rimuove subito dopo l'esecuzione.
@@ -362,7 +405,8 @@ loginForm.addEventListener('submit', async function (event) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: document.getElementById('username').value.trim(),
-        password: document.getElementById('password').value
+        password: passwordInput.value,
+        remember: document.getElementById('remember').checked
       })
     });
     if (!response.ok) {
