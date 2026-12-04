@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .theme import VERIFY_CSS, with_custom_bg, with_glass_filter
+from .theme import GLASS_UPLOAD_JS, VERIFY_CSS, with_custom_bg, with_glass_filter
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -171,7 +171,10 @@ async function verifySnapshot(document, trustedPem) {
 
 function render(result) {
   text('error', result.error || '');
-  if (!result.snapshot || !result.snapshot.period) return;
+  if (!result.snapshot || !result.snapshot.period) {
+    if (result.error) badge('verdict', 'file non valido', 'bad');
+    return;
+  }
   const snapshot = result.snapshot;
   text('doc-line', 'snapshot ' + snapshot.id + ' creato da ' + (snapshot.created_by || 'sconosciuto'));
   text('period-line', snapshot.period || '-');
@@ -194,10 +197,17 @@ async function check() {
   if (!state.document) {
     text('doc-line', 'nessun file');
     badge('verdict', 'in attesa di un file', 'warn');
-    return;
+    return null;
   }
   const result = await verifySnapshot(state.document, state.trustedPem);
   render(result);
+  return result;
+}
+
+// La pillola di Upload V2 mostra lettura, esito e percentuale del file che
+// resta nel browser: qui non c'e' traffico verso il server.
+function pill(id) {
+  return window.GlassUpload ? window.GlassUpload.forInput(document.getElementById(id)) : null;
 }
 
 function readFile(file, kind) {
@@ -211,27 +221,51 @@ function readFile(file, kind) {
 }
 
 async function loadDocument(file) {
+  const upload = pill('file');
+  if (upload) { upload.setFile(file); upload.begin('Lettura del file'); }
   try {
     const raw = await readFile(file, 'json');
     state.document = JSON.parse(raw);
     text('doc-line', file.name);
-    await check();
+    if (upload) upload.setProgress(65, 'Verifica della firma', 'busy');
+    const result = await check();
+    if (upload) {
+      if (result && result.digest_ok && result.signature_ok && result.key_ok) {
+        upload.succeed('Verificato');
+      } else {
+        upload.fail('Da controllare');
+      }
+    }
   } catch (error) {
     state.document = null;
     text('doc-line', file.name);
     text('error', 'File non leggibile: ' + error.message);
     badge('verdict', 'file non valido', 'bad');
+    if (upload) upload.fail('File non valido');
   }
 }
 
 async function loadTrustedKey(file) {
-  if (!file) { state.trustedPem = null; await check(); return; }
+  const upload = pill('trusted');
+  if (!file) {
+    state.trustedPem = null;
+    if (upload) upload.setFile(null);
+    await check();
+    return;
+  }
+  if (upload) { upload.setFile(file); upload.begin('Lettura della chiave'); }
   try {
     state.trustedPem = await readFile(file, 'text');
     text('key-note', 'Chiave esterna caricata: la verifica controlla anche il firmatario.');
-    await check();
+    if (upload) upload.setProgress(70, 'Controllo del firmatario', 'busy');
+    const result = await check();
+    if (upload) {
+      if (result && result.key_ok) upload.succeed('Chiave caricata');
+      else upload.fail('Chiave non corrispondente');
+    }
   } catch (error) {
     text('error', 'Chiave non leggibile: ' + error.message);
+    if (upload) upload.fail('Chiave non valida');
   }
 }
 
@@ -271,6 +305,7 @@ window.addEventListener('DOMContentLoaded', wire);
 """
 
 PAGE = PAGE.replace("</head>", "<style>" + VERIFY_CSS + "</style></head>")
+PAGE = PAGE.replace("</body>", "<script>" + GLASS_UPLOAD_JS + "</script>\n</body>")
 PAGE = with_glass_filter(PAGE)
 
 

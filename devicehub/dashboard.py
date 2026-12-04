@@ -4295,19 +4295,27 @@ async function uploadBrandLogo() {
   const file = input && input.files && input.files[0];
   if (!file) { toast('Scegli un file PNG o JPEG', 'bad'); return; }
   if (file.size > 512 * 1024) { toast('Logo troppo grande: massimo 512 KB', 'bad'); return; }
+  // La pillola di vetro segue il caricamento reale: XHR espone upload.onprogress.
+  const upload = window.GlassUpload ? GlassUpload.forInput(input) : null;
   try {
     const form = new FormData();
     form.append('file', file, file.name || 'logo');
-    const response = await fetch('/branding/logo', { method: 'POST', body: form });
-    if (!response.ok) {
-      let detail = 'HTTP ' + response.status;
-      try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
-      throw new Error(detail);
+    if (upload) {
+      await upload.send('/branding/logo', { method: 'POST', body: form });
+      upload.succeed('Logo caricato');
+    } else {
+      const response = await fetch('/branding/logo', { method: 'POST', body: form });
+      if (!response.ok) {
+        let detail = 'HTTP ' + response.status;
+        try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
+        throw new Error(detail);
+      }
     }
     input.value = '';
     toast('Logo caricato', 'okv');
     loadBranding();
   } catch (error) {
+    if (upload) upload.fail('Logo non caricato');
     toast('Logo: ' + error.message, 'bad');
   }
 }
@@ -4357,23 +4365,35 @@ async function uploadBrandBackground() {
   const file = input && input.files && input.files[0];
   if (!file) { toast('Scegli un PNG, JPEG o WebP', 'bad'); return; }
   if (file.size > 1.5 * 1024 * 1024) { toast('Immagine troppo grande: massimo 1,5 MB', 'bad'); return; }
+  const upload = window.GlassUpload ? GlassUpload.forInput(input) : null;
   try {
-    const response = await fetch('/branding/background/file', {
-      method: 'POST',
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file
-    });
-    if (!response.ok) {
-      let detail = 'HTTP ' + response.status;
-      try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
-      throw new Error(detail);
+    let data;
+    if (upload) {
+      data = await upload.send('/branding/background/file', {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file
+      });
+      upload.succeed('Sfondo caricato');
+    } else {
+      const response = await fetch('/branding/background/file', {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file
+      });
+      if (!response.ok) {
+        let detail = 'HTTP ' + response.status;
+        try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
+        throw new Error(detail);
+      }
+      data = await response.json();
     }
-    const data = await response.json();
     input.value = '';
     toast('Sfondo caricato', 'okv');
-    previewBrandBackground(data.bg_url || '');
+    previewBrandBackground((data && data.bg_url) || '');
     loadBranding();
   } catch (error) {
+    if (upload) upload.fail('Sfondo non caricato');
     toast('Sfondo: ' + error.message, 'bad');
   }
 }

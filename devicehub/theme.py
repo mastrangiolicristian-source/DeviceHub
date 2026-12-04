@@ -58,6 +58,16 @@ TOKENS = """
     --lg-shadow-pill:0 1px 0 rgba(255,255,255,.92), 0 5px 14px rgba(64,36,18,.12);
     --lg-inset:inset 0 2px 4px rgba(64,36,18,.16), inset 0 -1px 0 rgba(255,255,255,.85);
     --lg-blur:blur(20px) saturate(150%);
+    /* Upload V2: pillola dei campi file. Il verde smeraldo resta sopra AA sia
+       come etichetta di stato (7,8:1 sul vetro chiaro) sia come badge pieno
+       (testo chiaro su #0B5C3B); la barra e' una velatura semitrasparente. */
+    --lg-upload-fill:rgba(255,255,255,.56);
+    --lg-upload-fill-hover:rgba(255,255,255,.76);
+    --lg-upload-track:rgba(11,92,59,.14);
+    --lg-upload-accent:#0B5C3B;
+    --lg-upload-progress:linear-gradient(90deg, rgba(11,92,59,.38) 0%, rgba(104,186,142,.62) 100%);
+    --lg-upload-badge-bg:#0B5C3B;
+    --lg-upload-badge-ink:#F2FFF9;
   }
 """
 
@@ -240,6 +250,176 @@ initRipple();
 initLiquidGlass();
 initCanvasBuild();
 """
+
+# Upload Animation V2: pillola di vetro per i campi file.
+# Il modulo non conosce gli endpoint: `send()` fa la richiesta con XHR (unico
+# modo per avere l'avanzamento reale del caricamento) e aggiorna badge, nome,
+# stato e barra; chi non carica nulla usa `begin`/`succeed`/`fail` a mano.
+# Nessun id generato: piu' campi possono convivere nella stessa pagina.
+GLASS_UPLOAD_JS = """
+(function () {
+  const handles = new WeakMap();
+
+  function extensionOf(file) {
+    const name = (file && file.name) || '';
+    const dot = name.lastIndexOf('.');
+    let ext = dot > 0 && dot < name.length - 1 ? name.slice(dot + 1) : '';
+    if (!ext && file && file.type) ext = file.type.split('/').pop() || '';
+    ext = ext.replace(/[^a-z0-9]/gi, '').toUpperCase();
+    if (!ext) ext = 'FILE';
+    return ext.length > 5 ? ext.slice(0, 5) : ext;
+  }
+
+  function sizeLabel(bytes) {
+    const value = Number(bytes) || 0;
+    if (value >= 1024 * 1024) return (value / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+    if (value >= 1024) return Math.round(value / 1024) + ' KB';
+    return value + ' B';
+  }
+
+  function mount(input) {
+    if (!input || !input.parentNode) return null;
+    if (handles.has(input)) return handles.get(input);
+
+    const wrapper = document.createElement('label');
+    wrapper.className = 'glass-upload-wrapper';
+    wrapper.dataset.state = 'idle';
+
+    const badge = document.createElement('span');
+    badge.className = 'glass-upload-badge';
+    badge.textContent = 'FILE';
+    badge.setAttribute('aria-hidden', 'true');
+
+    const body = document.createElement('span');
+    body.className = 'glass-upload-body';
+    const line = document.createElement('span');
+    line.className = 'glass-upload-line';
+    const name = document.createElement('span');
+    name.className = 'glass-upload-name';
+    name.textContent = 'Nessun file scelto';
+    const status = document.createElement('span');
+    status.className = 'glass-upload-state';
+    status.textContent = 'Scegli un file';
+    line.appendChild(name);
+    line.appendChild(status);
+
+    const track = document.createElement('span');
+    track.className = 'glass-progress';
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', '0');
+    const fill = document.createElement('span');
+    fill.className = 'glass-progress-fill';
+    track.appendChild(fill);
+
+    body.appendChild(line);
+    body.appendChild(track);
+
+    input.parentNode.insertBefore(wrapper, input);
+    input.classList.add('glass-upload-native');
+    wrapper.appendChild(input);
+    wrapper.appendChild(badge);
+    wrapper.appendChild(body);
+
+    function setBar(value) {
+      const percent = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+      track.setAttribute('aria-valuenow', String(percent));
+      wrapper.style.setProperty('--upload-progress', percent + '%');
+      return percent;
+    }
+
+    const handle = {
+      input: input,
+      wrapper: wrapper,
+      begin: function (label) {
+        wrapper.dataset.state = 'busy';
+        status.textContent = label || 'Preparazione';
+        setBar(0);
+      },
+      setProgress: function (percent, label, tone) {
+        const value = setBar(percent);
+        wrapper.dataset.state = tone || (value >= 100 ? 'ok' : 'busy');
+        if (label) status.textContent = label;
+      },
+      succeed: function (label) {
+        setBar(100);
+        wrapper.dataset.state = 'ok';
+        status.textContent = label || 'Caricato';
+      },
+      fail: function (label) {
+        wrapper.dataset.state = 'bad';
+        status.textContent = label || 'Non riuscito';
+      },
+      setFile: function (file) {
+        wrapper.dataset.state = 'idle';
+        setBar(0);
+        if (!file) {
+          badge.textContent = 'FILE';
+          name.textContent = 'Nessun file scelto';
+          name.removeAttribute('title');
+          status.textContent = 'Scegli un file';
+          return;
+        }
+        badge.textContent = extensionOf(file);
+        name.textContent = file.name;
+        name.title = file.name + ' · ' + sizeLabel(file.size);
+        status.textContent = sizeLabel(file.size);
+      },
+      send: function (url, options) {
+        const settings = options || {};
+        return new Promise(function (resolve, reject) {
+          const xhr = new XMLHttpRequest();
+          xhr.open(settings.method || 'POST', url, true);
+          const headers = settings.headers || {};
+          Object.keys(headers).forEach(function (key) {
+            xhr.setRequestHeader(key, headers[key]);
+          });
+          if (xhr.upload) {
+            xhr.upload.onprogress = function (event) {
+              if (!event.lengthComputable || !event.total) return;
+              const percent = Math.round(event.loaded / event.total * 100);
+              handle.setProgress(percent, 'Caricamento ' + percent + '%', 'busy');
+            };
+          }
+          xhr.onload = function () {
+            let data = null;
+            try { data = JSON.parse(xhr.responseText || 'null'); } catch (error) {}
+            if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+            else reject(new Error((data && data.detail) || ('HTTP ' + xhr.status)));
+          };
+          xhr.onerror = function () { reject(new Error('rete non disponibile')); };
+          xhr.onabort = function () { reject(new Error('caricamento annullato')); };
+          handle.begin('Caricamento 0%');
+          xhr.send(settings.body);
+        });
+      }
+    };
+
+    handles.set(input, handle);
+    input.addEventListener('change', function () {
+      handle.setFile(input.files && input.files[0]);
+    });
+    return handle;
+  }
+
+  window.GlassUpload = {
+    mount: mount,
+    forInput: function (input) {
+      if (!input) return null;
+      return handles.get(input) || mount(input);
+    },
+    init: function (root) {
+      const scope = root || document;
+      const inputs = scope.querySelectorAll('input[type="file"]');
+      for (let i = 0; i < inputs.length; i += 1) mount(inputs[i]);
+    }
+  };
+  window.GlassUpload.init();
+})();
+"""
+
+THEME_JS += GLASS_UPLOAD_JS
 
 BASE_CSS = TOKENS + """
   * { box-sizing:border-box; }
@@ -546,6 +726,13 @@ BASE_CSS = TOKENS + """
     --lg-shadow-pill:0 1px 0 rgba(255,255,255,.12), 0 6px 16px rgba(0,0,0,.4);
     --lg-inset:inset 0 2px 4px rgba(0,0,0,.55), inset 0 -1px 0 rgba(255,255,255,.1);
     --lg-blur:blur(20px) saturate(150%);
+    --lg-upload-fill:rgba(255,255,255,.08);
+    --lg-upload-fill-hover:rgba(255,255,255,.14);
+    --lg-upload-track:rgba(140,235,192,.16);
+    --lg-upload-accent:#8CEBC0;
+    --lg-upload-progress:linear-gradient(90deg, rgba(95,227,172,.34) 0%, rgba(180,240,210,.46) 100%);
+    --lg-upload-badge-bg:#8CEBC0;
+    --lg-upload-badge-ink:#062A1C;
     background:radial-gradient(1100px 640px at 10% -12%, rgba(255,154,77,.08), transparent 62%),
                linear-gradient(160deg,#0E1016 0%,#14161E 55%,#090A0F 100%) fixed;
     background-color:#0E1016;
@@ -2685,7 +2872,8 @@ LIQUID_GLASS_CSS = """
       @media (prefers-reduced-transparency:no-preference) {
         html.lg-refract-ready .glass-panel,
         html.lg-refract-ready .glass-card,
-        html.lg-refract-ready .glass-modal {
+        html.lg-refract-ready .glass-modal,
+        html.lg-refract-ready .glass-upload-wrapper {
           backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
           -webkit-backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
         }
@@ -2860,19 +3048,124 @@ LIQUID_GLASS_CSS = """
   .card > input, .card .row > input { border-radius:999px; }
   .card button { border-radius:999px; }
 
+  /* ===== Upload Animation V2: pillola fluttuante dei campi file =====
+     Il <label> generato dal modulo JS contiene il campo nativo (fuori dal
+     flusso visivo ma focalizzabile) e tre parti: badge dell'estensione,
+     nome troncato con ellissi e barra di avanzamento. Nessuna altezza fissa:
+     la pillola cresce con il testo e resta a 999px. */
+  .glass-upload-wrapper {
+    position:relative;
+    display:flex; align-items:center; gap:12px;
+    width:100%; max-width:420px; margin:0;
+    padding:9px 16px 9px 10px;
+    border-radius:999px; border:1px solid transparent;
+    background-color:var(--lg-upload-fill);
+    background-image:linear-gradient(var(--lg-upload-fill),var(--lg-upload-fill)), var(--lg-pill-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-float), var(--lg-bevel);
+    backdrop-filter:blur(20px) saturate(150%);
+    -webkit-backdrop-filter:blur(20px) saturate(150%);
+    color:var(--text); cursor:pointer;
+    text-transform:none; letter-spacing:normal;
+    font-size:12.5px; font-weight:500; line-height:1.35;
+    transition:background-color .18s ease, box-shadow .18s ease, transform .18s ease, border-color .18s ease;
+  }
+  .glass-upload-wrapper:hover {
+    background-color:var(--lg-upload-fill-hover);
+    background-image:linear-gradient(var(--lg-upload-fill-hover),var(--lg-upload-fill-hover)), var(--lg-pill-rim);
+    box-shadow:var(--lg-shadow-hover), var(--lg-bevel);
+    transform:translateY(-1px);
+  }
+  .glass-upload-wrapper:active { transform:translateY(1px) scale(.995); }
+  .glass-upload-wrapper:focus-within {
+    outline:2px solid var(--accent); outline-offset:3px;
+  }
+  input.glass-upload-native {
+    position:absolute; width:1px; height:1px; margin:-1px; padding:0;
+    border:0; overflow:hidden; white-space:nowrap;
+    clip:rect(0 0 0 0); clip-path:inset(50%);
+    opacity:0; pointer-events:none;
+  }
+  .glass-upload-badge {
+    flex:0 0 auto; display:inline-grid; place-items:center;
+    min-width:50px; height:38px; padding:0 10px;
+    border-radius:999px;
+    background-color:var(--lg-upload-badge-bg); color:var(--lg-upload-badge-ink);
+    font-size:10.5px; font-weight:800; letter-spacing:.08em;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3), 0 4px 12px rgba(6,42,28,.22);
+    transition:background-color .18s ease, color .18s ease;
+  }
+  .glass-upload-body {
+    flex:1 1 auto; min-width:0;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .glass-upload-line {
+    display:flex; align-items:baseline; gap:10px; min-width:0;
+  }
+  .glass-upload-name {
+    flex:1 1 auto; min-width:0;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-size:12.5px; font-weight:650; color:var(--text);
+  }
+  .glass-upload-state {
+    flex:0 0 auto; white-space:nowrap;
+    font-size:10.5px; font-weight:650; color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .glass-upload-wrapper[data-state="busy"] .glass-upload-state,
+  .glass-upload-wrapper[data-state="ok"] .glass-upload-state {
+    color:var(--lg-upload-accent);
+  }
+  .glass-upload-wrapper[data-state="bad"] .glass-upload-state { color:var(--bad); }
+  .glass-progress {
+    position:relative; display:block; width:100%; height:6px;
+    border-radius:999px; overflow:hidden;
+    background-color:var(--lg-upload-track);
+    box-shadow:var(--lg-inset);
+  }
+  .glass-progress-fill {
+    position:absolute; top:0; bottom:0; left:0;
+    width:var(--upload-progress,0%);
+    border-radius:999px;
+    background-image:var(--lg-upload-progress);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.42), 0 0 12px rgba(15,122,78,.22);
+    transition:width .22s cubic-bezier(.32,.72,.24,1);
+  }
+  .glass-upload-wrapper[data-state="busy"] .glass-progress-fill {
+    background-image:linear-gradient(90deg, rgba(11,92,59,.34) 0%, rgba(104,186,142,.62) 50%, rgba(11,92,59,.34) 100%);
+    background-size:200% 100%;
+    animation:glass-upload-sheen 1.5s linear infinite;
+  }
+  body.dark .glass-upload-wrapper[data-state="busy"] .glass-progress-fill {
+    background-image:linear-gradient(90deg, rgba(95,227,172,.3) 0%, rgba(200,246,226,.5) 50%, rgba(95,227,172,.3) 100%);
+  }
+  @keyframes glass-upload-sheen {
+    from { background-position:100% 0; }
+    to { background-position:-100% 0; }
+  }
+  @media (max-width:480px) {
+    .glass-upload-wrapper { gap:9px; padding:8px 13px 8px 8px; max-width:none; }
+    .glass-upload-badge { min-width:44px; height:34px; padding:0 8px; font-size:10px; }
+  }
+
   /* Motion ridotto: si spengono transizioni e pressioni, non le informazioni. */
   @media (prefers-reduced-motion:reduce) {
     .glass-panel, .glass-card, .glass-modal, .glass-button, .glass-pill,
-    .playback-speed button, .playback-dates button, .soc-chip {
+    .playback-speed button, .playback-dates button, .soc-chip,
+    .glass-upload-wrapper, .glass-progress-fill {
       transition:none !important;
+      animation:none !important;
     }
     .glass-button:hover, .glass-button:active { transform:none !important; }
+    .glass-upload-wrapper:hover, .glass-upload-wrapper:active { transform:none !important; }
   }
   /* Trasparenza ridotta: i nuovi componenti tornano opachi, con il bordo del
      tema al posto del filo speculare. */
   @media (prefers-reduced-transparency:reduce) {
     .glass-panel, .glass-card, .glass-modal,
-    .glass-pill, .playback-speed, .playback-dates, .soc-filters {
+    .glass-pill, .playback-speed, .playback-dates, .soc-filters,
+    .glass-upload-wrapper {
       background-color:var(--surface-flat) !important;
       background-image:none !important;
       border-color:var(--glass-line) !important;
@@ -2880,6 +3173,7 @@ LIQUID_GLASS_CSS = """
       backdrop-filter:none !important;
       -webkit-backdrop-filter:none !important;
     }
+    .glass-progress, .glass-progress-fill { box-shadow:none !important; }
     .glass-pill > button.active, .glass-pill > button[aria-pressed="true"],
     .playback-speed button.active, .playback-dates button.active {
       background-color:var(--surface-flat-hover) !important;
@@ -2900,7 +3194,8 @@ LIQUID_GLASS_CSS = """
       border-color:var(--glass-line);
       box-shadow:var(--glass-shadow-soft);
     }
-    .glass-pill, .playback-speed, .playback-dates, .soc-filters {
+    .glass-pill, .playback-speed, .playback-dates, .soc-filters,
+    .glass-upload-wrapper {
       background-color:var(--surface-solid);
       background-image:none;
       border-color:var(--glass-line);
@@ -2908,7 +3203,7 @@ LIQUID_GLASS_CSS = """
   }
 
   @media print {
-    .glass-panel, .glass-card, .glass-modal, .glass-pill {
+    .glass-panel, .glass-card, .glass-modal, .glass-pill, .glass-upload-wrapper {
       background:#fff !important; background-image:none !important;
       border-color:#dfe4ea !important; box-shadow:none !important;
       backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
