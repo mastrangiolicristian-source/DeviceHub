@@ -57,6 +57,86 @@ raggiungibile e un nome con HTTPS.
 Con dati veri (targhe, posizioni) servono login attivo, HTTPS e una password
 per ogni utente: sono dati personali.
 
+## Funzionalità chiave delle ultime release
+
+Queste funzioni vivono nella dashboard (`/`) e nella pagina di accesso, non
+richiedono servizi esterni e non cambiano il modo di avviare il servizio.
+
+### Design System Liquid Glass & Refraction
+
+Il materiale unico del tema sta in `devicehub/theme.py` (`LIQUID_GLASS_CSS`) e
+veste testata, pannelli laterali, card KPI, tabelle, modali, command palette,
+toast, login e pagine di report. Ogni superficie riceve una tinta traslucida
+(più densa per ciò che fluttua sopra dati in scorrimento), un bordo a gradiente
+da 1 px realizzato con `background-clip: padding-box, border-box` e smussi con
+`box-shadow: inset`. Lo spessore del bordo resta quello originale: cambiano
+solo sfondo, bordo e filtri, mentre flexbox e grid non vengono toccati.
+
+- **Tema giorno e notte**: tutti i valori sono token in `:root` e `body.dark`
+  (`--lg-fill`, `--lg-rim`, `--lg-bevel`, `--lg-blur`), quindi il passaggio di
+  tema non ricalcola il foglio di stile.
+- **Rifrazione reale**: su Chromium lo script aggiunge `lg-refract-ready` solo
+  quando il nodo `#lg-refract` esiste e il motore accetta la sintassi; il
+  `backdrop-filter` diventa `blur(18px) saturate(145%) url(#lg-refract)`. Il
+  filtro (`feTurbulence` + `feGaussianBlur` + `feDisplacementMap`, scala 6)
+  sposta il solo sfondo di pochi pixel: il testo davanti resta nitido.
+- **Fallback sicuri**: Safari e Firefox convalidano `url()` ma scartano
+  l'intera dichiarazione, blur compreso, quindi la distorsione è confinata a
+  `@supports (-webkit-app-region: inherit)`; dove `backdrop-filter` non è
+  supportato i pannelli tornano opachi invece di lasciare un buco trasparente.
+- **Accessibilità**: con `prefers-reduced-motion: reduce` o
+  `prefers-reduced-transparency: reduce` la distorsione sparisce e il vetro
+  diventa opaco, con il bordo del tema ripristinato; in stampa ogni superficie
+  è bianca e senza filtri. I testi dei componenti vetrosi restano sopra 4,5:1
+  in entrambi i temi.
+
+### Scorciatoie da tastiera e command palette
+
+| Tasto | Azione |
+| --- | --- |
+| `Ctrl` + `K` / `⌘` + `K` | apre o richiude la ricerca rapida |
+| `R` | aggiorna i dati della flotta |
+| `Esc` | chiude in ordine: palette, modale, menu strumenti, pannello laterale |
+
+La palette cerca per **targa, modello o IMEI** tra i mezzi e i dispositivi
+della flotta, mostra il numero di risultati e si muove con le frecce più
+`Invio`; scegliendo una voce si apre la mappa con il mezzo selezionato. È un
+`role="dialog"` con input `combobox` e lista `listbox`, riporta il focus
+dov'era alla chiusura e ignora la scorciatoia quando un modale è già aperto.
+Anche `R` non scatta mentre si scrive in un campo, con la palette o un modale
+aperti.
+
+### Notifiche toast e persistenza avanzata
+
+Gli avvisi compaiono in uno stack **in basso a destra** (`#toast-stack`,
+`aria-live="polite"`), con bordo colorato per esito (`success`, `error`,
+`info`), animazione di entrata e uscita, chiusura al clic e limite di larghezza
+per non coprire i contenuti su schermi piccoli. Le preferenze restano nel
+browser, sempre dentro `try/catch` così la navigazione privata restrittiva non
+interrompe la dashboard:
+
+| Chiave | Contenuto |
+| --- | --- |
+| `dh_theme` | tema scelto (giorno/notte), riapplicato al primo paint |
+| `dh_audio_alerts` | avvisi sonori e vocali attivi o spenti |
+| `dh_last_view` | ultima scheda attiva, ripristinata solo se nell'elenco delle viste note |
+| `dh_playback_prefs` | velocità di riproduzione (1×, 2×, 5×, 10×) e giorno scelto (oggi, ieri, data) |
+
+Alla riapertura la dashboard ripristina vista, velocità e data del playback;
+un valore mancante o corrotto viene ignorato senza errori.
+
+### Skeleton loader e tooltip di stato
+
+Durante i caricamenti le tabelle (flotta, censimento), l'elenco dispositivi e i
+valori KPI mostrano skeleton con **shimmer** (`.skeleton-glass`,
+`.skeleton-value`) al posto di righe vuote, così la struttura della pagina non
+salta al primo dato. Il badge di stato della testata espone nel tooltip le
+metriche live, aggiornate ogni secondo senza chiamate aggiuntive al server:
+stato della connessione, mezzi online sul totale, **ultimo ping**, **latenza
+API** dell'ultima richiesta (in millisecondi) e **porta TCP** configurata,
+oltre allo stato della rete del browser. Le stesse informazioni restano
+nell'etichetta accessibile per gli screen reader.
+
 ## Verifica offline degli snapshot
 
 Lo snapshot esportato si controlla senza server e senza database:
