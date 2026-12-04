@@ -22,7 +22,7 @@ TOKENS = """
     --warm-line:rgba(150,175,205,.6);
     --glass-edge:rgba(255,255,255,.9);
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
-    --surface:rgba(255,255,255,.75); --surface-hover:rgba(255,255,255,.88);
+    --surface:rgba(255,255,255,.78); --surface-hover:rgba(255,255,255,.9);
     --surface-solid:rgba(255,255,255,.97);
     --surface-flat:#F4F6F9; --surface-flat-hover:#FFFFFF;
     --field:rgba(255,255,255,.86); --field-line:rgba(120,140,165,.3);
@@ -38,7 +38,7 @@ TOKENS = """
     /* Liquid Glass: tinta, spessore ottico e filtri del materiale unico.
        La tinta resta abbastanza densa da tenere il testo sopra AA anche
        quando dietro passa contenuto in scorrimento. */
-    --lg-fill:rgba(255,255,255,.75);
+    --lg-fill:rgba(255,255,255,.78);
     --lg-fill-hover:rgba(255,255,255,.88);
     --lg-fill-float:rgba(255,255,255,.88);
     --lg-fill-float-hover:rgba(255,255,255,.95);
@@ -53,7 +53,7 @@ TOKENS = """
     --lg-highlight:rgba(255,255,255,.95);
     /* Pillole e pulsanti rapidi: superficie chiara, filo speculare e rilievo
        concavo ottenuto con un'ombra interna in alto. */
-    --lg-pill-fill:rgba(255,255,255,.75);
+    --lg-pill-fill:rgba(255,255,255,.78);
     --lg-pill-fill-active:rgba(255,255,255,.97);
     --lg-pill-rim:linear-gradient(155deg, rgba(255,255,255,.98) 0%, rgba(255,255,255,.9) 44%, rgba(168,186,210,.45) 100%);
     --lg-shadow-pill:0 1px 0 rgba(255,255,255,.95), 0 5px 14px rgba(28,39,58,.12);
@@ -2849,8 +2849,8 @@ LOGIN_CSS = BASE_CSS + """
        vincolo di proporzione, cosi' i campi respirano anche a 390px. */
     .card.glass-login-orb {
       width:100%; max-width:420px; margin:0 auto;
-      aspect-ratio:auto; border-radius:40px;
-      padding:32px 24px;
+      aspect-ratio:auto; border-radius:38px;
+      padding:32px 20px;
     }
     .login-orb-inner { max-width:none; }
     .login-orb-inner input[type="text"],
