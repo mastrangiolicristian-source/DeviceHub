@@ -107,18 +107,15 @@ def test_dashboard_is_rendered(tmp_path):
     assert "function openSelectedWaze" in response.text
 
 
-def test_login_exit_animation_uses_animationend(tmp_path):
+def test_login_redirects_immediately_without_animations(tmp_path):
     client, _ = make_client(tmp_path)
 
     page = client.get("/login").text
 
-    assert "@keyframes loginEntrance" in page
-    assert "@keyframes loginExit" in page
-    assert ".card.is-exiting" in page
-    assert "animation:loginExit .25s" in page
-    assert "loginForm.classList.add('is-exiting')" in page
-    assert "event.animationName !== 'loginExit'" in page
-    assert "removeEventListener('animationend', onExit)" in page
+    assert "@keyframes loginEntrance" not in page
+    assert "@keyframes loginExit" not in page
+    assert ".card.is-exiting" not in page
+    assert "animationend" not in page
     assert "window.location.href = target" in page
 
 

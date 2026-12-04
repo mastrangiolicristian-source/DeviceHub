@@ -1544,15 +1544,10 @@ DASHBOARD_CSS = BASE_CSS + """
     background:var(--surface-solid); color:var(--text);
     box-shadow:0 28px 80px rgba(4,42,31,.28),
                inset 0 1px 0 rgba(255,255,255,.92);
-    animation:commandIn .16s ease-out;
   }
   body.dark .command-card {
     background:#17191d; box-shadow:0 28px 80px rgba(0,0,0,.55),
       inset 0 1px 0 rgba(255,255,255,.08);
-  }
-  @keyframes commandIn {
-    from { opacity:0; transform:translateY(-8px) scale(.985); }
-    to { opacity:1; transform:none; }
   }
   .command-head {
     display:flex; align-items:center; gap:10px;
@@ -1748,7 +1743,7 @@ DASHBOARD_CSS = BASE_CSS + """
     border-radius:20px;
     box-shadow:var(--shadow-float);
     backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur);
-    color:var(--text); animation:panelIn .35s ease both;
+    color:var(--text);
     transition:opacity .3s ease, background .25s ease, box-shadow .25s ease, border-color .25s ease;
   }
   .map-glass:hover {
@@ -1765,13 +1760,8 @@ DASHBOARD_CSS = BASE_CSS + """
     box-shadow:0 28px 70px rgba(180,20,30,.18), 0 0 0 1px rgba(255,69,58,.12);
     backdrop-filter:blur(28px) saturate(170%);
     -webkit-backdrop-filter:blur(28px) saturate(170%);
-    animation:hudIn .3s cubic-bezier(.2,.8,.2,1) both;
   }
   .emergency-hud[hidden] { display:none; }
-  @keyframes hudIn {
-    from { opacity:0; transform:translate(-50%,-12px) scale(.98); }
-    to { opacity:1; transform:translate(-50%,0) scale(1); }
-  }
   .emergency-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
   .emergency-kicker {
     font-size:9.5px; font-weight:800; letter-spacing:.14em;
@@ -1785,10 +1775,6 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .emergency-actions { margin-top:12px; }
   .emergency-actions button { border-radius:14px; }
-  @keyframes panelIn {
-    from { opacity:0; transform:translateY(10px) scale(.985); }
-    to { opacity:1; transform:translateY(0) scale(1); }
-  }
   .map-search-panel {
     top:18px; left:20px; width:min(360px, calc(100% - 400px));
     display:flex; align-items:center; gap:10px; padding:8px 14px;
@@ -2648,25 +2634,9 @@ LOGIN_CSS = BASE_CSS + """
     display:grid; place-items:center; align-content:center; padding:24px;
     min-height:100vh; min-height:100svh;
   }
+  /* Nessuna animazione d'ingresso: la card e' dipinta subito, senza attese. */
   .card {
     width:100%; max-width:390px; padding:30px;
-    animation:loginEntrance .35s cubic-bezier(.2,.8,.2,1) both;
-  }
-  .card.is-exiting {
-    animation:loginExit .25s ease-in both; pointer-events:none;
-  }
-  @keyframes loginEntrance {
-    from { opacity:0; transform:translateY(10px) scale(.97); }
-    to { opacity:1; transform:translateY(0) scale(1); }
-  }
-  @keyframes loginExit {
-    from { opacity:1; transform:translateY(0) scale(1); }
-    to { opacity:0; transform:translateY(-6px) scale(.96); }
-  }
-  @media (prefers-reduced-motion:reduce) {
-    /* L'animazione resta misurabile: animationend deve poter sincronizzare
-       il redirect anche con le motion ridotte. */
-    .card, .card.is-exiting { animation-duration:.01s; }
   }
   /* ===== Glass Orb: disco di vetro convesso =====
      La lente e' un oggetto sospeso sopra la pagina: tinta densa per tenere il

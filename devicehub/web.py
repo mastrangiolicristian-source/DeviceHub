@@ -377,8 +377,8 @@ passwordToggle.addEventListener('click', function () {
   try { passwordInput.setSelectionRange(end, end); } catch (error) {}
 });
 
-// L'uscita non usa timer: il redirect parte quando il browser ha davvero
-// completato loginExit. Il listener si rimuove subito dopo l'esecuzione.
+// La card non ha piu' un'animazione di uscita: dopo la risposta positiva si
+// naviga subito, senza timer ne' attese legate agli eventi di animazione.
 function leaveLogin(next) {
   if (leavingLogin) return;
   leavingLogin = true;
@@ -386,13 +386,7 @@ function leaveLogin(next) {
   if (submit) submit.disabled = true;
   const target = (next && next.charAt(0) === '/' && next.charAt(1) !== '/')
     ? next : '/';
-  const onExit = function (event) {
-    if (event.target !== loginForm || event.animationName !== 'loginExit') return;
-    loginForm.removeEventListener('animationend', onExit);
-    window.location.href = target;
-  };
-  loginForm.addEventListener('animationend', onExit);
-  loginForm.classList.add('is-exiting');
+  window.location.href = target;
 }
 
 loginForm.addEventListener('submit', async function (event) {
