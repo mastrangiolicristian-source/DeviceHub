@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from devicehub.__main__ import seed_admin
 from devicehub.api import create_app
-from devicehub.auth import read_session, sign_session
+from devicehub.auth import COOKIE_NAME, read_session, sign_session
 from devicehub.config import Settings
 from devicehub.simulator import make_record
 from devicehub.store import TelemetryStore
@@ -76,6 +76,44 @@ def test_remember_controls_whether_the_cookie_survives_the_browser(tmp_path):
     )
     assert session_only.status_code == 200
     assert "max-age=" not in session_only.headers["set-cookie"].lower()
+
+
+def test_renewal_keeps_the_remember_choice(tmp_path):
+    client, store, *_ = build(tmp_path)
+
+    def renewed_cookie(remember: bool) -> str:
+        response = client.post(
+            "/auth/login",
+            json={
+                "username": "admin",
+                "password": "password-admin-1",
+                "remember": remember,
+            },
+        )
+        assert response.status_code == 200
+        user = store.get_user("admin")
+        # Token gia' oltre la meta' della durata: la richiesta successiva entra
+        # nel ramo di rinnovo del middleware.
+        token = sign_session(
+            {
+                "sub": user["username"],
+                "role": user["role"],
+                "tid": user["tenant_id"],
+                "pv": user.get("password_version"),
+                "rmb": remember,
+            },
+            "chiave-di-prova",
+            60,
+        )
+        client.cookies.set(COOKIE_NAME, token)
+        renewed = client.get("/devices")
+        assert renewed.status_code == 200
+        return renewed.headers.get("set-cookie", "")
+
+    # Con Ricordami il rinnovo conserva la scadenza; senza, il cookie resta di
+    # sessione e non deve tornare persistente al primo rinnovo.
+    assert "max-age=" in renewed_cookie(True).lower()
+    assert "max-age=" not in renewed_cookie(False).lower()
 
 
 def test_login_is_rate_limited_per_address(tmp_path):

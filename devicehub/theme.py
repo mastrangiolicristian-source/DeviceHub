@@ -13,50 +13,51 @@ from urllib.parse import urlsplit
 
 TOKENS = """
   :root {
-    /* Giorno: Glass Amber su Warm Fog. */
-    --text:#1A1512; --muted:rgba(52,42,34,.74);
-    --line:rgba(120,72,40,.16); --glass-line:rgba(120,72,40,.14);
+    /* Giorno: Waterllama Liquid Glass su Ice Fog (#F4F6F9). Vetro bianco
+       semitrasparente, filo speculare luminoso e ombre fredde profonde. */
+    --text:#15181D; --muted:rgba(38,46,58,.72);
+    --line:rgba(120,140,165,.22); --glass-line:rgba(120,140,165,.2);
     --accent:#B4501A; --accent-2:#FF9A4D; --accent-ink:#FFFFFF;
-    --accent-soft:rgba(255,154,77,.16); --accent-line:rgba(180,80,26,.32);
-    --warm-line:rgba(255,190,130,.55);
-    --glass-edge:rgba(180,80,26,.2);
+    --accent-soft:rgba(255,154,77,.14); --accent-line:rgba(180,80,26,.32);
+    --warm-line:rgba(150,175,205,.6);
+    --glass-edge:rgba(255,255,255,.9);
     --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
-    --surface:rgba(255,252,247,.42); --surface-hover:rgba(255,252,247,.62);
-    --surface-solid:rgba(255,253,250,.96);
-    --surface-flat:#FFFDFA; --surface-flat-hover:#FFF1E4;
-    --field:rgba(255,255,255,.82); --field-line:rgba(120,72,40,.18);
-    --control:rgba(255,255,255,.8); --control-hover:rgba(255,255,255,.94);
-    --shadow:0 20px 45px rgba(64,36,18,.1), inset 0 1px 1px rgba(255,255,255,.95);
-    --shadow-float:0 24px 54px rgba(64,36,18,.12), inset 0 1px 1px rgba(255,255,255,.98);
+    --surface:rgba(255,255,255,.75); --surface-hover:rgba(255,255,255,.88);
+    --surface-solid:rgba(255,255,255,.97);
+    --surface-flat:#F4F6F9; --surface-flat-hover:#FFFFFF;
+    --field:rgba(255,255,255,.86); --field-line:rgba(120,140,165,.3);
+    --control:rgba(255,255,255,.78); --control-hover:#FFFFFF;
+    --shadow:0 20px 45px rgba(28,39,58,.12), inset 0 1px 1px rgba(255,255,255,.95);
+    --shadow-float:0 24px 54px rgba(28,39,58,.16), inset 0 1px 1px rgba(255,255,255,.98);
     --blur:blur(24px) saturate(180%);
     /* Vetro pieno (dashboard) e vetro leggero (sezioni operative). */
     --glass-blur:blur(20px) saturate(150%);
     --glass-blur-soft:blur(6px) saturate(110%);
-    --glass-shadow:0 18px 44px rgba(64,36,18,.12), inset 0 1px 0 rgba(255,255,255,.9);
-    --glass-shadow-soft:0 6px 18px rgba(64,36,18,.08);
+    --glass-shadow:0 18px 44px rgba(28,39,58,.14), inset 0 1px 0 rgba(255,255,255,.9);
+    --glass-shadow-soft:0 6px 18px rgba(28,39,58,.1);
     /* Liquid Glass: tinta, spessore ottico e filtri del materiale unico.
        La tinta resta abbastanza densa da tenere il testo sopra AA anche
        quando dietro passa contenuto in scorrimento. */
-    --lg-fill:rgba(255,252,247,.5);
-    --lg-fill-hover:rgba(255,252,247,.64);
-    --lg-fill-float:rgba(255,252,247,.8);
-    --lg-fill-float-hover:rgba(255,252,247,.9);
-    --lg-rim:linear-gradient(140deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 32%, rgba(180,80,26,.24) 62%, rgba(255,255,255,.62) 100%);
-    --lg-bevel:inset 0 1px 0 rgba(255,255,255,.98), inset 1.5px 0 0 rgba(255,255,255,.7), inset -1px 0 0 rgba(120,72,40,.12), inset 0 -1px 0 rgba(120,72,40,.2), inset 0 -18px 26px -22px rgba(64,36,18,.42);
+    --lg-fill:rgba(255,255,255,.75);
+    --lg-fill-hover:rgba(255,255,255,.88);
+    --lg-fill-float:rgba(255,255,255,.88);
+    --lg-fill-float-hover:rgba(255,255,255,.95);
+    --lg-rim:linear-gradient(140deg, rgba(255,255,255,.98) 0%, rgba(255,255,255,.9) 34%, rgba(168,186,210,.45) 68%, rgba(255,255,255,.95) 100%);
+    --lg-bevel:inset 0 1px 0 rgba(255,255,255,.98), inset 1.5px 0 0 rgba(255,255,255,.85), inset -1px 0 0 rgba(120,140,165,.16), inset 0 -1px 0 rgba(120,140,165,.22), inset 0 -18px 26px -22px rgba(28,39,58,.18);
     /* Ombre a strati: contatto, stacco e alone. Servono a leggere il vetro
        come un oggetto sopra la pagina, non come una tinta incollata. */
-    --lg-shadow:0 1px 2px rgba(64,36,18,.07), 0 12px 28px rgba(64,36,18,.1), 0 34px 64px -28px rgba(64,36,18,.3);
-    --lg-shadow-hover:0 1px 3px rgba(64,36,18,.09), 0 16px 34px rgba(64,36,18,.13), 0 44px 78px -30px rgba(64,36,18,.34);
-    --lg-shadow-float:0 2px 4px rgba(64,36,18,.09), 0 20px 44px rgba(64,36,18,.16), 0 52px 90px -34px rgba(64,36,18,.36);
-    --lg-table-fill:rgba(255,255,255,.26);
-    --lg-highlight:rgba(255,255,255,.9);
+    --lg-shadow:0 1px 2px rgba(28,39,58,.06), 0 12px 28px rgba(28,39,58,.1), 0 34px 64px -28px rgba(28,39,58,.28);
+    --lg-shadow-hover:0 1px 3px rgba(28,39,58,.08), 0 16px 34px rgba(28,39,58,.14), 0 44px 78px -30px rgba(28,39,58,.34);
+    --lg-shadow-float:0 2px 4px rgba(28,39,58,.08), 0 20px 44px rgba(28,39,58,.16), 0 52px 90px -34px rgba(28,39,58,.36);
+    --lg-table-fill:rgba(255,255,255,.55);
+    --lg-highlight:rgba(255,255,255,.95);
     /* Pillole e pulsanti rapidi: superficie chiara, filo speculare e rilievo
        concavo ottenuto con un'ombra interna in alto. */
-    --lg-pill-fill:rgba(255,255,255,.52);
-    --lg-pill-fill-active:rgba(255,255,255,.92);
-    --lg-pill-rim:linear-gradient(155deg, rgba(255,255,255,.98) 0%, rgba(255,255,255,.32) 44%, rgba(180,80,26,.22) 100%);
-    --lg-shadow-pill:0 1px 0 rgba(255,255,255,.92), 0 5px 14px rgba(64,36,18,.12);
-    --lg-inset:inset 0 2px 4px rgba(64,36,18,.16), inset 0 -1px 0 rgba(255,255,255,.85);
+    --lg-pill-fill:rgba(255,255,255,.75);
+    --lg-pill-fill-active:rgba(255,255,255,.97);
+    --lg-pill-rim:linear-gradient(155deg, rgba(255,255,255,.98) 0%, rgba(255,255,255,.9) 44%, rgba(168,186,210,.45) 100%);
+    --lg-shadow-pill:0 1px 0 rgba(255,255,255,.95), 0 5px 14px rgba(28,39,58,.12);
+    --lg-inset:inset 0 2px 4px rgba(28,39,58,.12), inset 0 -1px 0 rgba(255,255,255,.85);
     --lg-blur:blur(20px) saturate(150%);
     /* Upload V2: pillola dei campi file. Il verde smeraldo resta sopra AA sia
        come etichetta di stato (7,8:1 sul vetro chiaro) sia come badge pieno
@@ -476,22 +477,23 @@ THEME_JS += GLASS_UPLOAD_JS
 
 BASE_CSS = TOKENS + """
   * { box-sizing:border-box; }
-  html { background:#FBF7F2; }
+  html { background:#F4F6F9; }
   body {
     /* Sfondo aziendale (white-label): imposta solo
          style="--custom-bg-image:url('/static/sfondo.jpg')"
        Il velo --custom-bg-veil, del colore del tema, copre la foto quanto basta
        perche' il contrasto dei testi non dipenda dall'immagine scelta. */
-    --custom-bg-image:none; --custom-bg-veil:rgba(251,247,242,.84);
+    --custom-bg-image:none; --custom-bg-veil:rgba(244,246,249,.86);
     margin:0; min-height:100vh; color:var(--text);
     /* Contesto di stacking: lo sfondo aziendale (::before, z-index:-1) sta
        sopra il gradiente del tema ma sotto ogni contenuto. */
     position:relative; isolation:isolate;
     font:14px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Segoe UI',Roboto,sans-serif;
     -webkit-font-smoothing:antialiased;
-    background:radial-gradient(900px 620px at 6% -10%, rgba(255,154,77,.14), transparent 62%),
-               linear-gradient(150deg,#FBF7F2 0%,#FFFCF8 52%,#F4EBE2 100%) fixed;
-    background-color:#FBF7F2;
+    background:radial-gradient(1000px 680px at 8% -12%, rgba(255,255,255,.95), transparent 60%),
+               radial-gradient(820px 560px at 100% 4%, rgba(206,222,240,.55), transparent 62%),
+               linear-gradient(152deg,#F4F6F9 0%,#FAFCFE 48%,#E9EFF7 100%) fixed;
+    background-color:#F4F6F9;
   }
   /* Il livello dipinge solo quando c'e' un'immagine: senza, il tema resta intatto. */
   body.has-custom-bg::before {
@@ -622,9 +624,9 @@ BASE_CSS = TOKENS + """
   th {
     text-align:left; color:var(--muted); font-size:10.5px; font-weight:600;
     text-transform:uppercase; letter-spacing:.07em;
-    padding:8px; border-bottom:1px solid rgba(120,72,40,.14);
+    padding:8px; border-bottom:1px solid var(--line);
   }
-  td { padding:10px 8px; border-bottom:1px solid rgba(120,72,40,.1); }
+  td { padding:10px 8px; border-bottom:1px solid var(--line); }
   tbody tr:hover { background:rgba(255,255,255,.35); }
   code { color:var(--accent); }
   .badge {
@@ -794,11 +796,11 @@ BASE_CSS = TOKENS + """
      vetro diventa piu' denso: il testo dei pannelli resta sopra AA qualunque
      immagine venga caricata. Senza immagine questi valori non si applicano. */
   body.has-custom-bg {
-    --custom-bg-veil:rgba(251,247,242,.6);
-    --surface:rgba(255,252,247,.6);
-    --surface-hover:rgba(255,252,247,.74);
-    --surface-solid:rgba(255,253,250,.96);
-    --surface-flat:#FFFDFA; --surface-flat-hover:#FFF1E4;
+    --custom-bg-veil:rgba(244,246,249,.6);
+    --surface:rgba(255,255,255,.72);
+    --surface-hover:rgba(255,255,255,.86);
+    --surface-solid:rgba(255,255,255,.97);
+    --surface-flat:#F4F6F9; --surface-flat-hover:#FFFFFF;
   }
   body.dark.has-custom-bg {
     --custom-bg-veil:rgba(12,14,20,.58);
@@ -1042,7 +1044,7 @@ BASE_CSS = TOKENS + """
 DASHBOARD_CSS = BASE_CSS + """
   /* ===== Anteprima dello sfondo nelle impostazioni del cliente ===== */
   .bg-preview {
-    --preview-veil:rgba(251,247,242,.62);
+    --preview-veil:rgba(244,246,249,.62);
     margin-top:12px; height:132px; border-radius:18px; overflow:hidden;
     border:1px solid var(--glass-line); background-color:var(--surface);
     background-image:
@@ -1241,7 +1243,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .sidebar.open { transform:none; }
   .sidebar::-webkit-scrollbar { width:6px; }
-  .sidebar::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
+  .sidebar::-webkit-scrollbar-thumb { background:rgba(120,140,165,.3); border-radius:999px; }
   .sidebar::-webkit-scrollbar-track { background:transparent; }
   .sidebar .brand { padding:2px 6px 8px; }
   .sidebar-search { position:relative; margin-bottom:2px; }
@@ -1653,7 +1655,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .toast-item {
     pointer-events:auto; display:flex; align-items:flex-start; gap:10px;
     width:max-content; max-width:100%; padding:11px 14px;
-    background:rgba(255,252,247,.92); color:var(--text);
+    background:rgba(255,255,255,.95); color:var(--text);
     border:1px solid var(--glass-line); border-left:3px solid var(--accent);
     border-radius:14px; box-shadow:var(--shadow-float);
     font-size:12.5px; line-height:1.35; cursor:pointer;
@@ -1823,10 +1825,10 @@ DASHBOARD_CSS = BASE_CSS + """
   .device-list {
     overflow:auto; display:flex; flex-direction:column; gap:6px;
     padding-right:2px; scrollbar-width:thin;
-    scrollbar-color:rgba(120,72,40,.26) transparent;
+    scrollbar-color:rgba(120,140,165,.32) transparent;
   }
   .device-list::-webkit-scrollbar { width:6px; }
-  .device-list::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
+  .device-list::-webkit-scrollbar-thumb { background:rgba(120,140,165,.3); border-radius:999px; }
   .device-item {
     display:flex; align-items:center; gap:10px; width:100%; text-align:left;
     padding:9px 10px; border-radius:16px;
@@ -1863,7 +1865,7 @@ DASHBOARD_CSS = BASE_CSS + """
     scrollbar-width:thin; scrollbar-color:rgba(120,72,40,.26) transparent;
   }
   .vehicle-card::-webkit-scrollbar { width:6px; }
-  .vehicle-card::-webkit-scrollbar-thumb { background:rgba(120,72,40,.22); border-radius:999px; }
+  .vehicle-card::-webkit-scrollbar-thumb { background:rgba(120,140,165,.3); border-radius:999px; }
   .vehicle-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   .vehicle-ident { min-width:0; }
   /* Il pulsante di compressione vive solo su schermo stretto: lo mostra
@@ -2065,7 +2067,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .leaflet-container a.leaflet-popup-close-button { color:var(--muted); }
   .leaflet-bar a {
     background:var(--control); color:var(--text);
-    border-color:rgba(120,72,40,.14);
+    border-color:var(--glass-line);
   }
   .leaflet-bar a:hover { background:#fff; }
   .leaflet-control-attribution {
@@ -2685,11 +2687,11 @@ LOGIN_CSS = BASE_CSS + """
     background-origin:border-box;
     background-clip:padding-box, border-box;
     box-shadow:
-      4px 3px 5px rgba(64,36,18,.10),
-      10px 28px 58px -22px rgba(64,36,18,.34),
-      6px 56px 96px -42px rgba(64,36,18,.42),
-      inset 0 1px 0 rgba(255,255,255,.96),
-      inset 0 -34px 60px -44px rgba(64,36,18,.38);
+      4px 3px 5px rgba(28,39,58,.08),
+      10px 28px 58px -22px rgba(28,39,58,.22),
+      6px 56px 96px -42px rgba(28,39,58,.32),
+      inset 0 1px 0 rgba(255,255,255,.98),
+      inset 0 -34px 60px -44px rgba(28,39,58,.2);
     backdrop-filter:var(--lg-blur);
     -webkit-backdrop-filter:var(--lg-blur);
   }
@@ -2699,8 +2701,8 @@ LOGIN_CSS = BASE_CSS + """
     content:""; position:absolute; inset:0; border-radius:inherit;
     pointer-events:none; z-index:0;
     background:
-      radial-gradient(120% 72% at 26% -8%, rgba(255,255,255,.52), rgba(255,255,255,0) 60%),
-      radial-gradient(96% 64% at 78% 108%, rgba(180,80,26,.12), rgba(180,80,26,0) 64%);
+      radial-gradient(120% 72% at 26% -8%, rgba(255,255,255,.56), rgba(255,255,255,0) 60%),
+      radial-gradient(96% 64% at 78% 108%, rgba(150,175,205,.2), rgba(150,175,205,0) 64%);
   }
   body.dark .card.glass-login-orb {
     box-shadow:
@@ -2799,7 +2801,7 @@ LOGIN_CSS = BASE_CSS + """
   .login-switch-knob {
     position:absolute; top:2px; left:2px; width:17px; height:17px;
     border-radius:50%; background:var(--surface-flat);
-    box-shadow:0 1px 3px rgba(64,36,18,.38), inset 0 1px 0 rgba(255,255,255,.9);
+    box-shadow:0 1px 3px rgba(28,39,58,.32), inset 0 1px 0 rgba(255,255,255,.9);
     transition:transform .22s cubic-bezier(.32,.72,.24,1), background-color .2s ease;
   }
   .login-switch input:checked + .login-switch-track {
@@ -2931,19 +2933,19 @@ VERIFY_CSS = BASE_CSS + """
   }
   input[type=file] {
     width:100%; padding:14px; font-size:13px; cursor:pointer;
-    background:rgba(255,255,255,.7); border:1px dashed rgba(120,72,40,.3);
+    background:rgba(255,255,255,.82); border:1px dashed rgba(120,140,165,.38);
   }
   input[type=file]:hover { border-color:var(--accent); }
   .drop {
     margin-top:10px; padding:22px; border-radius:16px; text-align:center;
     color:var(--muted); background:rgba(255,255,255,.62);
-    border:2px dashed rgba(120,72,40,.2);
+    border:2px dashed rgba(120,140,165,.28);
   }
   .drop.on { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
   th { width:34%; }
   td { word-break:break-word; }
   tr:last-child td, tr:last-child th { border-bottom:none; }
-  .note { border-left:3px solid rgba(120,72,40,.2); padding:6px 0 6px 12px; margin-top:14px; }
+  .note { border-left:3px solid rgba(120,140,165,.3); padding:6px 0 6px 12px; margin-top:14px; }
   #error { color:#b00015; min-height:18px; }
   ul { margin:6px 0 0 18px; padding:0; }
   li { margin:3px 0; }
