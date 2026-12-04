@@ -2843,10 +2843,14 @@ LOGIN_CSS = BASE_CSS + """
   /* Mobile: la curva diventa uno squircle morbido, senza vincolo di altezza:
      i campi restano comodi e non c'e' overflow orizzontale. */
   @media (max-width:440px) {
-    body { padding:14px; }
+    body { padding:16px; }
+    /* Sotto i 440px il cerchio si apre in un box fluido: larghezza piena fino
+       a 420px, centrato, angoli morbidi e padding orizzontale comodo. Nessun
+       vincolo di proporzione, cosi' i campi respirano anche a 390px. */
     .card.glass-login-orb {
-      width:100%; max-width:none; aspect-ratio:auto;
-      border-radius:48px; padding:26px 22px 24px;
+      width:100%; max-width:420px; margin:0 auto;
+      aspect-ratio:auto; border-radius:40px;
+      padding:32px 24px;
     }
     .login-orb-inner { max-width:none; }
     .login-orb-inner input[type="text"],
