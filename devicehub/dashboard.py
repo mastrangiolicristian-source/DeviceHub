@@ -723,7 +723,8 @@ PAGE = """<!DOCTYPE html>
                  style="width:60px;height:34px;padding:2px">
         </div>
         <div class="row" style="margin-top:10px">
-          <input id="brand-logo" type="file" accept="image/png,image/jpeg">
+          <input id="brand-logo" type="file" accept="image/png,image/jpeg"
+                 aria-label="Logo aziendale (PNG o JPEG, fino a 512 KB)">
           <button onclick="uploadBrandLogo()">Carica logo</button>
           <button class="danger" onclick="removeBrandLogo()">Rimuovi logo</button>
           <span class="sub" id="brand-logo-note"></span>
@@ -740,7 +741,8 @@ PAGE = """<!DOCTYPE html>
           <button onclick="saveBrandBackground()">Salva URL</button>
         </div>
         <div class="row" style="margin-top:8px">
-          <input id="brand-bg-file" type="file" accept="image/png,image/jpeg,image/webp">
+          <input id="brand-bg-file" type="file" accept="image/png,image/jpeg,image/webp"
+                 aria-label="Immagine di sfondo (PNG, JPEG o WebP)">
           <button onclick="uploadBrandBackground()">Carica sfondo</button>
           <button onclick="setBrandBackgroundMode('default')">Usa predefinito</button>
           <button class="danger" onclick="setBrandBackgroundMode('none')">Nessuno sfondo</button>

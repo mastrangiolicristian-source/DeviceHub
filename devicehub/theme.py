@@ -277,13 +277,35 @@ GLASS_UPLOAD_JS = """
     return value + ' B';
   }
 
+  // Nome accessibile del campo file: usa l'aria-label gia' presente, altrimenti
+  // il testo del <label> nativo collegato (prima che la pillola lo avvolga),
+  // altrimenti un invito generico. Va calcolato prima del wrapper, perche' il
+  // wrapper e' a sua volta un <label> e comparirebbe tra le etichette.
+  function inputName(input) {
+    const explicit = (input.getAttribute('aria-label') || '').trim();
+    if (explicit) return explicit;
+    const labels = input.labels || [];
+    for (let i = 0; i < labels.length; i += 1) {
+      const text = (labels[i].textContent || '').trim();
+      if (text) return text + ', scegli un file';
+    }
+    return 'Scegli un file da caricare';
+  }
+
   function mount(input) {
     if (!input || !input.parentNode) return null;
     if (handles.has(input)) return handles.get(input);
+    const fieldName = inputName(input);
 
     const wrapper = document.createElement('label');
     wrapper.className = 'glass-upload-wrapper';
     wrapper.dataset.state = 'idle';
+    // Live region cortese: selezione, avanzamento ed esito vengono annunciati
+    // senza interrompere la lettura in corso. role=region (e non status)
+    // perche' il contenitore resta un <label> cliccabile che avvolge il campo.
+    wrapper.setAttribute('role', 'region');
+    wrapper.setAttribute('aria-label', 'Caricamento del file: ' + fieldName);
+    wrapper.setAttribute('aria-live', 'polite');
 
     const badge = document.createElement('span');
     badge.className = 'glass-upload-badge';
@@ -306,9 +328,11 @@ GLASS_UPLOAD_JS = """
     const track = document.createElement('span');
     track.className = 'glass-progress';
     track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', 'Avanzamento del caricamento');
     track.setAttribute('aria-valuemin', '0');
     track.setAttribute('aria-valuemax', '100');
     track.setAttribute('aria-valuenow', '0');
+    track.setAttribute('aria-valuetext', 'Nessun caricamento in corso');
     const fill = document.createElement('span');
     fill.className = 'glass-progress-fill';
     track.appendChild(fill);
@@ -318,13 +342,39 @@ GLASS_UPLOAD_JS = """
 
     input.parentNode.insertBefore(wrapper, input);
     input.classList.add('glass-upload-native');
+    // Il campo resta raggiungibile con Tab e ha un nome proprio: non dipende
+    // dal <label> che ora ha role=region.
+    input.setAttribute('aria-label', fieldName);
     wrapper.appendChild(input);
     wrapper.appendChild(badge);
     wrapper.appendChild(body);
 
-    function setBar(value) {
-      const percent = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+    let lastPercent = 0;
+
+    function clampPercent(value) {
+      return Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+    }
+
+    // Testo alternativo della barra: la sola percentuale non dice se il
+    // caricamento e' in corso, completato o fallito.
+    function progressText(percent, state) {
+      if (state === 'ok') return 'Caricamento completato, 100 percento';
+      if (state === 'bad') {
+        return 'Caricamento non riuscito' + (percent > 0 ? ', ' + percent + ' percento' : '');
+      }
+      if (state === 'busy') {
+        return percent > 0
+          ? 'Caricamento al ' + percent + ' percento'
+          : 'Caricamento in preparazione';
+      }
+      return 'Nessun caricamento in corso';
+    }
+
+    function setBar(value, tone) {
+      const percent = clampPercent(value);
+      lastPercent = percent;
       track.setAttribute('aria-valuenow', String(percent));
+      track.setAttribute('aria-valuetext', progressText(percent, tone || wrapper.dataset.state));
       wrapper.style.setProperty('--upload-progress', percent + '%');
       return percent;
     }
@@ -335,25 +385,28 @@ GLASS_UPLOAD_JS = """
       begin: function (label) {
         wrapper.dataset.state = 'busy';
         status.textContent = label || 'Preparazione';
-        setBar(0);
+        setBar(0, 'busy');
       },
       setProgress: function (percent, label, tone) {
-        const value = setBar(percent);
-        wrapper.dataset.state = tone || (value >= 100 ? 'ok' : 'busy');
+        const value = clampPercent(percent);
+        const state = tone || (value >= 100 ? 'ok' : 'busy');
+        wrapper.dataset.state = state;
+        setBar(value, state);
         if (label) status.textContent = label;
       },
       succeed: function (label) {
-        setBar(100);
         wrapper.dataset.state = 'ok';
+        setBar(100, 'ok');
         status.textContent = label || 'Caricato';
       },
       fail: function (label) {
         wrapper.dataset.state = 'bad';
+        setBar(lastPercent, 'bad');
         status.textContent = label || 'Non riuscito';
       },
       setFile: function (file) {
         wrapper.dataset.state = 'idle';
-        setBar(0);
+        setBar(0, 'idle');
         if (!file) {
           badge.textContent = 'FILE';
           name.textContent = 'Nessun file scelto';

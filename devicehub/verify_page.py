@@ -33,10 +33,12 @@ PAGE = """<!DOCTYPE html>
   <section class="panel">
     <h2>1. File esportato</h2>
     <label for="file">Snapshot (JSON)</label>
-    <input id="file" type="file" accept=".json,application/json">
+    <input id="file" type="file" accept=".json,application/json"
+           aria-label="Snapshot (JSON) da verificare">
     <div class="drop" id="drop">Trascina qui il file esportato, oppure scegli il file sopra.</div>
     <label for="trusted">Chiave pubblica del fornitore (PEM, consigliata)</label>
-    <input id="trusted" type="file" accept=".pem,.txt,text/plain">
+    <input id="trusted" type="file" accept=".pem,.txt,text/plain"
+           aria-label="Chiave pubblica del fornitore (PEM)">
     <div class="sub" id="key-note" style="margin-top:8px">
       Senza chiave esterna la firma dimostra solo che il file non e cambiato:
       per dimostrare anche chi lo ha firmato serve la chiave pubblica ricevuta
