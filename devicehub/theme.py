@@ -43,12 +43,21 @@ TOKENS = """
     --lg-fill-float-hover:rgba(255,252,247,.9);
     --lg-rim:linear-gradient(140deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 32%, rgba(180,80,26,.24) 62%, rgba(255,255,255,.62) 100%);
     --lg-bevel:inset 0 1px 0 rgba(255,255,255,.98), inset 1.5px 0 0 rgba(255,255,255,.7), inset -1px 0 0 rgba(120,72,40,.12), inset 0 -1px 0 rgba(120,72,40,.2), inset 0 -18px 26px -22px rgba(64,36,18,.42);
-    --lg-shadow:0 18px 40px rgba(64,36,18,.12);
-    --lg-shadow-hover:0 24px 48px rgba(64,36,18,.16);
-    --lg-shadow-float:0 24px 52px rgba(64,36,18,.16);
+    /* Ombre a strati: contatto, stacco e alone. Servono a leggere il vetro
+       come un oggetto sopra la pagina, non come una tinta incollata. */
+    --lg-shadow:0 1px 2px rgba(64,36,18,.07), 0 12px 28px rgba(64,36,18,.1), 0 34px 64px -28px rgba(64,36,18,.3);
+    --lg-shadow-hover:0 1px 3px rgba(64,36,18,.09), 0 16px 34px rgba(64,36,18,.13), 0 44px 78px -30px rgba(64,36,18,.34);
+    --lg-shadow-float:0 2px 4px rgba(64,36,18,.09), 0 20px 44px rgba(64,36,18,.16), 0 52px 90px -34px rgba(64,36,18,.36);
     --lg-table-fill:rgba(255,255,255,.26);
     --lg-highlight:rgba(255,255,255,.9);
-    --lg-blur:blur(18px) saturate(145%);
+    /* Pillole e pulsanti rapidi: superficie chiara, filo speculare e rilievo
+       concavo ottenuto con un'ombra interna in alto. */
+    --lg-pill-fill:rgba(255,255,255,.52);
+    --lg-pill-fill-active:rgba(255,255,255,.92);
+    --lg-pill-rim:linear-gradient(155deg, rgba(255,255,255,.98) 0%, rgba(255,255,255,.32) 44%, rgba(180,80,26,.22) 100%);
+    --lg-shadow-pill:0 1px 0 rgba(255,255,255,.92), 0 5px 14px rgba(64,36,18,.12);
+    --lg-inset:inset 0 2px 4px rgba(64,36,18,.16), inset 0 -1px 0 rgba(255,255,255,.85);
+    --lg-blur:blur(20px) saturate(150%);
   }
 """
 
@@ -84,7 +93,7 @@ function toggleTheme() { applyTheme(!document.body.classList.contains('dark')); 
 // disegna solo Chromium. Safari e Firefox convalidano la sintassi ma scartano
 // l'intera dichiarazione, blur compreso: qui la classe si accende solo quando
 // il filtro e' nel documento e il motore e' quello che lo rende davvero, cosi'
-// altrove resta il backdrop-filter: blur(18px) saturate(145%) di base.
+// altrove resta il backdrop-filter: blur(20px) saturate(150%) di base.
 function initLiquidGlass() {
   if (!document.getElementById('lg-refract')) return;
   if (!window.CSS || !CSS.supports || !CSS.supports('-webkit-app-region', 'inherit')) return;
@@ -526,12 +535,17 @@ BASE_CSS = TOKENS + """
     --lg-fill-float-hover:rgba(30,34,42,.86);
     --lg-rim:linear-gradient(140deg, rgba(255,255,255,.32) 0%, rgba(255,255,255,.05) 34%, rgba(255,190,130,.26) 62%, rgba(255,255,255,.14) 100%);
     --lg-bevel:inset 0 1px 0 rgba(255,255,255,.22), inset 1px 0 0 rgba(255,255,255,.1), inset -1px 0 0 rgba(0,0,0,.34), inset 0 -1px 0 rgba(0,0,0,.5), inset 0 -20px 30px -24px rgba(0,0,0,.7);
-    --lg-shadow:0 22px 48px rgba(0,0,0,.5);
-    --lg-shadow-hover:0 26px 54px rgba(0,0,0,.56);
-    --lg-shadow-float:0 26px 58px rgba(0,0,0,.58);
+    --lg-shadow:0 1px 2px rgba(0,0,0,.4), 0 14px 32px rgba(0,0,0,.42), 0 38px 70px -30px rgba(0,0,0,.7);
+    --lg-shadow-hover:0 1px 3px rgba(0,0,0,.46), 0 18px 38px rgba(0,0,0,.48), 0 48px 84px -32px rgba(0,0,0,.74);
+    --lg-shadow-float:0 2px 4px rgba(0,0,0,.45), 0 22px 48px rgba(0,0,0,.52), 0 56px 96px -34px rgba(0,0,0,.8);
     --lg-table-fill:rgba(255,255,255,.035);
     --lg-highlight:rgba(255,255,255,.2);
-    --lg-blur:blur(18px) saturate(145%);
+    --lg-pill-fill:rgba(255,255,255,.07);
+    --lg-pill-fill-active:rgba(255,255,255,.18);
+    --lg-pill-rim:linear-gradient(155deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,.06) 46%, rgba(255,190,130,.26) 100%);
+    --lg-shadow-pill:0 1px 0 rgba(255,255,255,.12), 0 6px 16px rgba(0,0,0,.4);
+    --lg-inset:inset 0 2px 4px rgba(0,0,0,.55), inset 0 -1px 0 rgba(255,255,255,.1);
+    --lg-blur:blur(20px) saturate(150%);
     background:radial-gradient(1100px 640px at 10% -12%, rgba(255,154,77,.08), transparent 62%),
                linear-gradient(160deg,#0E1016 0%,#14161E 55%,#090A0F 100%) fixed;
     background-color:#0E1016;
@@ -2592,8 +2606,8 @@ LIQUID_GLASS_CSS = """
         html.lg-refract-ready .command-card,
         html.lg-refract-ready [data-view="dashboard"] .panel,
         html.lg-refract-ready [data-view="dashboard"] .card {
-          backdrop-filter:blur(18px) saturate(145%) url(#lg-refract);
-          -webkit-backdrop-filter:blur(18px) saturate(145%) url(#lg-refract);
+          backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
+          -webkit-backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
         }
       }
     }
@@ -2624,6 +2638,280 @@ LIQUID_GLASS_CSS = """
     .panel:hover, .card:hover, .kpi:hover, .map-glass:hover,
     [data-view="dashboard"] .panel:hover, [data-view="dashboard"] .card:hover, [data-view="dashboard"] .kpi:hover {
       box-shadow:var(--glass-shadow-soft) !important;
+    }
+  }
+  /* ===== Famiglia di componenti Liquid Glass =====
+     Classi pubbliche usate dai template: .glass-panel e .glass-card per i
+     contenuti, .glass-modal per i dialoghi sopra lo scrim, .glass-pill per i
+     selettori a segmento e .glass-button per i comandi rapidi. Le regole
+     coprono anche i selettori storici (.panel, .card, .kpi, .map-glass,
+     .command-card, .playback-panel, .playback-speed, .soc-filters): nessuna
+     vista resta fuori dal linguaggio anche senza modifiche al markup.
+     Qui non si toccano display, larghezze o padding di layout, solo tinta,
+     filo di luce, rilievo e profondità. */
+  .glass-panel, .glass-card { border-radius:24px; }
+  .glass-panel, .glass-card {
+    border:1px solid transparent; color:var(--text);
+    background-color:var(--lg-fill);
+    background-image:linear-gradient(var(--lg-fill),var(--lg-fill)), var(--lg-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow), var(--lg-bevel);
+    backdrop-filter:var(--lg-blur);
+    -webkit-backdrop-filter:var(--lg-blur);
+  }
+  .glass-panel:hover, .glass-card:hover {
+    background-color:var(--lg-fill-hover);
+    background-image:linear-gradient(var(--lg-fill-hover),var(--lg-fill-hover)), var(--lg-rim);
+    box-shadow:var(--lg-shadow-hover), var(--lg-bevel);
+  }
+  /* Sopra la mappa o uno scrim la tinta è più densa: dietro il vetro scorre
+     contenuto che cambia, il contrasto del testo no. */
+  .glass-modal, .map-shell .glass-panel {
+    border:1px solid transparent; color:var(--text);
+    background-color:var(--lg-fill-float);
+    background-image:linear-gradient(var(--lg-fill-float),var(--lg-fill-float)), var(--lg-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-float), var(--lg-bevel);
+    backdrop-filter:var(--lg-blur);
+    -webkit-backdrop-filter:var(--lg-blur);
+  }
+  .glass-modal { border-radius:26px; }
+  /* Rifrazione: stesso filtro SVG del resto del materiale, solo sui motori
+     che disegnano davvero un filtro nel backdrop. */
+  @supports (-webkit-app-region: inherit) {
+    @media (prefers-reduced-motion:no-preference) {
+      @media (prefers-reduced-transparency:no-preference) {
+        html.lg-refract-ready .glass-panel,
+        html.lg-refract-ready .glass-card,
+        html.lg-refract-ready .glass-modal {
+          backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
+          -webkit-backdrop-filter:blur(20px) saturate(150%) url(#lg-refract);
+        }
+      }
+    }
+  }
+
+  /* Pillole: contenitore a rilievo concavo (ombra interna in alto) con filo
+     di luce; i comandi interni diventano il "cursore" convesso del segmento. */
+  .glass-pill, .playback-speed, .playback-dates, .soc-filters {
+    display:inline-flex; flex-wrap:wrap; align-items:center; gap:3px;
+    padding:3px; border-radius:999px; border:1px solid transparent;
+    background-color:var(--lg-pill-fill);
+    background-image:linear-gradient(var(--lg-pill-fill),var(--lg-pill-fill)), var(--lg-pill-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-pill), var(--lg-inset);
+    vertical-align:middle;
+  }
+  .playback-speed, .playback-dates { flex-wrap:nowrap; }
+  .glass-pill > button, .playback-speed button, .playback-dates button {
+    border-radius:999px; border-color:transparent; box-shadow:none;
+    background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  .glass-pill > button:hover, .playback-speed button:hover, .playback-dates button:hover {
+    background:var(--lg-pill-fill-active); color:var(--text); transform:none;
+  }
+  .glass-pill > button.active, .glass-pill > button[aria-pressed="true"],
+  .playback-speed button.active, .playback-dates button.active,
+  body.dark .playback-speed button.active,
+  body.dark .playback-dates button.active,
+  body.dark .playback-dates button.active:hover {
+    color:var(--accent); border-color:transparent;
+    background-color:var(--lg-pill-fill-active);
+    background-image:linear-gradient(var(--lg-pill-fill-active),var(--lg-pill-fill-active)), var(--lg-pill-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-pill), inset 0 1px 0 rgba(255,255,255,.9);
+    transform:none;
+  }
+  /* Di notte il cursore bianco al 18% lasciava il testo d'accento a 3,9:1:
+     sotto AA. Il segmento attivo usa una tinta calda d'accento, che riporta
+     il rapporto a 6,2:1 mantenendo il colore di stato. */
+  body.dark .glass-pill > button.active,
+  body.dark .glass-pill > button[aria-pressed="true"],
+  body.dark .playback-speed button.active,
+  body.dark .playback-dates button.active,
+  body.dark .playback-dates button.active:hover {
+    color:var(--accent);
+    background-color:rgba(255,154,77,.16);
+    background-image:none;
+    box-shadow:inset 0 0 0 1px var(--accent-line), inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  /* I chip degli allarmi restano pillole anche fuori dal breakpoint mobile,
+     ma conservano il riempimento d'accento quando sono attivi. */
+  .soc-chip { border-radius:999px; }
+  .soc-filters .soc-chip { background:transparent; border-color:transparent; box-shadow:none; }
+  .soc-filters .soc-chip.active {
+    background:var(--accent); color:var(--accent-ink);
+    border-color:transparent;
+    box-shadow:0 6px 16px var(--accent-line), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  @media (max-width:700px) {
+    .soc-filters { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+    .soc-filters::-webkit-scrollbar { display:none; }
+  }
+
+  /* Comandi rapidi: pillola a rilievo convesso, pressione che rientra nel
+     vetro invece di spostare il contenuto. */
+  .glass-button {
+    border-radius:999px; border:1px solid transparent;
+    background-color:var(--control);
+    background-image:linear-gradient(var(--control),var(--control)), var(--lg-pill-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-pill), inset 0 1px 0 rgba(255,255,255,.9);
+    backdrop-filter:blur(10px) saturate(140%);
+    -webkit-backdrop-filter:blur(10px) saturate(140%);
+    transition:transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+  }
+  .glass-button:hover {
+    background-color:var(--control-hover);
+    background-image:linear-gradient(var(--control-hover),var(--control-hover)), var(--lg-pill-rim);
+    transform:translateY(-1px);
+  }
+  .glass-button:active { transform:translateY(1px) scale(.985); box-shadow:var(--lg-inset); }
+  body.dark .glass-button {
+    background-color:var(--control);
+    background-image:linear-gradient(var(--control),var(--control)), var(--lg-pill-rim);
+  }
+  body.dark .glass-button:hover {
+    background-color:var(--control-hover);
+    background-image:linear-gradient(var(--control-hover),var(--control-hover)), var(--lg-pill-rim);
+  }
+
+  /* Gerarchia tipografica: il dato in contrasto pieno, l'etichetta su un solo
+     tono attenuato (--muted). Sulle tinte composte il tono resta 5,9:1 nel
+     tema giorno e 7,2:1 nel notte: nessun testo scende sotto AA introdotto
+     qui; non si usano opacità più basse per le etichette. */
+  .kpi .value, .glass-card .value, .glass-panel .value,
+  .playback-kpis strong, .playback-live strong { color:var(--text); font-weight:800; letter-spacing:-.02em; }
+  .kpi .label, .glass-card .label, .glass-panel .label, th,
+  .playback-kpis span, .playback-dates label, .side-group-title {
+    color:var(--muted);
+  }
+
+  /* Tabelle e viste amministrative: filo di luce sull'intestazione e angoli
+     arrotondati, senza toccare celle, bordi dei dati o larghezze. */
+  .panel table, .card table, .tab table, .glass-panel table {
+    border-radius:18px;
+    box-shadow:inset 0 0 0 1px var(--lg-highlight);
+  }
+  .tab table thead th:first-child { border-top-left-radius:14px; }
+  .tab table thead th:last-child { border-top-right-radius:14px; }
+
+  /* HUD della mappa: gruppo zoom verticale in vetro, con i due tasti divisi
+     da una linea sottile invece che dal bordo bianco di Leaflet. */
+  .leaflet-control-zoom.leaflet-bar {
+    border:1px solid transparent; border-radius:16px; overflow:hidden;
+    background-color:var(--lg-fill-float);
+    background-image:linear-gradient(var(--lg-fill-float),var(--lg-fill-float)), var(--lg-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-float), var(--lg-bevel);
+    backdrop-filter:var(--lg-blur);
+    -webkit-backdrop-filter:var(--lg-blur);
+  }
+  .leaflet-control-zoom.leaflet-bar a {
+    width:34px; height:34px; line-height:34px;
+    background:transparent; color:var(--text); font-weight:700;
+    border-bottom:1px solid var(--glass-line);
+  }
+  .leaflet-control-zoom.leaflet-bar a:last-child { border-bottom:0; }
+  .leaflet-control-zoom.leaflet-bar a:hover { background:var(--lg-fill-float-hover); }
+
+  /* Isole fluttuanti e palette: raggio più ampio, campo a pillola e tasto
+     di scelta rapida in vetro. */
+  .command-card { border-radius:28px; }
+  #command-input {
+    border-radius:999px; border-color:var(--glass-line);
+    background:var(--field); box-shadow:var(--lg-inset);
+  }
+  .command-kbd {
+    border-radius:999px; border:1px solid var(--glass-line);
+    background-color:var(--lg-pill-fill); color:var(--muted);
+    box-shadow:var(--lg-inset);
+  }
+  .map-search-panel { border-radius:999px; }
+  .map-search-panel input { border-radius:999px; }
+
+  /* Playback storico: barra fluttuante con traccia trasparente incassata e
+     cursore in vetro smussato; il riempimento d'accento è il progresso. */
+  .playback-slider {
+    height:9px; margin:15px 0 9px; border-radius:999px;
+    background-color:var(--lg-table-fill);
+    background-image:linear-gradient(90deg, var(--accent) var(--progress,0%), transparent var(--progress,0%));
+    box-shadow:var(--lg-inset);
+  }
+  .playback-slider::-webkit-slider-thumb {
+    -webkit-appearance:none; appearance:none; width:20px; height:20px;
+    border-radius:50%; border:2px solid var(--accent);
+    background:radial-gradient(circle at 34% 28%, #fff 0 40%, rgba(255,255,255,.74) 72%, rgba(255,255,255,.52) 100%);
+    box-shadow:0 3px 10px rgba(64,36,18,.28), inset 0 -2px 4px rgba(255,255,255,.55);
+  }
+  .playback-slider::-moz-range-thumb {
+    width:18px; height:18px; border-radius:50%; border:2px solid var(--accent);
+    background:radial-gradient(circle at 34% 28%, #fff 0 40%, rgba(255,255,255,.74) 72%, rgba(255,255,255,.52) 100%);
+    box-shadow:0 3px 10px rgba(64,36,18,.28), inset 0 -2px 4px rgba(255,255,255,.55);
+  }
+
+  /* Login e moduli: campi e comandi a pillola dentro le card di vetro. */
+  .card > input, .card .row > input { border-radius:999px; }
+  .card button { border-radius:999px; }
+
+  /* Motion ridotto: si spengono transizioni e pressioni, non le informazioni. */
+  @media (prefers-reduced-motion:reduce) {
+    .glass-panel, .glass-card, .glass-modal, .glass-button, .glass-pill,
+    .playback-speed button, .playback-dates button, .soc-chip {
+      transition:none !important;
+    }
+    .glass-button:hover, .glass-button:active { transform:none !important; }
+  }
+  /* Trasparenza ridotta: i nuovi componenti tornano opachi, con il bordo del
+     tema al posto del filo speculare. */
+  @media (prefers-reduced-transparency:reduce) {
+    .glass-panel, .glass-card, .glass-modal,
+    .glass-pill, .playback-speed, .playback-dates, .soc-filters {
+      background-color:var(--surface-flat) !important;
+      background-image:none !important;
+      border-color:var(--glass-line) !important;
+      box-shadow:var(--glass-shadow-soft) !important;
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+    }
+    .glass-pill > button.active, .glass-pill > button[aria-pressed="true"],
+    .playback-speed button.active, .playback-dates button.active {
+      background-color:var(--surface-flat-hover) !important;
+      background-image:none !important;
+    }
+    .leaflet-control-zoom.leaflet-bar {
+      background-color:var(--surface-flat) !important;
+      background-image:none !important;
+      border-color:var(--glass-line) !important;
+      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+    }
+    .playback-slider { box-shadow:none !important; }
+  }
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .glass-panel, .glass-card, .glass-modal {
+      background-color:var(--surface-solid);
+      background-image:none;
+      border-color:var(--glass-line);
+      box-shadow:var(--glass-shadow-soft);
+    }
+    .glass-pill, .playback-speed, .playback-dates, .soc-filters {
+      background-color:var(--surface-solid);
+      background-image:none;
+      border-color:var(--glass-line);
+    }
+  }
+
+  @media print {
+    .glass-panel, .glass-card, .glass-modal, .glass-pill {
+      background:#fff !important; background-image:none !important;
+      border-color:#dfe4ea !important; box-shadow:none !important;
+      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
     }
   }
   @media print {

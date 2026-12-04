@@ -121,10 +121,10 @@ PAGE = """<!DOCTYPE html>
   </div>
   <div class="topbar-right">
     <div class="quick-controls">
-      <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
-      <button class="tools-audio" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali">🔔 <span class="audio-label">Audio</span></button>
+      <button class="theme-toggle glass-button" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+      <button class="tools-audio glass-button" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali">🔔 <span class="audio-label">Audio</span></button>
     </div>
-    <button class="tools-toggle" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
+    <button class="tools-toggle glass-button" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
     <div class="tools-menu" id="tools-menu">
       <div class="token-group">
         <label class="sr-only" for="token">Token API</label>
@@ -162,13 +162,13 @@ PAGE = """<!DOCTYPE html>
   <section id="tab-dashboard" class="tab active" data-view="dashboard">
     <div class="tab-inner">
       <div class="kpis">
-        <div class="kpi"><div class="label">Mezzi</div><div class="value" id="kpi-fleet">0</div></div>
-        <div class="kpi"><div class="label">Online</div><div class="value" id="kpi-online" style="color:var(--ok)">0</div></div>
-        <div class="kpi"><div class="label">In movimento</div><div class="value" id="kpi-moving" style="color:var(--accent)">0</div></div>
-        <div class="kpi"><div class="label">Da abilitare</div><div class="value" id="kpi-pending" style="color:var(--warn)">0</div></div>
-        <div class="kpi"><div class="label">Motori in marcia</div><div class="value" id="kpi-engines" style="color:var(--ok)">0</div></div>
-        <div class="kpi"><div class="label">Blocchi attivi</div><div class="value" id="kpi-blocks" style="color:var(--accent)">0</div></div>
-        <div class="kpi"><div class="label">Allarmi aperti</div><div class="value" id="kpi-alerts" style="color:var(--bad)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Mezzi</div><div class="value" id="kpi-fleet">0</div></div>
+        <div class="kpi glass-card"><div class="label">Online</div><div class="value" id="kpi-online" style="color:var(--ok)">0</div></div>
+        <div class="kpi glass-card"><div class="label">In movimento</div><div class="value" id="kpi-moving" style="color:var(--accent)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Da abilitare</div><div class="value" id="kpi-pending" style="color:var(--warn)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Motori in marcia</div><div class="value" id="kpi-engines" style="color:var(--ok)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Blocchi attivi</div><div class="value" id="kpi-blocks" style="color:var(--accent)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Allarmi aperti</div><div class="value" id="kpi-alerts" style="color:var(--bad)">0</div></div>
       </div>
 
       <div class="panel" id="vertical-panel" style="display:none">
@@ -194,13 +194,13 @@ PAGE = """<!DOCTYPE html>
           </table></div>
         </div>
         <div class="kpis" style="margin-top:10px">
-          <div class="kpi"><div class="label">Mezzi</div><div class="value" id="v-fleet">0</div></div>
-          <div class="kpi"><div class="label">Online</div><div class="value" id="v-online" style="color:var(--ok)">0</div></div>
-          <div class="kpi"><div class="label">Km totali</div><div class="value" id="v-km">0</div></div>
-          <div class="kpi"><div class="label" id="v-moving-label">In movimento</div><div class="value" id="v-moving">0</div></div>
-          <div class="kpi"><div class="label">Tasso utilizzo</div><div class="value" id="v-util">0%</div></div>
-          <div class="kpi"><div class="label">Allarmi aperti</div><div class="value" id="v-alerts" style="color:var(--bad)">0</div></div>
-          <div class="kpi"><div class="label">Scadenze manutenzione</div><div class="value" id="v-due">0</div></div>
+          <div class="kpi glass-card"><div class="label">Mezzi</div><div class="value" id="v-fleet">0</div></div>
+          <div class="kpi glass-card"><div class="label">Online</div><div class="value" id="v-online" style="color:var(--ok)">0</div></div>
+          <div class="kpi glass-card"><div class="label">Km totali</div><div class="value" id="v-km">0</div></div>
+          <div class="kpi glass-card"><div class="label" id="v-moving-label">In movimento</div><div class="value" id="v-moving">0</div></div>
+          <div class="kpi glass-card"><div class="label">Tasso utilizzo</div><div class="value" id="v-util">0%</div></div>
+          <div class="kpi glass-card"><div class="label">Allarmi aperti</div><div class="value" id="v-alerts" style="color:var(--bad)">0</div></div>
+          <div class="kpi glass-card"><div class="label">Scadenze manutenzione</div><div class="value" id="v-due">0</div></div>
         </div>
       </div>
 
@@ -311,7 +311,7 @@ PAGE = """<!DOCTYPE html>
            aria-disabled="true" tabindex="-1">Street View</a>
         <span id="map-note" role="status">Marker GPS animati · ultimo record per tracker</span>
       </div>
-      <section class="map-glass playback-panel" id="playback-panel" aria-label="Player storico percorsi" hidden>
+      <section class="map-glass playback-panel glass-panel" id="playback-panel" aria-label="Player storico percorsi" hidden>
         <div class="playback-head">
           <div class="playback-ident">
             <span>Storico percorsi</span>
@@ -326,7 +326,7 @@ PAGE = """<!DOCTYPE html>
         </div>
         <div class="playback-main">
           <button id="pb-play" class="playback-play" onclick="togglePlayback()" aria-label="Avvia riproduzione">▶</button>
-          <div class="playback-speed" role="group" aria-label="Velocità di riproduzione">
+          <div class="playback-speed glass-pill" role="group" aria-label="Velocità di riproduzione">
             <button data-speed="1" class="active" onclick="setPlaybackSpeed(1)">1x</button>
             <button data-speed="2" onclick="setPlaybackSpeed(2)">2x</button>
             <button data-speed="5" onclick="setPlaybackSpeed(5)">5x</button>
@@ -340,7 +340,7 @@ PAGE = """<!DOCTYPE html>
         <input id="pb-slider" class="playback-slider" type="range" min="0" max="1000" step="1" value="0"
                aria-label="Posizione temporale" oninput="seekPlayback(this.value)">
         <div class="playback-foot">
-          <div class="playback-dates" role="group" aria-label="Giorno dello storico">
+          <div class="playback-dates glass-pill" role="group" aria-label="Giorno dello storico">
             <button data-range="today" class="active" onclick="setHistoryDate('today')">Oggi</button>
             <button data-range="yesterday" onclick="setHistoryDate('yesterday')">Ieri</button>
             <label>Data specifica <input id="pb-date" type="date" onchange="setHistoryDate('custom', this.value)"></label>
@@ -374,8 +374,8 @@ PAGE = """<!DOCTYPE html>
           </div>
         </div>
         <div class="row" style="margin-top:10px">
-          <div class="kpi"><div class="label">Tragitti</div><div class="value" id="activity-trips">0</div></div>
-          <div class="kpi"><div class="label">Soste</div><div class="value" id="activity-stops">0</div></div>
+          <div class="kpi glass-card"><div class="label">Tragitti</div><div class="value" id="activity-trips">0</div></div>
+          <div class="kpi glass-card"><div class="label">Soste</div><div class="value" id="activity-stops">0</div></div>
         </div>
         <div class="scroll" style="margin-top:10px"><table>
           <thead><tr><th>Tipo</th><th>Inizio</th><th>Fine</th><th>Durata</th>
@@ -416,10 +416,10 @@ PAGE = """<!DOCTYPE html>
           </div>
         </div>
         <div class="row" style="margin-top:10px">
-          <div class="kpi"><div class="label">Km</div><div class="value" id="fuel-km">0</div></div>
-          <div class="kpi"><div class="label">Litri stimati</div><div class="value" id="fuel-liters">0</div></div>
-          <div class="kpi"><div class="label">Costo</div><div class="value" id="fuel-cost">0</div></div>
-          <div class="kpi"><div class="label">Cali anomali</div><div class="value" id="fuel-drops">0</div></div>
+          <div class="kpi glass-card"><div class="label">Km</div><div class="value" id="fuel-km">0</div></div>
+          <div class="kpi glass-card"><div class="label">Litri stimati</div><div class="value" id="fuel-liters">0</div></div>
+          <div class="kpi glass-card"><div class="label">Costo</div><div class="value" id="fuel-cost">0</div></div>
+          <div class="kpi glass-card"><div class="label">Cali anomali</div><div class="value" id="fuel-drops">0</div></div>
         </div>
         <div class="scroll" style="margin-top:10px"><table>
           <thead><tr><th>Mezzo</th><th>Km</th><th>Consumo</th><th>Litri</th><th>Costo</th>
@@ -469,10 +469,10 @@ PAGE = """<!DOCTYPE html>
         </div>
       </div>
       <div class="kpis">
-        <div class="kpi"><div class="label">Km nel periodo</div><div class="value" id="esg-km">0</div></div>
-        <div class="kpi"><div class="label">Litri stimati</div><div class="value" id="esg-liters">0</div></div>
-        <div class="kpi"><div class="label">CO2 (kg)</div><div class="value" id="esg-co2" style="color:var(--warn)">0</div></div>
-        <div class="kpi"><div class="label">CO2 per km</div><div class="value" id="esg-perkm">0</div></div>
+        <div class="kpi glass-card"><div class="label">Km nel periodo</div><div class="value" id="esg-km">0</div></div>
+        <div class="kpi glass-card"><div class="label">Litri stimati</div><div class="value" id="esg-liters">0</div></div>
+        <div class="kpi glass-card"><div class="label">CO2 (kg)</div><div class="value" id="esg-co2" style="color:var(--warn)">0</div></div>
+        <div class="kpi glass-card"><div class="label">CO2 per km</div><div class="value" id="esg-perkm">0</div></div>
       </div>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
@@ -635,10 +635,10 @@ PAGE = """<!DOCTYPE html>
   <section id="tab-guida" class="tab">
     <div class="tab-inner">
       <div class="kpis">
-        <div class="kpi"><div class="label">Eventi 24h</div><div class="value" id="driving-events">0</div></div>
-        <div class="kpi"><div class="label">Accelerazioni</div><div class="value" id="driving-accel" style="color:var(--warn)">0</div></div>
-        <div class="kpi"><div class="label">Frenate</div><div class="value" id="driving-brake" style="color:var(--bad)">0</div></div>
-        <div class="kpi"><div class="label">Punteggio migliore</div><div class="value" id="driving-score">—</div></div>
+        <div class="kpi glass-card"><div class="label">Eventi 24h</div><div class="value" id="driving-events">0</div></div>
+        <div class="kpi glass-card"><div class="label">Accelerazioni</div><div class="value" id="driving-accel" style="color:var(--warn)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Frenate</div><div class="value" id="driving-brake" style="color:var(--bad)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Punteggio migliore</div><div class="value" id="driving-score">—</div></div>
       </div>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
@@ -670,9 +670,9 @@ PAGE = """<!DOCTYPE html>
   <section id="tab-safety" class="tab">
     <div class="tab-inner">
       <div class="kpis">
-        <div class="kpi"><div class="label">Controlli</div><div class="value" id="safety-total">0</div></div>
-        <div class="kpi"><div class="label">Conformi</div><div class="value" id="safety-ok" style="color:var(--ok)">0</div></div>
-        <div class="kpi"><div class="label">Non conformi</div><div class="value" id="safety-bad" style="color:var(--bad)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Controlli</div><div class="value" id="safety-total">0</div></div>
+        <div class="kpi glass-card"><div class="label">Conformi</div><div class="value" id="safety-ok" style="color:var(--ok)">0</div></div>
+        <div class="kpi glass-card"><div class="label">Non conformi</div><div class="value" id="safety-bad" style="color:var(--bad)">0</div></div>
       </div>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
@@ -799,7 +799,7 @@ PAGE = """<!DOCTYPE html>
             <button onclick="loadAlerts()">Aggiorna</button>
           </div>
         </div>
-        <div class="soc-filters" id="soc-filters" role="group" aria-label="Filtri rapidi allarmi">
+        <div class="soc-filters glass-pill" id="soc-filters" role="group" aria-label="Filtri rapidi allarmi">
           <button type="button" class="soc-chip active" data-soc-filter="all" aria-pressed="true"
                   onclick="setSocFilter('all')">Tutti <span class="soc-chip-count" data-soc-count="all">0</span></button>
           <button type="button" class="soc-chip" data-soc-filter="critical" aria-pressed="false"
@@ -1090,7 +1090,7 @@ PAGE = """<!DOCTYPE html>
 <div id="toast-stack" class="toast-stack" role="region" aria-label="Notifiche" aria-live="polite"></div>
 <div id="command-palette" class="command-palette" role="dialog" aria-modal="true"
      aria-labelledby="command-title" aria-hidden="true">
-  <div class="command-card" role="document">
+  <div class="command-card glass-modal" role="document">
     <div class="command-head">
       <span class="command-kbd" aria-hidden="true">⌘K</span>
       <h2 id="command-title" class="sr-only">Cerca un mezzo</h2>
@@ -1111,7 +1111,7 @@ PAGE = """<!DOCTYPE html>
   </div>
 </div>
 <div id="modal" class="modal">
-  <div class="modal-card">
+  <div class="modal-card glass-modal">
     <h3 id="modal-title"></h3>
     <div id="modal-body" class="sub"></div>
     <input id="modal-input" style="display:none;width:100%;margin-top:10px">
@@ -2738,26 +2738,41 @@ function chartScales(theme, maxTicks) {
   return { x: { ticks: ticks, grid: grid }, y: { ticks: { color: theme.tick }, grid: grid } };
 }
 
+// Sfumatura verticale per barre e riempimenti: parte dal colore d'accento e
+// scende verso il trasparente, cosi' i grafici restano vividi sul vetro in
+// entrambi i temi senza introdurre colori fuori dal marchio. La funzione e'
+// "scriptable": Chart.js la richiama a ogni disegno, quando chartArea esiste,
+// e riceve cosi' anche i ridimensionamenti e i cambi di tema.
+function chartFill(context, from, to) {
+  const chart = context.chart;
+  const area = chart && chart.chartArea;
+  if (!area || !chart.ctx) return from;
+  const gradient = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+  gradient.addColorStop(0, from);
+  gradient.addColorStop(1, to);
+  return gradient;
+}
+
 // Richiamata dall'evento dh:theme: un solo giro di update per tutti i grafici.
 function rethemeCharts() {
   if (typeof Chart === 'undefined') return;
   const theme = chartTheme();
   if (charts.km) {
-    charts.km.data.datasets[0].backgroundColor = theme.fill;
+    charts.km.data.datasets[0].backgroundColor = function (context) { return chartFill(context, theme.accent, theme.faint); };
     charts.km.options.scales = chartScales(theme);
     charts.km.update();
   }
   if (charts.speed) {
     const dataset = charts.speed.data.datasets[0];
     dataset.borderColor = theme.accent;
-    dataset.backgroundColor = theme.faint;
+    dataset.backgroundColor = function (context) { return chartFill(context, accentRgba(.4), accentRgba(0)); };
     dataset.pointBackgroundColor = theme.accent;
     charts.speed.options.plugins.legend.labels.color = theme.tick;
     charts.speed.options.scales = chartScales(theme, 6);
     charts.speed.update();
   }
   if (esgChart) {
-    esgChart.data.datasets[0].backgroundColor = theme.fill;
+    esgChart.data.datasets[0].backgroundColor = function (context) { return chartFill(context, theme.accent, theme.faint); };
     esgChart.data.datasets[0].hoverBackgroundColor = theme.accent;
     esgChart.options.plugins.legend.labels.color = theme.tick;
     esgChart.options.scales = chartScales(theme, 10);
@@ -2777,7 +2792,8 @@ async function renderCharts() {
     charts.km = new Chart(document.getElementById('kmChart'), {
       type: 'bar',
       data: { labels: kmLabels, datasets: [{ label: 'km', data: kmData,
-        backgroundColor: theme.fill, hoverBackgroundColor: theme.accent, borderRadius: 8 }] },
+        backgroundColor: function (context) { return chartFill(context, theme.accent, theme.faint); },
+        hoverBackgroundColor: theme.accent, borderRadius: 8 }] },
       options: { plugins: { legend: { display: false } },
         scales: chartScales(theme) }
     });
@@ -2798,7 +2814,8 @@ async function renderCharts() {
       charts.speed = new Chart(document.getElementById('speedChart'), {
         type: 'line',
         data: { labels: labels, datasets: [{ label: vehicleLabel(devices[0]), data: values,
-          borderColor: theme.accent, backgroundColor: theme.faint,
+          borderColor: theme.accent,
+          backgroundColor: function (context) { return chartFill(context, accentRgba(.4), accentRgba(0)); },
           pointBackgroundColor: theme.accent, fill: true, tension: .35 }] },
         options: { plugins: { legend: { labels: { color: theme.tick } } },
           scales: chartScales(theme, 6) }
@@ -3774,7 +3791,8 @@ async function loadEsg() {
       esgChart = new Chart(document.getElementById('esgChart'), {
         type: 'bar',
         data: { labels: labels, datasets: [{ label: 'CO2 kg', data: values,
-          backgroundColor: theme.fill, hoverBackgroundColor: theme.accent,
+          backgroundColor: function (context) { return chartFill(context, theme.accent, theme.faint); },
+          hoverBackgroundColor: theme.accent,
           borderRadius: 10, borderSkipped: false }] },
         options: { plugins: { legend: { labels: { color: theme.tick } } },
           scales: chartScales(theme, 10) }

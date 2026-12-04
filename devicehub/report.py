@@ -30,10 +30,10 @@ PAGE = """<!DOCTYPE html>
 
 <main>
   <section class="kpis">
-    <div class="kpi"><div class="label">Km</div><div class="value" id="kpi-km">0</div></div>
-    <div class="kpi"><div class="label">Litri stimati</div><div class="value" id="kpi-liters">0</div></div>
-    <div class="kpi"><div class="label">CO2 (kg)</div><div class="value" id="kpi-co2">0</div></div>
-    <div class="kpi"><div class="label">CO2 per km</div><div class="value" id="kpi-gkm">0</div></div>
+    <div class="kpi glass-card"><div class="label">Km</div><div class="value" id="kpi-km">0</div></div>
+    <div class="kpi glass-card"><div class="label">Litri stimati</div><div class="value" id="kpi-liters">0</div></div>
+    <div class="kpi glass-card"><div class="label">CO2 (kg)</div><div class="value" id="kpi-co2">0</div></div>
+    <div class="kpi glass-card"><div class="label">CO2 per km</div><div class="value" id="kpi-gkm">0</div></div>
   </section>
 
   <section class="panel">
@@ -149,7 +149,14 @@ function render(data) {
   new Chart(document.getElementById('dailyChart'), {
     type: 'bar',
     data: { labels: labels, datasets: [{ label: 'CO2 kg', data: values,
-      backgroundColor: 'rgba(14,116,144,.55)', borderRadius: 6 }] },
+      backgroundColor: function (context) {
+        const area = context.chart.chartArea;
+        if (!area) return 'rgba(14,116,144,.55)';
+        const gradient = context.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+        gradient.addColorStop(0, 'rgba(14,116,144,.9)');
+        gradient.addColorStop(1, 'rgba(14,116,144,.2)');
+        return gradient;
+      }, borderRadius: 6 }] },
     options: { plugins: { legend: { display: false } },
       scales: { x: { ticks: { color: '#5b6b7c', maxTicksLimit: 12 } },
                 y: { ticks: { color: '#5b6b7c' } } } }
