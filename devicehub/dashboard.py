@@ -11,7 +11,7 @@ import html
 import json
 
 from .config import Settings
-from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg
+from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg, with_glass_filter
 from .version import __version__
 
 PAGE = """<!DOCTYPE html>
@@ -6259,6 +6259,7 @@ window.addEventListener('load', function () {
 
 PAGE = PAGE.replace("</head>", "<style>" + DASHBOARD_CSS + "</style></head>")
 PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
+PAGE = with_glass_filter(PAGE)
 
 
 def _pending_tabs() -> str:

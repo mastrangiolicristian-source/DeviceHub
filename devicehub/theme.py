@@ -34,6 +34,21 @@ TOKENS = """
     --glass-blur-soft:blur(6px) saturate(110%);
     --glass-shadow:0 18px 44px rgba(64,36,18,.12), inset 0 1px 0 rgba(255,255,255,.9);
     --glass-shadow-soft:0 6px 18px rgba(64,36,18,.08);
+    /* Liquid Glass: tinta, spessore ottico e filtri del materiale unico.
+       La tinta resta abbastanza densa da tenere il testo sopra AA anche
+       quando dietro passa contenuto in scorrimento. */
+    --lg-fill:rgba(255,252,247,.5);
+    --lg-fill-hover:rgba(255,252,247,.64);
+    --lg-fill-float:rgba(255,252,247,.8);
+    --lg-fill-float-hover:rgba(255,252,247,.9);
+    --lg-rim:linear-gradient(140deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.3) 32%, rgba(180,80,26,.24) 62%, rgba(255,255,255,.62) 100%);
+    --lg-bevel:inset 0 1px 0 rgba(255,255,255,.98), inset 1.5px 0 0 rgba(255,255,255,.7), inset -1px 0 0 rgba(120,72,40,.12), inset 0 -1px 0 rgba(120,72,40,.2), inset 0 -18px 26px -22px rgba(64,36,18,.42);
+    --lg-shadow:0 18px 40px rgba(64,36,18,.12);
+    --lg-shadow-hover:0 24px 48px rgba(64,36,18,.16);
+    --lg-shadow-float:0 24px 52px rgba(64,36,18,.16);
+    --lg-table-fill:rgba(255,255,255,.26);
+    --lg-highlight:rgba(255,255,255,.9);
+    --lg-blur:blur(18px) saturate(145%);
   }
 """
 
@@ -64,6 +79,20 @@ function applyTheme(dark, persist) {
 }
 
 function toggleTheme() { applyTheme(!document.body.classList.contains('dark')); }
+
+// Vetro rifrattivo: la distorsione SVG (feDisplacementMap) nel backdrop la
+// disegna solo Chromium. Safari e Firefox convalidano la sintassi ma scartano
+// l'intera dichiarazione, blur compreso: qui la classe si accende solo quando
+// il filtro e' nel documento e il motore e' quello che lo rende davvero, cosi'
+// altrove resta il backdrop-filter: blur(18px) saturate(145%) di base.
+function initLiquidGlass() {
+  if (!document.getElementById('lg-refract')) return;
+  if (!window.CSS || !CSS.supports || !CSS.supports('-webkit-app-region', 'inherit')) return;
+  const ua = navigator.userAgent || '';
+  const chromium = /Chrome[/]|Chromium[/]|Edg[/]/.test(ua) && !/Firefox[/]|FxiOS[/]|OPR[/]|CriOS[/]|EdgiOS[/]/.test(ua);
+  if (!chromium) return;
+  document.documentElement.classList.add('lg-refract-ready');
+}
 
 // Conferma visiva dell'invio di un comando critico: 2 secondi di spunta.
 function triggerActionFeedback(button) {
@@ -199,6 +228,7 @@ function initCanvasBuild() {
 
 applyTheme(document.body.classList.contains('dark'), false);
 initRipple();
+initLiquidGlass();
 initCanvasBuild();
 """
 
@@ -482,6 +512,18 @@ BASE_CSS = TOKENS + """
     --glass-edge:rgba(255,190,130,.3);
     --glass-shadow:0 18px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
     --glass-shadow-soft:0 6px 18px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+    --lg-fill:rgba(32,35,44,.56);
+    --lg-fill-hover:rgba(44,48,58,.66);
+    --lg-fill-float:rgba(22,25,32,.82);
+    --lg-fill-float-hover:rgba(30,34,42,.86);
+    --lg-rim:linear-gradient(140deg, rgba(255,255,255,.32) 0%, rgba(255,255,255,.05) 34%, rgba(255,190,130,.26) 62%, rgba(255,255,255,.14) 100%);
+    --lg-bevel:inset 0 1px 0 rgba(255,255,255,.22), inset 1px 0 0 rgba(255,255,255,.1), inset -1px 0 0 rgba(0,0,0,.34), inset 0 -1px 0 rgba(0,0,0,.5), inset 0 -20px 30px -24px rgba(0,0,0,.7);
+    --lg-shadow:0 22px 48px rgba(0,0,0,.5);
+    --lg-shadow-hover:0 26px 54px rgba(0,0,0,.56);
+    --lg-shadow-float:0 26px 58px rgba(0,0,0,.58);
+    --lg-table-fill:rgba(255,255,255,.035);
+    --lg-highlight:rgba(255,255,255,.2);
+    --lg-blur:blur(18px) saturate(145%);
     background:radial-gradient(1100px 640px at 10% -12%, rgba(255,154,77,.08), transparent 62%),
                linear-gradient(160deg,#0E1016 0%,#14161E 55%,#090A0F 100%) fixed;
     background-color:#0E1016;
@@ -2441,6 +2483,183 @@ EXPIRED_CSS = BASE_CSS + """
   .card h1 { font-size:17px; margin:0 0 8px; }
   .card p { color:var(--muted); font-size:13px; margin:6px 0; }
 """
+
+
+# ===== Liquid Glass / rifrazione reale (Ciclo D) =====
+# Un solo materiale per card KPI, pannelli, pannelli laterali, tabelle e
+# superfici flottanti. Non tocca display, padding, posizionamento ne'
+# dimensioni: agisce solo su sfondo, bordo e filtri, quindi flexbox e grid
+# restano identici. Viene accodato a ogni foglio per vincere sui fondi
+# dichiarati nelle sezioni, che arrivano dopo BASE_CSS.
+LIQUID_GLASS_CSS = """
+  /* Tinta + filo di luce: il bordo resta di 1px, ma il colore arriva da un
+     gradiente in background-clip (padding-box per il riempimento, border-box
+     per il filo), cosi' lo spessore ottico non cambia il layout. */
+  .panel, .card, .kpi,
+  [data-view="dashboard"] .panel,
+  [data-view="dashboard"] .card,
+  [data-view="dashboard"] .kpi {
+    border-color:transparent;
+    background-color:var(--lg-fill);
+    background-image:linear-gradient(var(--lg-fill),var(--lg-fill)), var(--lg-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow), var(--lg-bevel);
+    backdrop-filter:var(--lg-blur);
+    -webkit-backdrop-filter:var(--lg-blur);
+  }
+  .panel:hover, .card:hover, .kpi:hover,
+  [data-view="dashboard"] .panel:hover,
+  [data-view="dashboard"] .card:hover,
+  [data-view="dashboard"] .kpi:hover {
+    background-color:var(--lg-fill-hover);
+    background-image:linear-gradient(var(--lg-fill-hover),var(--lg-fill-hover)), var(--lg-rim);
+    box-shadow:var(--lg-shadow-hover), var(--lg-bevel);
+  }
+  /* Superfici che fluttuano sopra contenuto arbitrario (sidebar, mappa,
+     dialoghi): tinta piu' densa per non perdere contrasto durante lo scroll. */
+  header, .topbar, .sidebar, .side-results, .map-glass,
+  .modal-card, .command-card, .playback-panel,
+  body.dark .sidebar, body.dark .command-card {
+    border-color:transparent;
+    background-color:var(--lg-fill-float);
+    background-image:linear-gradient(var(--lg-fill-float),var(--lg-fill-float)), var(--lg-rim);
+    background-origin:border-box;
+    background-clip:padding-box, border-box;
+    box-shadow:var(--lg-shadow-float), var(--lg-bevel);
+    backdrop-filter:var(--lg-blur);
+    -webkit-backdrop-filter:var(--lg-blur);
+  }
+  .map-glass:hover {
+    background-color:var(--lg-fill-float-hover);
+    background-image:linear-gradient(var(--lg-fill-float-hover),var(--lg-fill-float-hover)), var(--lg-rim);
+    box-shadow:var(--lg-shadow-float), var(--lg-bevel);
+  }
+  /* Tabelle principali: un velo di vetro sopra il pannello e il filo di luce
+     sulla prima riga di intestazione, senza toccare celle e bordi dei dati. */
+  .panel table, .card table, .tab table {
+    background-color:var(--lg-table-fill);
+    border-radius:14px;
+  }
+  .panel tr:first-child th, .card tr:first-child th, .tab tr:first-child th {
+    box-shadow:inset 0 1px 0 var(--lg-highlight);
+  }
+  /* Voce attiva della sidebar: la tinta dell'accento portava il testo a
+     4,4:1 sul vetro chiaro; una velatura piu' leggera riporta il rapporto
+     sopra AA senza cambiare colore al marchio. */
+  body:not(.dark) .side-nav button.active {
+    background:rgba(255,154,77,.12);
+    border-color:var(--accent-line);
+  }
+  /* Etichette di gruppo della sidebar: erano al 55% di opacita' (2,6:1 sul
+     vetro chiaro). Il 82% le porta a 4,75:1 giorno e 7,4:1 notte. */
+  .side-group-title { color:rgba(120,72,40,.82); }
+  body.dark .side-group-title { color:rgba(199,209,224,.78); }
+
+  /* Rifrazione: solo i motori che disegnano un filtro SVG nel backdrop.
+     Chromium accetta url() in backdrop-filter; Safari e Firefox convalidano
+     la sintassi ma scartano l'intera dichiarazione, blur compreso, quindi
+     l'extra e' confinato al motore che lo rende davvero. Il filtro SVG
+     (feDisplacementMap) e' inserito nella pagina; la classe di <html> e'
+     aggiunta dallo script solo quando il nodo esiste. */
+  @supports (-webkit-app-region: inherit) {
+    @media (prefers-reduced-motion:no-preference) {
+      @media (prefers-reduced-transparency:no-preference) {
+        html.lg-refract-ready header,
+        html.lg-refract-ready .topbar,
+        html.lg-refract-ready .sidebar,
+        html.lg-refract-ready .panel,
+        html.lg-refract-ready .map-glass,
+        html.lg-refract-ready .playback-panel,
+        html.lg-refract-ready .modal-card,
+        html.lg-refract-ready .command-card,
+        html.lg-refract-ready [data-view="dashboard"] .panel,
+        html.lg-refract-ready [data-view="dashboard"] .card {
+          backdrop-filter:blur(18px) saturate(145%) url(#lg-refract);
+          -webkit-backdrop-filter:blur(18px) saturate(145%) url(#lg-refract);
+        }
+      }
+    }
+  }
+
+  /* Senza backdrop-filter resta il materiale pieno, mai un buco trasparente. */
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    .panel, .card, .kpi, header, .topbar, .sidebar, .side-results, .map-glass,
+    .modal-card, .command-card, .playback-panel,
+    [data-view="dashboard"] .panel, [data-view="dashboard"] .card, [data-view="dashboard"] .kpi {
+      background-color:var(--surface-solid);
+      background-image:none;
+      border-color:var(--glass-line);
+      box-shadow:var(--glass-shadow-soft);
+    }
+  }
+  /* Trasparenza ridotta: il vetro torna opaco e il bordo ritrova la linea,
+     altrimenti il border-color trasparente del materiale lascerebbe l'orlo
+     senza contorno. */
+  @media (prefers-reduced-transparency:reduce) {
+    .panel, .card, .kpi, header, .topbar, .sidebar, .side-results, .map-glass,
+    .modal-card, .command-card, .playback-panel,
+    [data-view="dashboard"] .panel, [data-view="dashboard"] .card, [data-view="dashboard"] .kpi {
+      background-image:none !important;
+      border-color:var(--glass-line) !important;
+      box-shadow:var(--glass-shadow-soft) !important;
+    }
+    .panel:hover, .card:hover, .kpi:hover, .map-glass:hover,
+    [data-view="dashboard"] .panel:hover, [data-view="dashboard"] .card:hover, [data-view="dashboard"] .kpi:hover {
+      box-shadow:var(--glass-shadow-soft) !important;
+    }
+  }
+  @media print {
+    .panel, .card, .kpi, header, .topbar, .sidebar, .side-results, .map-glass,
+    .modal-card, .command-card, .playback-panel {
+      background-color:#fff !important;
+      background-image:none !important;
+      border-color:#dfe4ea !important;
+      box-shadow:none !important;
+      backdrop-filter:none !important;
+      -webkit-backdrop-filter:none !important;
+    }
+    .panel table, .card table, .tab table { background-color:transparent; }
+  }
+"""
+
+# Il materiale chiude ogni foglio: le sezioni dichiarano i propri fondi dopo
+# BASE_CSS, quindi va accodato a ciascuna costante gia' composta.
+BASE_CSS += LIQUID_GLASS_CSS
+DASHBOARD_CSS += LIQUID_GLASS_CSS
+LOGIN_CSS += LIQUID_GLASS_CSS
+REPORT_CSS += LIQUID_GLASS_CSS
+VERIFY_CSS += LIQUID_GLASS_CSS
+EXPIRED_CSS += LIQUID_GLASS_CSS
+
+# Filtro di rifrazione: turbolenza morbida che sposta il backdrop di pochi
+# pixel. scale basso = vetro spesso, non lente deformante; il testo davanti
+# resta nitido perche' backdrop-filter tocca solo cio' che sta dietro.
+GLASS_FILTER_SVG = (
+    '<svg class="lg-refract-defs" width="0" height="0" aria-hidden="true" '
+    'focusable="false">'
+    '<filter id="lg-refract" x="-10%" y="-10%" width="120%" height="120%" '
+    'color-interpolation-filters="sRGB">'
+    '<feTurbulence type="fractalNoise" baseFrequency="0.009 0.014" '
+    'numOctaves="2" seed="7" result="noise"/>'
+    '<feGaussianBlur in="noise" stdDeviation="1.2" result="soft"/>'
+    '<feDisplacementMap in="SourceGraphic" in2="soft" scale="6" '
+    'xChannelSelector="R" yChannelSelector="G"/>'
+    '</filter>'
+    '</svg>'
+)
+
+
+def with_glass_filter(page: str) -> str:
+    """Inserisce i defs del filtro di rifrazione subito dopo ``<body>``.
+
+    Il filtro deve esistere nel documento perche' ``backdrop-filter`` lo
+    referenzia per id; inserirlo qui evita un secondo giro di templating e
+    lascia il markup delle pagine invariato quando il vetro non e' attivo.
+    """
+    if "lg-refract-defs" in page:
+        return page
+    return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + GLASS_FILTER_SVG, page, count=1)
 
 
 _CUSTOM_BG_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
