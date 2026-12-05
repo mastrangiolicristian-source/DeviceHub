@@ -1461,7 +1461,6 @@ DASHBOARD_CSS = BASE_CSS + """
     .command-foot span:nth-child(2) { display:none; }
   }
   @media (prefers-reduced-motion:reduce) {
-    .command-card { animation:none; }
     .has-tooltip::before, .has-tooltip::after { transition:none; }
   }
 
@@ -1803,7 +1802,7 @@ DASHBOARD_CSS = BASE_CSS + """
   /* Comandi del disegno area sopra la dock, non dietro. */
   .map-draw-actions {
     position:absolute; left:50%; top:64px; transform:translateX(-50%);
-    animation:none; z-index:620; display:flex; align-items:center; gap:8px;
+    z-index:620; display:flex; align-items:center; gap:8px;
     width:max-content; max-width:calc(100% - 24px);
     padding:8px 10px; border-radius:14px;
   }
@@ -1914,7 +1913,7 @@ DASHBOARD_CSS = BASE_CSS + """
   .playback-panel {
     left:50%; bottom:20px; transform:translateX(-50%);
     width:min(820px, calc(100% - 120px)); padding:16px 18px 13px;
-    z-index:680; animation:none;
+    z-index:680;
     background:var(--surface);
     border:1px solid rgba(255,255,255,.6);
     border-top-color:rgba(255,255,255,.95);
