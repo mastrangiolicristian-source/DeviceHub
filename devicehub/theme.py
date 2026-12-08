@@ -2435,7 +2435,12 @@ DASHBOARD_CSS = BASE_CSS + """
     .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .kpi { padding:13px 14px; }
     .kpi .value { font-size:21px; }
-    .dock { bottom:8px; max-width:98vw; padding:6px 8px; }
+    /* Dock ancorato ai due bordi: nessun centraggio che possa spingerlo
+       fuori viewport; le sezioni scorrono dentro la barra. */
+    .dock {
+      left:8px; right:8px; transform:none; max-width:none;
+      bottom:8px; padding:6px 8px;
+    }
     .dock button { padding:6px 10px; font-size:11px; }
   }
   /* Telefono stretto (<=640px): mappa alta e comandi confinati ai bordi.
@@ -3110,8 +3115,16 @@ LIQUID_GLASS_CSS = """
     border-color:transparent;
     box-shadow:0 6px 16px var(--accent-line), inset 0 1px 0 rgba(255,255,255,.35);
   }
-  @media (max-width:700px) {
-    .soc-filters { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  /* Filtri allarmi: restano dentro la card anche quando i chip non ci
+     stanno, scorrendo in orizzontale nel proprio contenitore. Il display
+     flex vince sull'inline-flex della famiglia pillole, che altrimenti
+     prende la larghezza del contenuto e sfonda la viewport. */
+  @media (max-width:900px) {
+    .soc-filters {
+      display:flex; width:100%; max-width:100%; min-width:0;
+      flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain;
+      -webkit-overflow-scrolling:touch; scrollbar-width:none;
+    }
     .soc-filters::-webkit-scrollbar { display:none; }
   }
 

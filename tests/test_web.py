@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
@@ -38,6 +39,47 @@ def test_control_page_is_rendered(tmp_path):
     assert "__PUBLIC_HOST__" not in response.text
     assert "gps.test.it" in response.text
     assert "m2m.apn" in response.text
+
+
+def test_map_telemetry_bar(tmp_path):
+    """Barra inferiore della mappa: freccia, velocita', soglia, ricerca,
+    quattro filtri e pulsante Dettagli, senza id duplicati."""
+    client, _ = make_client(tmp_path)
+
+    html = client.get("/").text
+    bar = html.split('id="map-telemetry"')[1].split(
+        '<div class="map-glass map-controls">'
+    )[0]
+
+    assert 'aria-label="Telemetria del mezzo selezionato"' in bar
+    # Freccia di direzione, ruotata via JS sulla posa del mezzo.
+    assert 'id="mt-heading"' in bar
+    assert "<svg" in bar.split('id="mt-heading"')[1].split("</span>")[0]
+    # Velocita' e soglia della regola, nascosta finche' non arriva il dato.
+    assert 'id="mt-speed"' in bar
+    assert 'id="mt-limit" hidden' in bar
+    assert 'Soglia della regola di allarme velocità' in bar
+    # Ricerca con contatore.
+    assert 'id="map-search"' in bar
+    assert 'aria-label="Cerca mezzo"' in bar
+    assert 'id="map-device-count"' in bar
+    # Quattro filtri rapidi, tutti con stato accessibile.
+    for key in ("all", "moving", "stopped", "alarm"):
+        marker = 'data-filter="' + key + '"'
+        assert marker in bar
+        assert 'aria-pressed=' in bar.split(marker)[1].split(">")[0]
+    assert bar.count('data-filter=') == 4
+    # Su schermo stretto Dettagli apre la scheda del mezzo.
+    assert 'id="mt-details"' in bar
+    assert 'aria-controls="vehicle-card"' in bar
+    assert "function toggleMapDetails()" in html
+    # Le funzioni che tengono barra e marker sincronizzati.
+    assert "function renderMapTelemetry()" in html
+    assert "function setMapFilter(key)" in html
+
+    ids = re.findall(r'id="([A-Za-z0-9_-]+)"', html)
+    duplicates = {value for value in ids if ids.count(value) > 1}
+    assert duplicates == set()
 
 
 def test_dashboard_is_rendered(tmp_path):
