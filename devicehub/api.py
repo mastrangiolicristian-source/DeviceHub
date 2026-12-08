@@ -56,7 +56,18 @@ from .report import (
     render_token_page,
 )
 from .signing import fingerprint, load_or_create_private_key, public_pem, sign, verify
-from .store import MODULE_KEYS, MODULE_LABELS, TelemetryStore
+from .store import (
+    MODULE_KEYS,
+    MODULE_LABELS,
+    PACKAGE_LABELS,
+    TENANT_PACKAGE_IDS,
+    TENANT_PACKAGES,
+    TENANT_VERTICAL_IDS,
+    TENANT_VERTICALS,
+    VERTICAL_LABELS,
+    VERTICAL_MODULE_SUGGESTIONS,
+    TelemetryStore,
+)
 from .tracks import build_history, day_bounds
 from .track_export import gpx_bytes, kml_bytes
 from .verticals import VERTICAL_IDS, vertical_details
@@ -382,8 +393,8 @@ def create_app(
     def require_module_enabled(tenant: str, module_key: str) -> None:
         """403 quando il modulo opzionale non e' attivo per il cliente.
 
-        I moduli (tachigrafo, ESG, SOC) nascono spenti: finche' l'amministratore
-        della piattaforma non li attiva, le rotte del modulo rispondono 403.
+        I moduli opzionali nascono spenti: finche' l'amministratore della
+        piattaforma non li attiva, le rotte del modulo rispondono 403.
         """
         if module_key not in MODULE_KEYS:
             raise HTTPException(status_code=404, detail="modulo sconosciuto")
@@ -2494,45 +2505,86 @@ def create_app(
         if user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Solo amministratore")
         name = tenant_reference(tenant)
+        profile = store.tenant_profile(name)
         return {
             "tenant": name,
             "module_keys": list(MODULE_KEYS),
             "labels": dict(MODULE_LABELS),
             "modules": store.tenant_modules(name),
+            "profile": profile,
+            "verticals": [
+                {"id": key, "label": label} for key, label in TENANT_VERTICALS
+            ],
+            "packages": [
+                {"id": key, "label": label} for key, label in TENANT_PACKAGES
+            ],
+            "suggestions": {
+                key: list(value)
+                for key, value in VERTICAL_MODULE_SUGGESTIONS.items()
+            },
         }
 
     @app.put("/admin/tenants/{tenant}/modules")
     def write_tenant_modules(
         tenant: str, payload: dict, user: dict = Depends(current_user)
     ) -> dict:
-        """Attiva o disattiva i moduli; l'azione resta nell'audit."""
+        """Moduli, verticale e pacchetto del cliente; l'azione resta nell'audit.
+
+        Il corpo storico `{"esg": true}` (senza la chiave `modules`) resta
+        valido, cosi' i client gia' esistenti continuano a funzionare.
+        """
         if user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Solo amministratore")
         name = tenant_reference(tenant)
-        modules = payload.get("modules", payload)
-        if not isinstance(modules, dict) or not modules:
-            raise HTTPException(status_code=422, detail="moduli obbligatori")
+        has_profile = "vertical" in payload or "package" in payload
+        modules = payload.get("modules")
+        if modules is None and not has_profile:
+            modules = payload
         clean: dict[str, bool] = {}
-        for key, value in modules.items():
-            if key not in MODULE_KEYS:
-                continue
-            if not isinstance(value, bool):
-                raise HTTPException(
-                    status_code=422, detail=f"valore non booleano per {key}"
-                )
-            clean[key] = value
-        if not clean:
-            raise HTTPException(status_code=422, detail="nessun modulo valido")
-        updated = store.save_tenant_modules(
-            name, clean, updated_by=user["username"]
-        )
+        if modules is not None:
+            if not isinstance(modules, dict) or not modules:
+                raise HTTPException(status_code=422, detail="moduli obbligatori")
+            for key, value in modules.items():
+                if key not in MODULE_KEYS:
+                    continue
+                if not isinstance(value, bool):
+                    raise HTTPException(
+                        status_code=422, detail=f"valore non booleano per {key}"
+                    )
+                clean[key] = value
+            if not clean:
+                raise HTTPException(status_code=422, detail="nessun modulo valido")
+        vertical = None
+        if "vertical" in payload:
+            vertical = str(payload.get("vertical") or "").strip()
+            if vertical not in TENANT_VERTICAL_IDS:
+                raise HTTPException(status_code=422, detail="verticale non valido")
+        package = None
+        if "package" in payload:
+            package = str(payload.get("package") or "").strip()
+            if package not in TENANT_PACKAGE_IDS:
+                raise HTTPException(status_code=422, detail="pacchetto non valido")
+        updated = store.tenant_modules(name)
+        if clean:
+            updated = store.save_tenant_modules(
+                name, clean, updated_by=user["username"]
+            )
+        profile = store.tenant_profile(name)
+        if has_profile:
+            profile = store.save_tenant_profile(
+                name, vertical=vertical, package=package,
+                updated_by=user["username"],
+            )
+        detail = [
+            f"{key}={'on' if value else 'off'}" for key, value in clean.items()
+        ]
+        if has_profile:
+            detail.append(
+                "verticale=" + (profile["vertical"] or "-")
+                + " pacchetto=" + (profile["package"] or "-")
+            )
         store.record_admin_action(
-            user["username"],
-            "tenant_modules",
-            name,
-            ", ".join(
-                f"{key}={'on' if value else 'off'}" for key, value in clean.items()
-            ),
+            user["username"], "tenant_modules", name, ", ".join(detail)
         )
         return {
             "status": "success",
@@ -2540,6 +2592,17 @@ def create_app(
             "module_keys": list(MODULE_KEYS),
             "labels": dict(MODULE_LABELS),
             "modules": updated,
+            "profile": profile,
+            "verticals": [
+                {"id": key, "label": label} for key, label in TENANT_VERTICALS
+            ],
+            "packages": [
+                {"id": key, "label": label} for key, label in TENANT_PACKAGES
+            ],
+            "suggestions": {
+                key: list(value)
+                for key, value in VERTICAL_MODULE_SUGGESTIONS.items()
+            },
         }
 
     @app.get("/admin/module-requests")
@@ -2599,11 +2662,17 @@ def create_app(
     def read_my_modules(user: dict = Depends(current_user)) -> dict:
         """Moduli del cliente dell'utente, con le richieste ancora aperte."""
         tenant = tenant_module_key(user)
+        profile = store.tenant_profile(tenant) if tenant else {
+            "tenant": None, "vertical": None, "package": None,
+        }
         return {
             "tenant": tenant or None,
             "module_keys": list(MODULE_KEYS),
             "labels": dict(MODULE_LABELS),
             "modules": store.tenant_modules(tenant),
+            "profile": profile,
+            "vertical_label": VERTICAL_LABELS.get(profile["vertical"] or ""),
+            "package_label": PACKAGE_LABELS.get(profile["package"] or ""),
             "requests": store.module_requests(tenant=tenant, status="pending", limit=20)
             if tenant
             else [],

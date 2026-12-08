@@ -137,20 +137,37 @@ API** dell'ultima richiesta (in millisecondi) e **porta TCP** configurata,
 oltre allo stato della rete del browser. Le stesse informazioni restano
 nell'etichetta accessibile per gli screen reader.
 
-### Moduli opzionali per cliente (tachigrafo, ESG, SOC)
+### Moduli opzionali per cliente (sei moduli)
 
-Tachigrafo, Report ESG e Centro SOC sono moduli a parte: ogni cliente parte
-con i tre moduli **spenti** e li riceve solo quando l'amministratore della
-piattaforma li attiva. Le chiavi ammesse sono `tachigrafo`, `esg` e `soc`;
-non serve nessuna variabile d'ambiente nuova.
+Tachigrafo, Report ESG, Centro SOC, Video, Rifornimenti e Sicurezza sono
+moduli a parte: ogni cliente parte con i sei moduli **spenti** e li riceve
+solo quando l'amministratore della piattaforma li attiva. La manutenzione
+ordinaria resta nel pacchetto base inclusivo. Le chiavi ammesse sono
+`tachigrafo`, `esg`, `soc`, `video`, `rifornimenti` e `sicurezza`; non serve
+nessuna variabile d'ambiente nuova.
 
-- `GET /my/modules` restituisce i moduli del cliente dell'utente e le richieste
-  ancora aperte; `POST /my/modules/request` registra una richiesta che nasce
-  sempre `pending`. Il cliente non puo' attivare un modulo da solo.
-- `GET /admin/tenants/{tenant}/modules` legge lo stato (il `{tenant}` accetta
-  il nome del cliente o il suo id); `PUT` con `{"modules": {"esg": true}}`
-  cambia solo i moduli indicati e scrive l'azione in `admin_audit`, con autore,
-  cliente e valori.
+- `GET /my/modules` restituisce i moduli del cliente dell'utente, il profilo
+  (`vertical`, `package` con le etichette leggibili) e le richieste ancora
+  aperte; `POST /my/modules/request` registra una richiesta che nasce sempre
+  `pending`. Il cliente non puo' attivare un modulo da solo.
+- `GET /admin/tenants/{tenant}/modules` legge moduli e profilo (il `{tenant}`
+  accetta il nome del cliente o il suo id) e restituisce anche gli elenchi
+  `verticals` / `packages` e le `suggestions` di moduli per verticale. `PUT`
+  accetta `{"modules": {"video": true}, "vertical": "bus_passeggeri",
+  "package": "pro"}`: moduli e profilo si possono aggiornare anche
+  separatamente, e il vecchio corpo `{"esg": true}` resta valido. Ogni
+  modifica scrive `tenant_modules` in `admin_audit` con autore, cliente,
+  moduli e, se presenti, verticale e pacchetto.
+- **Verticale e pacchetto del cliente**: verticali `trasporto_pesante`
+  (Trasporti pesanti), `bus_passeggeri` (Bus e passeggeri), `furgoni_consegne`
+  (Furgoni e consegne), `mezzi_opera` (Mezzi d'opera), `auto_aziendali` (Auto
+  aziendali), `altro` (Altro); pacchetti `start`, `pro`, `enterprise`,
+  `su_misura`. Restano separati dalla soluzione tecnica (connettivita' e mappe)
+  della scheda Soluzioni, che mostra comunque verticale e pacchetto attivi.
+- **Pre-selezione guidata**: nella scheda cliente, scelto il verticale il
+  pannello admin pre-spunta i moduli consigliati (per esempio tachigrafo e
+  rifornimenti per Trasporti pesanti, video e sicurezza per Bus e passeggeri);
+  ogni spunta resta modificabile prima di salvare.
 - `GET /admin/module-requests` elenca le richieste di tutti i clienti, con
   filtro `status=pending` e `limit`; `POST /admin/module-requests/{id}/decision`
   con `{"status": "approved"}` o `{"status": "rejected"}` chiude la richiesta,
@@ -165,9 +182,11 @@ non serve nessuna variabile d'ambiente nuova.
   L'amministratore della piattaforma passa sempre. Nella dashboard la scheda
   ESG mostra "Modulo ESG non attivo" con il rimando alla scheda Soluzioni,
   invece dell'errore grezzo.
-- Le tabelle `tenant_modules` e `tenant_module_requests` sono nuove e separate:
-  un database esistente le riceve all'avvio senza toccare `tenants`, `users`,
-  `vehicles`, `positions` e `alerts`.
+- Le tabelle `tenant_modules`, `tenant_module_requests` e `tenant_profiles`
+  sono nuove e separate: un database esistente le riceve all'avvio senza
+  toccare `tenants`, `users`, `vehicles`, `positions` e `alerts`. I moduli
+  aggiunti dopo (video, rifornimenti, sicurezza) risultano spenti finche' non
+  vengono configurati.
 
 ## Verifica offline degli snapshot
 

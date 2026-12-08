@@ -1,8 +1,10 @@
-"""Moduli opzionali per cliente: tachigrafo, ESG e SOC.
+"""Moduli opzionali per cliente: tachigrafo, ESG, SOC, video, rifornimenti e
+sicurezza, con verticale e pacchetto del contratto.
 
 Copre il ciclo completo: default spento, richiesta del cliente, attivazione
-dell'amministratore, audit, sblocco delle rotte del modulo e 403 per chi non
-puo' attivare i moduli da solo.
+dell'amministratore, audit, sblocco delle rotte del modulo, 403 per chi non
+puo' attivare i moduli da solo, pre-selezione per verticale e salvataggio
+del profilo cliente.
 """
 
 from __future__ import annotations
@@ -25,7 +27,23 @@ from devicehub.store import (
     set_tenant_modules,
 )
 
-OFF = {"tachigrafo": False, "esg": False, "soc": False}
+OFF = {
+    "tachigrafo": False,
+    "esg": False,
+    "soc": False,
+    "video": False,
+    "rifornimenti": False,
+    "sicurezza": False,
+}
+
+ALL_MODULES = [
+    "tachigrafo",
+    "esg",
+    "soc",
+    "video",
+    "rifornimenti",
+    "sicurezza",
+]
 
 
 def test_tenant_modules_lifecycle():
@@ -35,17 +53,17 @@ def test_tenant_modules_lifecycle():
 
     # 1. Default: tutti i moduli opzionali sono disattivi
     initial = get_tenant_modules(conn, "ClienteAlpha")
-    assert initial == {"tachigrafo": False, "esg": False, "soc": False}
+    assert initial == OFF
 
-    # 2. Il cliente invia una richiesta per tachigrafo ed esg
+    # 2. Il cliente invia una richiesta per tutti e sei i moduli
     req = create_module_request(
         conn,
         tenant="ClienteAlpha",
         requested_by="admin_alpha",
-        requested_modules=["tachigrafo", "esg", "modulo_inesistente"],
+        requested_modules=ALL_MODULES + ["modulo_inesistente"],
         notes="Richiesta attivazione da contratto",
     )
-    assert req["modules"] == ["tachigrafo", "esg"]
+    assert req["modules"] == ALL_MODULES
     assert req["status"] == "pending"
 
     requests = list_module_requests(conn, tenant="ClienteAlpha")
@@ -62,7 +80,7 @@ def test_tenant_modules_lifecycle():
         modules={"esg": True, "soc": True},
         updated_by="superadmin",
     )
-    assert updated == {"tachigrafo": False, "esg": True, "soc": True}
+    assert updated == {**OFF, "esg": True, "soc": True}
 
     # 4. Disattivazione successiva di un modulo
     updated_after = set_tenant_modules(
@@ -71,7 +89,7 @@ def test_tenant_modules_lifecycle():
         modules={"soc": False},
         updated_by="superadmin",
     )
-    assert updated_after == {"tachigrafo": False, "esg": True, "soc": False}
+    assert updated_after == {**OFF, "esg": True}
 
     # Lo stato di una richiesta si chiude senza toccare i moduli.
     assert set_module_request_status(conn, req["id"], "approved") is True
@@ -156,7 +174,7 @@ def test_module_flow_through_api(tmp_path):
         json={"modules": {"esg": True}},
     )
     assert saved.status_code == 200
-    assert saved.json()["modules"] == {"tachigrafo": False, "esg": True, "soc": False}
+    assert saved.json()["modules"] == {**OFF, "esg": True}
 
     # L'attivazione finisce nell'audit amministrativo.
     actions = admin.get("/audit/admin").json()["actions"]
@@ -254,7 +272,10 @@ def test_module_request_decision(tmp_path):
 
     requested = alfa.post(
         "/my/modules/request",
-        json={"modules": ["tachigrafo", "soc"], "notes": "serve il tachigrafo"},
+        json={
+            "modules": ["tachigrafo", "soc", "video", "sicurezza"],
+            "notes": "serve il tachigrafo",
+        },
     ).json()
     # ESG attivato a mano: l'approvazione deve aggiungere solo i moduli richiesti.
     admin.put(
@@ -269,7 +290,14 @@ def test_module_request_decision(tmp_path):
     assert approved.status_code == 200
     body = approved.json()
     assert body["request"]["status"] == "approved"
-    assert body["modules"] == {"tachigrafo": True, "esg": True, "soc": True}
+    assert body["modules"] == {
+        **OFF,
+        "tachigrafo": True,
+        "esg": True,
+        "soc": True,
+        "video": True,
+        "sicurezza": True,
+    }
     assert store.tenant_modules("ClienteAlpha")["tachigrafo"] is True
     assert alfa.get("/my/modules").json()["modules"]["soc"] is True
 
@@ -359,3 +387,100 @@ def test_module_request_duplicates(tmp_path):
     assert alfa.post(
         "/my/modules/request", json={"modules": ["tachigrafo"]}
     ).status_code == 201
+
+
+def test_tenant_profile_vertical_and_package(tmp_path):
+    """Verticale e pacchetto salvati per cliente, con pre-selezione moduli."""
+    client, store = build(tmp_path)
+    seed(store)
+    admin = TestClient(client.app)
+    alfa = TestClient(client.app)
+    login(admin, "admin", "password-admin-1")
+    login(alfa, "alfa", "password-alfa-1")
+
+    state = admin.get("/admin/tenants/ClienteAlpha/modules").json()
+    assert state["profile"] == {
+        "tenant": "ClienteAlpha", "vertical": None, "package": None,
+    }
+    assert [item["id"] for item in state["verticals"]] == [
+        "trasporto_pesante",
+        "bus_passeggeri",
+        "furgoni_consegne",
+        "mezzi_opera",
+        "auto_aziendali",
+        "altro",
+    ]
+    assert [item["id"] for item in state["packages"]] == [
+        "start", "pro", "enterprise", "su_misura",
+    ]
+    # Pre-selezione guidata lato admin: i consigli sono solo un punto di partenza.
+    assert state["suggestions"]["trasporto_pesante"] == [
+        "tachigrafo", "rifornimenti",
+    ]
+    assert state["suggestions"]["bus_passeggeri"] == ["video", "sicurezza"]
+    assert state["suggestions"]["altro"] == []
+
+    # Salvataggio congiunto: moduli, verticale e pacchetto.
+    saved = admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={
+            "modules": {
+                "tachigrafo": True, "video": True, "rifornimenti": True,
+            },
+            "vertical": "trasporto_pesante",
+            "package": "pro",
+        },
+    )
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["modules"] == {
+        **OFF, "tachigrafo": True, "video": True, "rifornimenti": True,
+    }
+    assert body["profile"]["vertical"] == "trasporto_pesante"
+    assert body["profile"]["package"] == "pro"
+    assert store.tenant_profile("ClienteAlpha") == {
+        "tenant": "ClienteAlpha",
+        "vertical": "trasporto_pesante",
+        "package": "pro",
+    }
+
+    # La scelta finisce nell'audit insieme ai moduli.
+    actions = admin.get("/audit/admin").json()["actions"]
+    assert actions[0]["action"] == "tenant_modules"
+    assert "verticale=trasporto_pesante" in actions[0]["detail"]
+    assert "pacchetto=pro" in actions[0]["detail"]
+
+    # Il cliente vede il profilo nella scheda Soluzioni.
+    mine = alfa.get("/my/modules").json()
+    assert mine["profile"]["vertical"] == "trasporto_pesante"
+    assert mine["profile"]["package"] == "pro"
+    assert mine["vertical_label"] == "Trasporti pesanti"
+    assert mine["package_label"] == "Pro"
+    assert mine["module_keys"] == ALL_MODULES
+
+    # Solo il pacchetto cambia, senza toccare i moduli gia' attivi.
+    profile_only = admin.put(
+        "/admin/tenants/ClienteAlpha/modules", json={"package": "enterprise"}
+    )
+    assert profile_only.status_code == 200
+    assert profile_only.json()["profile"]["vertical"] == "trasporto_pesante"
+    assert profile_only.json()["profile"]["package"] == "enterprise"
+    assert profile_only.json()["modules"]["tachigrafo"] is True
+
+    # Valori fuori elenco rifiutati senza cambiare nulla.
+    assert admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"vertical": "settore_inventato"},
+    ).status_code == 422
+    assert admin.put(
+        "/admin/tenants/ClienteAlpha/modules", json={"package": "gold"}
+    ).status_code == 422
+    assert store.tenant_profile("ClienteAlpha")["package"] == "enterprise"
+
+    # Retrocompatibile: il vecchio corpo senza la chiave "modules".
+    legacy = admin.put(
+        "/admin/tenants/ClienteAlpha/modules", json={"esg": True}
+    )
+    assert legacy.status_code == 200
+    assert legacy.json()["modules"]["esg"] is True
+    assert legacy.json()["profile"]["package"] == "enterprise"

@@ -678,11 +678,15 @@ PAGE = """<!DOCTYPE html>
       </div>
       <div class="panel">
         <h2>Moduli opzionali</h2>
+        <div class="sub" id="my-contract" style="margin-top:6px">Verticale e pacchetto non ancora configurati.</div>
         <div class="sub" id="my-modules-status" style="margin-top:6px">Lettura dei moduli in corso.</div>
         <div class="row" style="margin-top:10px" id="my-modules-form">
           <label class="sub"><input type="checkbox" id="req-tachigrafo"> tachigrafo</label>
           <label class="sub"><input type="checkbox" id="req-esg"> report ESG</label>
           <label class="sub"><input type="checkbox" id="req-soc"> centro SOC</label>
+          <label class="sub"><input type="checkbox" id="req-video"> video</label>
+          <label class="sub"><input type="checkbox" id="req-rifornimenti"> rifornimenti</label>
+          <label class="sub"><input type="checkbox" id="req-sicurezza"> sicurezza</label>
           <input id="req-notes" placeholder="nota per l'amministratore (facoltativa)" style="width:260px">
           <button class="ok" onclick="requestModules()">Invia richiesta</button>
         </div>
@@ -1105,15 +1109,25 @@ PAGE = """<!DOCTYPE html>
         <div class="row" style="margin-top:10px">
           <select id="module-tenant" onchange="loadTenantModules()"
                   aria-label="Cliente dei moduli"></select>
-          <label class="sub"><input type="checkbox" id="module-tachigrafo"> tachigrafo</label>
-          <label class="sub"><input type="checkbox" id="module-esg"> esg</label>
-          <label class="sub"><input type="checkbox" id="module-soc"> soc</label>
-          <button class="ok" onclick="saveTenantModules()">Salva moduli</button>
+          <select id="module-vertical" onchange="applyModuleSuggestions()"
+                  aria-label="Verticale del cliente"></select>
+          <select id="module-package" aria-label="Pacchetto del cliente"></select>
+        </div>
+        <div class="row" style="margin-top:8px" id="module-checks">
+          <label class="sub"><input type="checkbox" id="module-tachigrafo" data-module="tachigrafo"> tachigrafo</label>
+          <label class="sub"><input type="checkbox" id="module-esg" data-module="esg"> report ESG</label>
+          <label class="sub"><input type="checkbox" id="module-soc" data-module="soc"> centro SOC</label>
+          <label class="sub"><input type="checkbox" id="module-video" data-module="video"> video</label>
+          <label class="sub"><input type="checkbox" id="module-rifornimenti" data-module="rifornimenti"> rifornimenti</label>
+          <label class="sub"><input type="checkbox" id="module-sicurezza" data-module="sicurezza"> sicurezza</label>
+          <button class="ok" onclick="saveTenantModules()">Salva cliente</button>
         </div>
         <div class="sub" style="margin-top:8px">
           I moduli sono spenti finche' non vengono attivati qui: il cliente puo'
-          solo inviare una richiesta. Ogni modifica resta nell'audit
-          amministrativo con autore e momento.
+          solo inviare una richiesta. La manutenzione ordinaria resta nel
+          pacchetto base. Scegliendo un verticale vengono pre-spuntati i moduli
+          consigliati per quel settore, ma restano modificabili prima di salvare.
+          Ogni modifica resta nell'audit amministrativo con autore e momento.
         </div>
         <div class="scroll" style="margin-top:10px"><table>
           <thead><tr><th>Cliente</th><th>Richiesto da</th><th>Moduli</th>
@@ -4302,6 +4316,29 @@ async function loadModuleAdmin() {
   }
 }
 
+let moduleSuggestions = {};
+
+function fillModuleSelect(select, items, placeholder) {
+  if (!select || select.options.length > 1) return;
+  select.textContent = '';
+  select.appendChild(el('option', { value: '', text: placeholder }));
+  items.forEach(function (item) {
+    select.appendChild(el('option', { value: item.id, text: item.label }));
+  });
+}
+
+// Pre-selezione guidata: scegliendo il verticale si spuntano i moduli
+// consigliati per quel settore. Le altre spunte restano come sono, cosi'
+// l'amministratore puo' correggerle prima di salvare.
+function applyModuleSuggestions() {
+  const select = document.getElementById('module-vertical');
+  if (!select) return;
+  (moduleSuggestions[select.value] || []).forEach(function (key) {
+    const box = document.getElementById('module-' + key);
+    if (box) box.checked = true;
+  });
+}
+
 async function loadTenantModules() {
   const name = document.getElementById('module-tenant').value;
   if (!name) return;
@@ -4309,11 +4346,20 @@ async function loadTenantModules() {
     const payload = await (await api(
       '/admin/tenants/' + encodeURIComponent(name) + '/modules'
     )).json();
-    ['tachigrafo', 'esg', 'soc'].forEach(function (key) {
-      document.getElementById('module-' + key).checked = !!payload.modules[key];
+    moduleSuggestions = payload.suggestions || {};
+    const profile = payload.profile || {};
+    const vertical = document.getElementById('module-vertical');
+    const pack = document.getElementById('module-package');
+    fillModuleSelect(vertical, payload.verticals || [], 'Verticale (non impostato)');
+    fillModuleSelect(pack, payload.packages || [], 'Pacchetto (non impostato)');
+    if (vertical) vertical.value = profile.vertical || '';
+    if (pack) pack.value = profile.package || '';
+    (payload.module_keys || []).forEach(function (key) {
+      const box = document.getElementById('module-' + key);
+      if (box) box.checked = !!payload.modules[key];
     });
   } catch (error) {
-    toast('Moduli del cliente: ' + error.message, 'bad');
+    toast('Scheda cliente: ' + error.message, 'bad');
   }
 }
 
@@ -4321,15 +4367,21 @@ async function saveTenantModules() {
   const name = document.getElementById('module-tenant').value;
   if (!name) { toast('Scegli un cliente', 'bad'); return; }
   const modules = {};
-  ['tachigrafo', 'esg', 'soc'].forEach(function (key) {
-    modules[key] = document.getElementById('module-' + key).checked;
+  document.querySelectorAll('#module-checks input[data-module]').forEach(function (box) {
+    modules[box.getAttribute('data-module')] = box.checked;
   });
+  const vertical = document.getElementById('module-vertical');
+  const pack = document.getElementById('module-package');
+  const payload = { modules: modules };
+  if (vertical && vertical.value) payload.vertical = vertical.value;
+  if (pack && pack.value) payload.package = pack.value;
   try {
     await api('/admin/tenants/' + encodeURIComponent(name) + '/modules', {
-      method: 'PUT', body: JSON.stringify({ modules: modules })
+      method: 'PUT', body: JSON.stringify(payload)
     });
-    toast('Moduli di ' + name + ' aggiornati', 'okv');
+    toast('Scheda di ' + name + ' aggiornata', 'okv');
     loadModuleRequests();
+    loadAdminActions();
   } catch (error) {
     toast('Moduli: ' + error.message, 'bad');
   }
@@ -5895,6 +5947,16 @@ async function loadMyModules() {
     const labels = payload.labels || {};
     const keys = payload.module_keys || [];
     const nameOf = function (key) { return labels[key] || key; };
+    const profile = payload.profile || {};
+    const contract = document.getElementById('my-contract');
+    if (contract) {
+      const verticalLabel = payload.vertical_label;
+      const packageLabel = payload.package_label;
+      contract.textContent = (verticalLabel || packageLabel)
+        ? 'Contratto · Verticale: ' + (verticalLabel || 'non configurato') +
+          ' · Pacchetto: ' + (packageLabel || 'non configurato')
+        : 'Contratto: verticale e pacchetto non ancora configurati.';
+    }
     const active = keys.filter(function (key) { return payload.modules[key]; });
     const inactive = keys.filter(function (key) { return !payload.modules[key]; });
     const parts = [];
@@ -5947,7 +6009,8 @@ function renderMyModuleRequests(requests) {
 
 async function requestModules() {
   const modules = [];
-  ['tachigrafo', 'esg', 'soc'].forEach(function (key) {
+  ['tachigrafo', 'esg', 'soc', 'video', 'rifornimenti', 'sicurezza']
+    .forEach(function (key) {
     const box = document.getElementById('req-' + key);
     if (box && box.checked && !box.disabled) modules.push(key);
   });

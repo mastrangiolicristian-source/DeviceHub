@@ -2261,6 +2261,24 @@ class TelemetryStore:
                 conn, tenant, modules, updated_by=updated_by
             )
 
+    def tenant_profile(self, tenant: str) -> dict:
+        """Verticale e pacchetto del cliente (None se non configurati)."""
+        with self._session() as conn:
+            return get_tenant_profile(conn, tenant)
+
+    def save_tenant_profile(
+        self,
+        tenant: str,
+        vertical: str | None = None,
+        package: str | None = None,
+        updated_by: str | None = None,
+    ) -> dict:
+        with self._session() as conn:
+            return set_tenant_profile(
+                conn, tenant, vertical=vertical, package=package,
+                updated_by=updated_by,
+            )
+
     def add_module_request(
         self,
         tenant: str,
@@ -3039,18 +3057,66 @@ class TelemetryStore:
 
 # --- moduli opzionali per cliente -------------------------------------------
 #
-# Tachigrafo, ESG e SOC sono moduli a parte: ogni cliente parte con tutti i
-# moduli spenti e li riceve solo quando l'amministratore della piattaforma li
-# attiva. Le tabelle sono indipendenti da quelle esistenti, quindi un database
-# creato da una versione precedente continua a funzionare: le tabelle mancanti
-# vengono aggiunte all'avvio.
+# Tachigrafo, ESG, SOC, video, rifornimenti e sicurezza sono moduli a parte:
+# ogni cliente parte con tutti i moduli spenti e li riceve solo quando
+# l'amministratore della piattaforma li attiva. La manutenzione ordinaria resta
+# nel pacchetto base inclusivo. Le tabelle sono indipendenti da quelle
+# esistenti, quindi un database creato da una versione precedente continua a
+# funzionare: le tabelle mancanti vengono aggiunte all'avvio e i moduli nuovi
+# risultano spenti finche' non vengono configurati.
 
-MODULE_KEYS = ("tachigrafo", "esg", "soc")
+OPTIONAL_MODULES = (
+    "tachigrafo",
+    "esg",
+    "soc",
+    "video",
+    "rifornimenti",
+    "sicurezza",
+)
+
+# Nome storico usato dal resto del codice e dai database gia' esistenti.
+MODULE_KEYS = OPTIONAL_MODULES
 
 MODULE_LABELS = {
     "tachigrafo": "Tachigrafo",
     "esg": "Report ESG",
     "soc": "Centro SOC",
+    "video": "Video",
+    "rifornimenti": "Rifornimenti",
+    "sicurezza": "Sicurezza",
+}
+
+# Verticale e pacchetto del contratto cliente. Sono campi separati dalla
+# soluzione tecnica (connettivita' e mappe) scelta nella scheda Soluzioni.
+TENANT_VERTICALS = (
+    ("trasporto_pesante", "Trasporti pesanti"),
+    ("bus_passeggeri", "Bus e passeggeri"),
+    ("furgoni_consegne", "Furgoni e consegne"),
+    ("mezzi_opera", "Mezzi d'opera"),
+    ("auto_aziendali", "Auto aziendali"),
+    ("altro", "Altro"),
+)
+TENANT_VERTICAL_IDS = tuple(item[0] for item in TENANT_VERTICALS)
+VERTICAL_LABELS = dict(TENANT_VERTICALS)
+
+TENANT_PACKAGES = (
+    ("start", "Start"),
+    ("pro", "Pro"),
+    ("enterprise", "Enterprise"),
+    ("su_misura", "Su misura"),
+)
+TENANT_PACKAGE_IDS = tuple(item[0] for item in TENANT_PACKAGES)
+PACKAGE_LABELS = dict(TENANT_PACKAGES)
+
+# Pre-selezione guidata nella scheda cliente: sono solo un punto di partenza,
+# l'amministratore puo' cambiare ogni spunta prima di salvare.
+VERTICAL_MODULE_SUGGESTIONS = {
+    "trasporto_pesante": ["tachigrafo", "rifornimenti"],
+    "bus_passeggeri": ["video", "sicurezza"],
+    "furgoni_consegne": ["rifornimenti", "sicurezza"],
+    "mezzi_opera": ["sicurezza", "rifornimenti"],
+    "auto_aziendali": ["soc", "sicurezza"],
+    "altro": [],
 }
 
 MODULE_REQUEST_STATUSES = ("pending", "approved", "rejected")
@@ -3077,6 +3143,14 @@ CREATE TABLE IF NOT EXISTS tenant_module_requests (
 
 CREATE INDEX IF NOT EXISTS idx_module_requests_tenant
     ON tenant_module_requests (tenant, id DESC);
+
+CREATE TABLE IF NOT EXISTS tenant_profiles (
+    tenant     TEXT PRIMARY KEY,
+    vertical   TEXT,
+    package    TEXT,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT
+);
 """
 
 
@@ -3128,6 +3202,44 @@ def set_tenant_modules(
         )
     conn.commit()
     return get_tenant_modules(conn, tenant)
+
+
+def get_tenant_profile(conn: sqlite3.Connection, tenant: str) -> dict:
+    """Verticale e pacchetto del cliente; None se mai configurati."""
+    row = conn.execute(
+        "SELECT tenant, vertical, package FROM tenant_profiles WHERE tenant = ?",
+        (str(tenant),),
+    ).fetchone()
+    return {
+        "tenant": str(tenant),
+        "vertical": row["vertical"] if row else None,
+        "package": row["package"] if row else None,
+    }
+
+
+def set_tenant_profile(
+    conn: sqlite3.Connection,
+    tenant: str,
+    vertical: str | None = None,
+    package: str | None = None,
+    updated_by: str | None = None,
+) -> dict:
+    """Salva i soli campi indicati, lasciando invariato il resto."""
+    current = get_tenant_profile(conn, tenant)
+    next_vertical = current["vertical"] if vertical is None else vertical
+    next_package = current["package"] if package is None else package
+    conn.execute(
+        "INSERT INTO tenant_profiles (tenant, vertical, package, updated_at,"
+        " updated_by) VALUES (?, ?, ?, ?, ?)"
+        " ON CONFLICT(tenant) DO UPDATE SET"
+        " vertical = excluded.vertical,"
+        " package = excluded.package,"
+        " updated_at = excluded.updated_at,"
+        " updated_by = excluded.updated_by",
+        (str(tenant), next_vertical, next_package, _utcnow(), updated_by),
+    )
+    conn.commit()
+    return get_tenant_profile(conn, tenant)
 
 
 def _module_request_view(row: sqlite3.Row) -> dict:
