@@ -2271,12 +2271,13 @@ class TelemetryStore:
         tenant: str,
         vertical: str | None = None,
         package: str | None = None,
+        vehicle_types: list[str] | None = None,
         updated_by: str | None = None,
     ) -> dict:
         with self._session() as conn:
             return set_tenant_profile(
                 conn, tenant, vertical=vertical, package=package,
-                updated_by=updated_by,
+                vehicle_types=vehicle_types, updated_by=updated_by,
             )
 
     def add_module_request(
@@ -3108,6 +3109,18 @@ TENANT_PACKAGES = (
 TENANT_PACKAGE_IDS = tuple(item[0] for item in TENANT_PACKAGES)
 PACKAGE_LABELS = dict(TENANT_PACKAGES)
 
+# Tipologie di mezzi posseduti dall'impresa: selezione multipla nel profilo.
+VEHICLE_TYPES = (
+    ("mezzi_pesanti", "Mezzi pesanti"),
+    ("furgoni", "Furgoni"),
+    ("imbarcazioni", "Barche / Imbarcazioni"),
+    ("bus_passeggeri", "Bus / Trasporto persone"),
+    ("macchine_operatrici", "Macchine operatrici / Movimento terra"),
+    ("auto_moto_altro", "Auto / Moto / Altro"),
+)
+VEHICLE_TYPE_IDS = tuple(item[0] for item in VEHICLE_TYPES)
+VEHICLE_TYPE_LABELS = dict(VEHICLE_TYPES)
+
 # Pre-selezione guidata nella scheda cliente: sono solo un punto di partenza,
 # l'amministratore puo' cambiare ogni spunta prima di salvare.
 VERTICAL_MODULE_SUGGESTIONS = {
@@ -3145,11 +3158,12 @@ CREATE INDEX IF NOT EXISTS idx_module_requests_tenant
     ON tenant_module_requests (tenant, id DESC);
 
 CREATE TABLE IF NOT EXISTS tenant_profiles (
-    tenant     TEXT PRIMARY KEY,
-    vertical   TEXT,
-    package    TEXT,
-    updated_at TEXT NOT NULL,
-    updated_by TEXT
+    tenant        TEXT PRIMARY KEY,
+    vertical      TEXT,
+    package       TEXT,
+    vehicle_types TEXT NOT NULL DEFAULT '[]',
+    updated_at    TEXT NOT NULL,
+    updated_by    TEXT
 );
 """
 
@@ -3157,6 +3171,15 @@ CREATE TABLE IF NOT EXISTS tenant_profiles (
 def init_module_tables(conn: sqlite3.Connection) -> None:
     """Crea le tabelle dei moduli se mancano (idempotente)."""
     conn.executescript(MODULE_SCHEMA)
+    # I database creati prima delle tipologie di mezzi ricevono la colonna qui.
+    columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tenant_profiles)")
+    }
+    if "vehicle_types" not in columns:
+        conn.execute(
+            "ALTER TABLE tenant_profiles"
+            " ADD COLUMN vehicle_types TEXT NOT NULL DEFAULT '[]'"
+        )
     conn.commit()
 
 
@@ -3204,16 +3227,36 @@ def set_tenant_modules(
     return get_tenant_modules(conn, tenant)
 
 
+def normalize_vehicle_types(values) -> list[str]:
+    """Tipologie valide, senza duplicati e nell'ordine ricevuto."""
+    kinds: list[str] = []
+    for value in values or []:
+        key = str(value or "").strip().lower()
+        if key in VEHICLE_TYPE_IDS and key not in kinds:
+            kinds.append(key)
+    return kinds
+
+
 def get_tenant_profile(conn: sqlite3.Connection, tenant: str) -> dict:
-    """Verticale e pacchetto del cliente; None se mai configurati."""
+    """Verticale, pacchetto e mezzi del cliente; None se mai configurati."""
     row = conn.execute(
-        "SELECT tenant, vertical, package FROM tenant_profiles WHERE tenant = ?",
+        "SELECT tenant, vertical, package, vehicle_types FROM tenant_profiles"
+        " WHERE tenant = ?",
         (str(tenant),),
     ).fetchone()
+    stored: list = []
+    if row is not None:
+        try:
+            parsed = json.loads(row["vehicle_types"] or "[]")
+        except (TypeError, ValueError):
+            parsed = []
+        if isinstance(parsed, list):
+            stored = parsed
     return {
         "tenant": str(tenant),
         "vertical": row["vertical"] if row else None,
         "package": row["package"] if row else None,
+        "vehicle_types": normalize_vehicle_types(stored),
     }
 
 
@@ -3222,21 +3265,30 @@ def set_tenant_profile(
     tenant: str,
     vertical: str | None = None,
     package: str | None = None,
+    vehicle_types: list[str] | None = None,
     updated_by: str | None = None,
 ) -> dict:
     """Salva i soli campi indicati, lasciando invariato il resto."""
     current = get_tenant_profile(conn, tenant)
     next_vertical = current["vertical"] if vertical is None else vertical
     next_package = current["package"] if package is None else package
+    next_vehicles = (
+        current["vehicle_types"] if vehicle_types is None
+        else normalize_vehicle_types(vehicle_types)
+    )
     conn.execute(
-        "INSERT INTO tenant_profiles (tenant, vertical, package, updated_at,"
-        " updated_by) VALUES (?, ?, ?, ?, ?)"
+        "INSERT INTO tenant_profiles (tenant, vertical, package, vehicle_types,"
+        " updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(tenant) DO UPDATE SET"
         " vertical = excluded.vertical,"
         " package = excluded.package,"
+        " vehicle_types = excluded.vehicle_types,"
         " updated_at = excluded.updated_at,"
         " updated_by = excluded.updated_by",
-        (str(tenant), next_vertical, next_package, _utcnow(), updated_by),
+        (
+            str(tenant), next_vertical, next_package,
+            json.dumps(next_vehicles), _utcnow(), updated_by,
+        ),
     )
     conn.commit()
     return get_tenant_profile(conn, tenant)

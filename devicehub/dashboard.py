@@ -678,7 +678,8 @@ PAGE = """<!DOCTYPE html>
       </div>
       <div class="panel">
         <h2>Moduli opzionali</h2>
-        <div class="sub" id="my-contract" style="margin-top:6px">Verticale e pacchetto non ancora configurati.</div>
+        <div class="sub" id="my-contract" style="margin-top:6px">Contratto: verticale e pacchetto non ancora configurati.</div>
+        <div class="sub" id="my-vehicle-types" style="margin-top:4px">Mezzi posseduti: non indicati.</div>
         <div class="sub" id="my-modules-status" style="margin-top:6px">Lettura dei moduli in corso.</div>
         <div class="row" style="margin-top:10px" id="my-modules-form">
           <label class="sub"><input type="checkbox" id="req-tachigrafo"> tachigrafo</label>
@@ -1121,6 +1122,14 @@ PAGE = """<!DOCTYPE html>
           <label class="sub"><input type="checkbox" id="module-rifornimenti" data-module="rifornimenti"> rifornimenti</label>
           <label class="sub"><input type="checkbox" id="module-sicurezza" data-module="sicurezza"> sicurezza</label>
           <button class="ok" onclick="saveTenantModules()">Salva cliente</button>
+        </div>
+        <div class="row" style="margin-top:8px" id="vehicle-checks">
+          <label class="sub"><input type="checkbox" id="vehicle-mezzi_pesanti" data-vehicle="mezzi_pesanti"> mezzi pesanti</label>
+          <label class="sub"><input type="checkbox" id="vehicle-furgoni" data-vehicle="furgoni"> furgoni</label>
+          <label class="sub"><input type="checkbox" id="vehicle-imbarcazioni" data-vehicle="imbarcazioni"> barche / imbarcazioni</label>
+          <label class="sub"><input type="checkbox" id="vehicle-bus_passeggeri" data-vehicle="bus_passeggeri"> bus / trasporto persone</label>
+          <label class="sub"><input type="checkbox" id="vehicle-macchine_operatrici" data-vehicle="macchine_operatrici"> macchine operatrici / movimento terra</label>
+          <label class="sub"><input type="checkbox" id="vehicle-auto_moto_altro" data-vehicle="auto_moto_altro"> auto / moto / altro</label>
         </div>
         <div class="sub" style="margin-top:8px">
           I moduli sono spenti finche' non vengono attivati qui: il cliente puo'
@@ -4358,6 +4367,10 @@ async function loadTenantModules() {
       const box = document.getElementById('module-' + key);
       if (box) box.checked = !!payload.modules[key];
     });
+    document.querySelectorAll('#vehicle-checks input[data-vehicle]').forEach(function (box) {
+      box.checked = (profile.vehicle_types || [])
+        .indexOf(box.getAttribute('data-vehicle')) !== -1;
+    });
   } catch (error) {
     toast('Scheda cliente: ' + error.message, 'bad');
   }
@@ -4372,7 +4385,11 @@ async function saveTenantModules() {
   });
   const vertical = document.getElementById('module-vertical');
   const pack = document.getElementById('module-package');
-  const payload = { modules: modules };
+  const vehicleTypes = [];
+  document.querySelectorAll('#vehicle-checks input[data-vehicle]').forEach(function (box) {
+    if (box.checked) vehicleTypes.push(box.getAttribute('data-vehicle'));
+  });
+  const payload = { modules: modules, vehicle_types: vehicleTypes };
   if (vertical && vertical.value) payload.vertical = vertical.value;
   if (pack && pack.value) payload.package = pack.value;
   try {
@@ -5956,6 +5973,12 @@ async function loadMyModules() {
         ? 'Contratto · Verticale: ' + (verticalLabel || 'non configurato') +
           ' · Pacchetto: ' + (packageLabel || 'non configurato')
         : 'Contratto: verticale e pacchetto non ancora configurati.';
+    }
+    const vehicleLine = document.getElementById('my-vehicle-types');
+    if (vehicleLine) {
+      const kinds = payload.vehicle_type_labels || [];
+      vehicleLine.textContent = 'Mezzi posseduti: '
+        + (kinds.length ? kinds.join(', ') : 'non indicati') + '.';
     }
     const active = keys.filter(function (key) { return payload.modules[key]; });
     const inactive = keys.filter(function (key) { return !payload.modules[key]; });

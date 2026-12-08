@@ -62,7 +62,10 @@ from .store import (
     PACKAGE_LABELS,
     TENANT_PACKAGE_IDS,
     TENANT_PACKAGES,
+    VEHICLE_TYPES,
     TENANT_VERTICAL_IDS,
+    VEHICLE_TYPE_IDS,
+    VEHICLE_TYPE_LABELS,
     TENANT_VERTICALS,
     VERTICAL_LABELS,
     VERTICAL_MODULE_SUGGESTIONS,
@@ -2518,6 +2521,9 @@ def create_app(
             "packages": [
                 {"id": key, "label": label} for key, label in TENANT_PACKAGES
             ],
+            "vehicle_type_options": [
+                {"id": key, "label": label} for key, label in VEHICLE_TYPES
+            ],
             "suggestions": {
                 key: list(value)
                 for key, value in VERTICAL_MODULE_SUGGESTIONS.items()
@@ -2528,7 +2534,7 @@ def create_app(
     def write_tenant_modules(
         tenant: str, payload: dict, user: dict = Depends(current_user)
     ) -> dict:
-        """Moduli, verticale e pacchetto del cliente; l'azione resta nell'audit.
+        """Moduli, profilo e mezzi del cliente; l'azione resta nell'audit.
 
         Il corpo storico `{"esg": true}` (senza la chiave `modules`) resta
         valido, cosi' i client gia' esistenti continuano a funzionare.
@@ -2536,7 +2542,10 @@ def create_app(
         if user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Solo amministratore")
         name = tenant_reference(tenant)
-        has_profile = "vertical" in payload or "package" in payload
+        has_profile = (
+            "vertical" in payload or "package" in payload
+            or "vehicle_types" in payload
+        )
         modules = payload.get("modules")
         if modules is None and not has_profile:
             modules = payload
@@ -2564,6 +2573,22 @@ def create_app(
             package = str(payload.get("package") or "").strip()
             if package not in TENANT_PACKAGE_IDS:
                 raise HTTPException(status_code=422, detail="pacchetto non valido")
+        vehicle_types = None
+        if "vehicle_types" in payload:
+            raw_vehicles = payload.get("vehicle_types")
+            if not isinstance(raw_vehicles, list):
+                raise HTTPException(
+                    status_code=422, detail="vehicle_types deve essere una lista"
+                )
+            vehicle_types = []
+            for value in raw_vehicles:
+                key = str(value or "").strip().lower()
+                if key not in VEHICLE_TYPE_IDS:
+                    raise HTTPException(
+                        status_code=422, detail="tipologia di mezzo non valida"
+                    )
+                if key not in vehicle_types:
+                    vehicle_types.append(key)
         updated = store.tenant_modules(name)
         if clean:
             updated = store.save_tenant_modules(
@@ -2573,7 +2598,7 @@ def create_app(
         if has_profile:
             profile = store.save_tenant_profile(
                 name, vertical=vertical, package=package,
-                updated_by=user["username"],
+                vehicle_types=vehicle_types, updated_by=user["username"],
             )
         detail = [
             f"{key}={'on' if value else 'off'}" for key, value in clean.items()
@@ -2582,6 +2607,7 @@ def create_app(
             detail.append(
                 "verticale=" + (profile["vertical"] or "-")
                 + " pacchetto=" + (profile["package"] or "-")
+                + " mezzi=" + (",".join(profile["vehicle_types"]) or "-")
             )
         store.record_admin_action(
             user["username"], "tenant_modules", name, ", ".join(detail)
@@ -2598,6 +2624,9 @@ def create_app(
             ],
             "packages": [
                 {"id": key, "label": label} for key, label in TENANT_PACKAGES
+            ],
+            "vehicle_type_options": [
+                {"id": key, "label": label} for key, label in VEHICLE_TYPES
             ],
             "suggestions": {
                 key: list(value)
@@ -2664,6 +2693,7 @@ def create_app(
         tenant = tenant_module_key(user)
         profile = store.tenant_profile(tenant) if tenant else {
             "tenant": None, "vertical": None, "package": None,
+            "vehicle_types": [],
         }
         return {
             "tenant": tenant or None,
@@ -2673,6 +2703,9 @@ def create_app(
             "profile": profile,
             "vertical_label": VERTICAL_LABELS.get(profile["vertical"] or ""),
             "package_label": PACKAGE_LABELS.get(profile["package"] or ""),
+            "vehicle_type_labels": [
+                VEHICLE_TYPE_LABELS[key] for key in profile["vehicle_types"]
+            ],
             "requests": store.module_requests(tenant=tenant, status="pending", limit=20)
             if tenant
             else [],

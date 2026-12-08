@@ -152,18 +152,26 @@ nessuna variabile d'ambiente nuova.
   `pending`. Il cliente non puo' attivare un modulo da solo.
 - `GET /admin/tenants/{tenant}/modules` legge moduli e profilo (il `{tenant}`
   accetta il nome del cliente o il suo id) e restituisce anche gli elenchi
-  `verticals` / `packages` e le `suggestions` di moduli per verticale. `PUT`
-  accetta `{"modules": {"video": true}, "vertical": "bus_passeggeri",
-  "package": "pro"}`: moduli e profilo si possono aggiornare anche
+  `verticals` / `packages` / `vehicle_type_options` e le `suggestions` di
+  moduli per verticale. `PUT` accetta `{"modules": {"video": true},
+  "vertical": "bus_passeggeri", "package": "pro", "vehicle_types":
+  ["bus_passeggeri"]}`: moduli e profilo si possono aggiornare anche
   separatamente, e il vecchio corpo `{"esg": true}` resta valido. Ogni
   modifica scrive `tenant_modules` in `admin_audit` con autore, cliente,
-  moduli e, se presenti, verticale e pacchetto.
+  moduli e, se presenti, verticale, pacchetto e mezzi posseduti.
 - **Verticale e pacchetto del cliente**: verticali `trasporto_pesante`
   (Trasporti pesanti), `bus_passeggeri` (Bus e passeggeri), `furgoni_consegne`
   (Furgoni e consegne), `mezzi_opera` (Mezzi d'opera), `auto_aziendali` (Auto
   aziendali), `altro` (Altro); pacchetti `start`, `pro`, `enterprise`,
   `su_misura`. Restano separati dalla soluzione tecnica (connettivita' e mappe)
   della scheda Soluzioni, che mostra comunque verticale e pacchetto attivi.
+- **Mezzi posseduti dall'impresa**: selezione multipla nel profilo, separata
+  dai moduli e dalla tabella `tenants`: `mezzi_pesanti` (Mezzi pesanti),
+  `furgoni` (Furgoni), `imbarcazioni` (Barche / Imbarcazioni), `bus_passeggeri`
+  (Bus / Trasporto persone), `macchine_operatrici` (Macchine operatrici /
+  Movimento terra), `auto_moto_altro` (Auto / Moto / Altro). Valori fuori
+  elenco rispondono 422; una lista vuota toglie tutte le tipologie. La scheda
+  Soluzioni del cliente mostra il riepilogo "Mezzi posseduti".
 - **Pre-selezione guidata**: nella scheda cliente, scelto il verticale il
   pannello admin pre-spunta i moduli consigliati (per esempio tachigrafo e
   rifornimenti per Trasporti pesanti, video e sicurezza per Bus e passeggeri);
@@ -243,7 +251,7 @@ risponde `"auth": "open"`): serve a installare o provare in locale.
 | GET | `/my/modules` | moduli opzionali del cliente e richieste aperte |
 | POST | `/my/modules/request` | richiesta di attivazione, nasce `pending` (body: `modules`, `notes`) |
 | GET | `/admin/tenants/{tenant}/modules` | stato dei moduli del cliente (admin) |
-| PUT | `/admin/tenants/{tenant}/modules` | attiva/disattiva `tachigrafo`, `esg`, `soc` con audit (admin; body `{"modules": {...}}`) |
+| PUT | `/admin/tenants/{tenant}/modules` | moduli, verticale, pacchetto e mezzi con audit (admin; body `{"modules": {...}, "vehicle_types": [...]}`) |
 | GET | `/admin/module-requests` | richieste dei clienti, filtro `status` (admin) |
 | POST | `/admin/module-requests/{id}/decision` | approva (`approved`, attiva i moduli) o rifiuta (`rejected`) con audit (admin) |
 | PATCH | `/devices/{imei}` | modifica targa, modello e nota del mezzo (admin o manager) |

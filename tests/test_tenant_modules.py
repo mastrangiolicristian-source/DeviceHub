@@ -1,5 +1,5 @@
 """Moduli opzionali per cliente: tachigrafo, ESG, SOC, video, rifornimenti e
-sicurezza, con verticale e pacchetto del contratto.
+sicurezza, con verticale, pacchetto e mezzi posseduti dall'impresa.
 
 Copre il ciclo completo: default spento, richiesta del cliente, attivazione
 dell'amministratore, audit, sblocco delle rotte del modulo, 403 per chi non
@@ -21,6 +21,7 @@ from devicehub.store import (
     TelemetryStore,
     create_module_request,
     get_tenant_modules,
+    get_tenant_profile,
     init_module_tables,
     list_module_requests,
     set_module_request_status,
@@ -390,7 +391,7 @@ def test_module_request_duplicates(tmp_path):
 
 
 def test_tenant_profile_vertical_and_package(tmp_path):
-    """Verticale e pacchetto salvati per cliente, con pre-selezione moduli."""
+    """Verticale, pacchetto e mezzi per cliente, con pre-selezione moduli."""
     client, store = build(tmp_path)
     seed(store)
     admin = TestClient(client.app)
@@ -401,6 +402,7 @@ def test_tenant_profile_vertical_and_package(tmp_path):
     state = admin.get("/admin/tenants/ClienteAlpha/modules").json()
     assert state["profile"] == {
         "tenant": "ClienteAlpha", "vertical": None, "package": None,
+        "vehicle_types": [],
     }
     assert [item["id"] for item in state["verticals"]] == [
         "trasporto_pesante",
@@ -412,6 +414,14 @@ def test_tenant_profile_vertical_and_package(tmp_path):
     ]
     assert [item["id"] for item in state["packages"]] == [
         "start", "pro", "enterprise", "su_misura",
+    ]
+    assert [item["id"] for item in state["vehicle_type_options"]] == [
+        "mezzi_pesanti",
+        "furgoni",
+        "imbarcazioni",
+        "bus_passeggeri",
+        "macchine_operatrici",
+        "auto_moto_altro",
     ]
     # Pre-selezione guidata lato admin: i consigli sono solo un punto di partenza.
     assert state["suggestions"]["trasporto_pesante"] == [
@@ -429,6 +439,7 @@ def test_tenant_profile_vertical_and_package(tmp_path):
             },
             "vertical": "trasporto_pesante",
             "package": "pro",
+            "vehicle_types": ["mezzi_pesanti", "furgoni", "mezzi_pesanti"],
         },
     )
     assert saved.status_code == 200
@@ -442,6 +453,7 @@ def test_tenant_profile_vertical_and_package(tmp_path):
         "tenant": "ClienteAlpha",
         "vertical": "trasporto_pesante",
         "package": "pro",
+        "vehicle_types": ["mezzi_pesanti", "furgoni"],
     }
 
     # La scelta finisce nell'audit insieme ai moduli.
@@ -449,6 +461,7 @@ def test_tenant_profile_vertical_and_package(tmp_path):
     assert actions[0]["action"] == "tenant_modules"
     assert "verticale=trasporto_pesante" in actions[0]["detail"]
     assert "pacchetto=pro" in actions[0]["detail"]
+    assert "mezzi=mezzi_pesanti,furgoni" in actions[0]["detail"]
 
     # Il cliente vede il profilo nella scheda Soluzioni.
     mine = alfa.get("/my/modules").json()
@@ -456,6 +469,8 @@ def test_tenant_profile_vertical_and_package(tmp_path):
     assert mine["profile"]["package"] == "pro"
     assert mine["vertical_label"] == "Trasporti pesanti"
     assert mine["package_label"] == "Pro"
+    assert mine["profile"]["vehicle_types"] == ["mezzi_pesanti", "furgoni"]
+    assert mine["vehicle_type_labels"] == ["Mezzi pesanti", "Furgoni"]
     assert mine["module_keys"] == ALL_MODULES
 
     # Solo il pacchetto cambia, senza toccare i moduli gia' attivi.
@@ -465,6 +480,9 @@ def test_tenant_profile_vertical_and_package(tmp_path):
     assert profile_only.status_code == 200
     assert profile_only.json()["profile"]["vertical"] == "trasporto_pesante"
     assert profile_only.json()["profile"]["package"] == "enterprise"
+    assert profile_only.json()["profile"]["vehicle_types"] == [
+        "mezzi_pesanti", "furgoni",
+    ]
     assert profile_only.json()["modules"]["tachigrafo"] is True
 
     # Valori fuori elenco rifiutati senza cambiare nulla.
@@ -475,12 +493,63 @@ def test_tenant_profile_vertical_and_package(tmp_path):
     assert admin.put(
         "/admin/tenants/ClienteAlpha/modules", json={"package": "gold"}
     ).status_code == 422
+    assert admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"vehicle_types": ["aerei"]},
+    ).status_code == 422
+    assert admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"vehicle_types": "furgoni"},
+    ).status_code == 422
     assert store.tenant_profile("ClienteAlpha")["package"] == "enterprise"
+    assert store.tenant_profile("ClienteAlpha")["vehicle_types"] == [
+        "mezzi_pesanti", "furgoni",
+    ]
+
+    # Solo i mezzi cambiano; una lista vuota li toglie tutti.
+    vehicles_only = admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"vehicle_types": ["imbarcazioni", "auto_moto_altro"]},
+    )
+    assert vehicles_only.status_code == 200
+    assert vehicles_only.json()["profile"]["vehicle_types"] == [
+        "imbarcazioni", "auto_moto_altro",
+    ]
+    assert vehicles_only.json()["profile"]["vertical"] == "trasporto_pesante"
+    cleared = admin.put(
+        "/admin/tenants/ClienteAlpha/modules", json={"vehicle_types": []}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["profile"]["vehicle_types"] == []
 
     # Retrocompatibile: il vecchio corpo senza la chiave "modules".
+    admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"vehicle_types": ["imbarcazioni"]},
+    )
     legacy = admin.put(
         "/admin/tenants/ClienteAlpha/modules", json={"esg": True}
     )
     assert legacy.status_code == 200
     assert legacy.json()["modules"]["esg"] is True
     assert legacy.json()["profile"]["package"] == "enterprise"
+    assert legacy.json()["profile"]["vehicle_types"] == ["imbarcazioni"]
+
+    # Un database creato prima dei mezzi riceve la colonna all'avvio.
+    old = sqlite3.connect(tmp_path / "legacy.db")
+    old.row_factory = sqlite3.Row
+    old.execute(
+        "CREATE TABLE tenant_profiles (tenant TEXT PRIMARY KEY,"
+        " vertical TEXT, package TEXT, updated_at TEXT NOT NULL,"
+        " updated_by TEXT)"
+    )
+    old.execute(
+        "INSERT INTO tenant_profiles VALUES ('Vecchio', 'altro', 'start',"
+        " '2026-01-01T00:00:00+00:00', 'admin')"
+    )
+    old.commit()
+    init_module_tables(old)
+    profile = get_tenant_profile(old, "Vecchio")
+    assert profile["vehicle_types"] == []
+    assert profile["vertical"] == "altro"
+    old.close()
