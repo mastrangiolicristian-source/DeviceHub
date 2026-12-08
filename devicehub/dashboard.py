@@ -230,11 +230,6 @@ PAGE = """<!DOCTYPE html>
     <div class="map-shell">
       <div id="google-map" class="google-map" aria-hidden="true"></div>
       <div id="map"></div>
-      <div class="map-glass map-search-panel">
-        <span class="search-icon" aria-hidden="true"></span>
-        <input id="map-search" placeholder="Cerca targa, modello o IMEI" oninput="renderDeviceSidebar()">
-        <span id="map-device-count" class="map-count">0</span>
-      </div>
       <div id="map-geofence-actions" class="map-glass map-draw-actions" style="display:none"
            role="group" aria-label="Disegno area">
         <span id="g_draw_count" class="sub"></span>
@@ -292,6 +287,44 @@ PAGE = """<!DOCTYPE html>
         </div>
         </div>
       </aside>
+      <div class="map-glass map-telemetry" id="map-telemetry" role="region"
+           aria-label="Telemetria del mezzo selezionato">
+        <div class="mt-vehicle">
+          <span class="mt-heading" id="mt-heading" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3 L19 20 L12 16.2 L5 20 Z"/></svg>
+          </span>
+          <div class="mt-ident">
+            <strong id="mt-plate">—</strong>
+            <span id="mt-status">Seleziona un mezzo</span>
+          </div>
+        </div>
+        <div class="mt-speed" id="mt-speed-box">
+          <strong id="mt-speed">0</strong>
+          <span class="mt-unit">km/h</span>
+          <span class="mt-limit" id="mt-limit" hidden
+                title="Soglia della regola di allarme velocità (non il limite stradale)">Soglia 90</span>
+        </div>
+        <label class="mt-search" for="map-search">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="map-search" placeholder="Cerca targa, modello o IMEI"
+                 aria-label="Cerca mezzo" enterkeyhint="search"
+                 oninput="renderDeviceSidebar()">
+          <span id="map-device-count" class="map-count">0</span>
+        </label>
+        <div class="mt-filters" role="group" aria-label="Filtri rapidi flotta">
+          <button type="button" class="mt-chip active" data-filter="all"
+                  aria-pressed="true" onclick="setMapFilter('all')">Tutti</button>
+          <button type="button" class="mt-chip" data-filter="moving"
+                  aria-pressed="false" onclick="setMapFilter('moving')">In movimento</button>
+          <button type="button" class="mt-chip" data-filter="stopped"
+                  aria-pressed="false" onclick="setMapFilter('stopped')">Fermi</button>
+          <button type="button" class="mt-chip" data-filter="alarm"
+                  aria-pressed="false" onclick="setMapFilter('alarm')">Allarmi</button>
+        </div>
+        <button type="button" class="mt-details" id="mt-details"
+                aria-expanded="false" aria-controls="vehicle-card"
+                onclick="toggleMapDetails()">Dettagli</button>
+      </div>
       <div class="map-glass map-controls">
         <button type="button" id="map-center" onclick="centerSelected()">Centra</button>
         <button onclick="clearTrack()">Pulisci traccia</button>
@@ -1256,6 +1289,10 @@ function restoreUserPreferences() {
 
 let selectedImei = null;
 let followImei = null;
+let mapFilter = 'all';
+let mapSpeedLimit = 90;
+let mapSpeedLimitEnabled = false;
+let mapSpeedLimitLoaded = false;
 let currentUpdate = null;
 let addressToken = 0;
 const addressCache = {};
@@ -1639,6 +1676,8 @@ function showTab(id, button) {
   writeUserPref(LAST_VIEW_KEY, id);
   if (id === 'tab-map') {
     ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
+    loadMapSpeedLimit();
+    syncMapDetailsButton();
     // La scheda era display:none: Leaflet va riallineato alla nuova altezza.
     if (map) map.invalidateSize();
     requestAnimationFrame(function () { if (map) map.invalidateSize(); });
@@ -2292,6 +2331,13 @@ function updateMarkerSelection() {
 function renderMapMarkers() {
   if (!map || playback.active) return;
   devices.forEach(function (device) {
+    if (!matchesMapFilter(device)) {
+      if (markers[device.imei]) {
+        map.removeLayer(markers[device.imei]);
+        delete markers[device.imei];
+      }
+      return;
+    }
     if (device.latitude === null || device.latitude === undefined) return;
     const point = [device.latitude, device.longitude];
     const status = deviceStatus(device);
@@ -2393,12 +2439,33 @@ function setVehicleCardCollapsed(collapsed) {
   card.classList.toggle('collapsed', !!collapsed);
   // Riaprire o tornare al desktop annulla anche la chiusura totale.
   if (!collapsed) card.classList.remove('closed');
+  syncMapDetailsButton();
   const toggle = document.getElementById('vehicle-collapse');
   if (!toggle) return;
   toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   const label = collapsed ? 'Espandi scheda mezzo' : 'Comprimi scheda mezzo';
   toggle.setAttribute('aria-label', label);
   toggle.title = label;
+}
+
+// Su schermo stretto i dettagli del mezzo si aprono dalla barra inferiore:
+// il pulsante resta allineato allo stato della scheda.
+function syncMapDetailsButton() {
+  const button = document.getElementById('mt-details');
+  const card = document.getElementById('vehicle-card');
+  if (!button || !card) return;
+  const open = !card.classList.contains('collapsed') && !card.classList.contains('closed');
+  button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  button.textContent = open ? 'Chiudi' : 'Dettagli';
+}
+
+function toggleMapDetails() {
+  const card = document.getElementById('vehicle-card');
+  if (!card || !mapIsNarrow()) return;
+  const open = card.classList.contains('collapsed') || card.classList.contains('closed');
+  setVehicleCardCollapsed(!open);
+  if (open) card.classList.remove('closed');
+  syncMapDetailsButton();
 }
 
 function toggleVehicleCard(event) {
@@ -2458,6 +2525,7 @@ function renderVehicleCard() {
   const manage = document.getElementById('vd-manage');
   if (manage) manage.hidden = !canManageFleet();
   updateFollowButton(device);
+  renderMapTelemetry();
   loadVehicleAddress(device);
   const street = document.getElementById('vd-street');
   if (street) {
@@ -2478,6 +2546,69 @@ function deleteSelectedDevice() {
   if (selectedImei) deleteDevice(selectedImei);
 }
 
+function matchesMapFilter(device) {
+  if (mapFilter === 'moving') return device.connected && (device.speed || 0) > 1;
+  if (mapFilter === 'stopped') return device.connected && (device.speed || 0) <= 1;
+  if (mapFilter === 'alarm') return mapAlertImeis.has(String(device.imei));
+  return true;
+}
+
+function setMapFilter(key) {
+  mapFilter = ['all', 'moving', 'stopped', 'alarm'].indexOf(key) === -1 ? 'all' : key;
+  document.querySelectorAll('.mt-filters .mt-chip').forEach(function (chip) {
+    const active = chip.getAttribute('data-filter') === mapFilter;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  renderDeviceSidebar();
+  renderMapMarkers();
+}
+
+// Velocità e direzione del mezzo selezionato nella barra inferiore. Il
+// limite e' la soglia della regola "velocita oltre" del tenant: se la regola
+// e' spenta la barra mostra solo la velocita'.
+function renderMapTelemetry() {
+  const plate = document.getElementById('mt-plate');
+  if (!plate) return;
+  const status = document.getElementById('mt-status');
+  const speedValue = document.getElementById('mt-speed');
+  const speedBox = document.getElementById('mt-speed-box');
+  const limit = document.getElementById('mt-limit');
+  const heading = document.getElementById('mt-heading');
+  const arrow = heading && heading.querySelector('svg');
+  const device = devices.find(function (item) { return item.imei === selectedImei; });
+  if (limit) limit.hidden = !mapSpeedLimitEnabled;
+  if (!device) {
+    plate.textContent = 'Nessun mezzo';
+    status.textContent = 'Seleziona un mezzo dalla mappa';
+    speedValue.textContent = '0';
+    speedBox.classList.remove('over');
+    if (arrow) arrow.style.transform = 'rotate(0deg)';
+    return;
+  }
+  const state = deviceStatus(device);
+  plate.textContent = vehicleLabel(device);
+  status.textContent = state.label + ' · ' + (device.model || 'Tracker');
+  const speed = Math.round(Number(device.speed) || 0);
+  speedValue.textContent = speed;
+  if (limit) limit.textContent = 'Soglia ' + mapSpeedLimit;
+  speedBox.classList.toggle('over', mapSpeedLimitEnabled && speed > mapSpeedLimit);
+  if (arrow) arrow.style.transform = 'rotate(' + (Number(device.angle) || 0) + 'deg)';
+}
+
+async function loadMapSpeedLimit() {
+  if (mapSpeedLimitLoaded) return;
+  try {
+    const payload = await (await api('/alert-rules')).json();
+    const rule = payload && payload.rules && payload.rules.speed;
+    const threshold = Number(rule && rule.threshold);
+    if (threshold >= 1 && threshold <= 300) mapSpeedLimit = Math.round(threshold);
+    mapSpeedLimitEnabled = Boolean(rule && rule.enabled);
+    mapSpeedLimitLoaded = true;
+  } catch (error) { /* si resta sulla sola velocita' */ }
+  renderMapTelemetry();
+}
+
 function renderDeviceSidebar() {
   const list = document.getElementById('device-list');
   if (!list) return;
@@ -2485,6 +2616,7 @@ function renderDeviceSidebar() {
     .toLowerCase().trim();
   const filtered = devices.filter(function (device) {
     if (playback.active && device.imei !== playback.imei) return false;
+    if (!matchesMapFilter(device)) return false;
     return !query || [device.plate, device.model, device.imei, device.driver_name]
       .join(' ').toLowerCase().indexOf(query) !== -1;
   });

@@ -767,7 +767,6 @@ BASE_CSS = TOKENS + """
   body.dark .status-text.alarm, body.dark .status-pill.alarm { color:#FDA4AF; }
   body.dark .emergency-kicker { color:#FDA4AF; }
   body.dark .side-group-title { color:rgba(199,209,224,.55); }
-  body.dark .map-search-panel input::placeholder { color:rgba(199,209,224,.64); }
   body.dark .leaflet-popup-content-wrapper, body.dark .leaflet-popup-tip {
     background:rgba(16,18,25,.97); color:var(--text);
     border-color:var(--glass-line);
@@ -1241,8 +1240,6 @@ DASHBOARD_CSS = BASE_CSS + """
     .vehicle-card:hover { width:360px; }
     .device-sidebar { transition:width .28s ease, opacity .3s ease; }
     .device-sidebar:hover { width:300px; }
-    .map-search-panel { transition:width .28s ease; }
-    .map-search-panel:focus-within { width:min(430px, calc(100% - 400px)); }
   }
 
   /* Dark Liquid Glass: superfici specifiche della dashboard */
@@ -1287,7 +1284,6 @@ DASHBOARD_CSS = BASE_CSS + """
     background:var(--surface); border-color:var(--glass-line);
   }
   body.dark .map-glass:hover { background:var(--surface-hover); }
-  body.dark .map-search-panel input { background:transparent; border:0; box-shadow:none; }
   body.dark .vehicle-grid div, body.dark .vehicle-address, body.dark .device-item {
     background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.1);
   }
@@ -1552,7 +1548,7 @@ DASHBOARD_CSS = BASE_CSS + """
   body.maps-google .leaflet-container { background:transparent !important; }
   body.maps-google .leaflet-tile-pane { display:none; }
   body.maps-google .leaflet-control-attribution { display:none; }
-  body.maps-google .map-controls { bottom:64px; }
+  body.maps-google .map-controls { bottom:auto; }
   /* Sfumature fluide sui bordi, sotto marker e pannelli: il centro della
      mappa resta pulito, altrimenti le tile chiare perdono contrasto. */
   .map-shell::after {
@@ -1614,17 +1610,79 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .emergency-actions { margin-top:12px; }
   .emergency-actions button { border-radius:14px; }
-  .map-search-panel {
-    top:18px; left:20px; width:min(360px, calc(100% - 400px));
-    display:flex; align-items:center; gap:10px; padding:8px 14px;
+  /* Barra telemetria: una riga compatta in basso sulla mappa, sempre
+     visibile. Nessuna animazione d'ingresso: e' dipinta con la scheda. */
+  .map-telemetry {
+    left:20px; right:20px; bottom:18px;
+    display:flex; align-items:center; gap:14px;
+    padding:9px 14px; min-height:58px;
   }
-  .map-search-panel input {
-    width:100%; padding:6px 0; font-size:13px;
-    background:transparent; border:0; box-shadow:none;
-    color:var(--text); backdrop-filter:none; -webkit-backdrop-filter:none;
+  .mt-vehicle { display:flex; align-items:center; gap:10px; min-width:0; flex:0 1 230px; }
+  .mt-heading {
+    display:grid; place-items:center; flex:0 0 auto;
+    width:34px; height:34px; border-radius:50%;
+    color:var(--accent); background:var(--accent-soft);
+    border:1px solid var(--accent-line); box-shadow:var(--lg-inset);
   }
-  .map-search-panel input:focus { background:transparent; border:0; box-shadow:none; outline:none; }
-  .map-search-panel input::placeholder { color:rgba(16,52,42,.7); }
+  .mt-heading svg { display:block; fill:currentColor; transform:rotate(var(--heading, 0deg)); }
+  .mt-ident { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .mt-ident strong {
+    font-size:14px; letter-spacing:-.01em; color:var(--text);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .mt-ident span {
+    font-size:9.5px; font-weight:700; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .mt-speed { display:flex; align-items:baseline; gap:4px; flex:0 0 auto; }
+  .mt-speed strong {
+    font-size:24px; line-height:1; font-weight:800; letter-spacing:-.03em;
+    color:var(--text); font-variant-numeric:tabular-nums;
+  }
+  .mt-unit { font-size:10px; font-weight:700; color:var(--muted); }
+  .mt-limit {
+    margin-left:6px; align-self:center; padding:3px 8px; border-radius:999px;
+    font-size:10px; font-weight:800; white-space:nowrap;
+    color:var(--accent); background:var(--accent-soft);
+    border:1px solid var(--accent-line);
+  }
+  .mt-speed.over strong { color:var(--bad); }
+  .mt-speed.over .mt-limit {
+    color:var(--bad); background:rgba(215,0,21,.12);
+    border-color:rgba(215,0,21,.38);
+  }
+  body.dark .mt-speed.over .mt-limit {
+    background:rgba(251,113,133,.16); border-color:rgba(251,113,133,.45);
+  }
+  .mt-search {
+    display:flex; align-items:center; gap:10px; flex:1 1 220px; min-width:0;
+    padding:6px 12px; border-radius:999px;
+    background:var(--field); border:1px solid var(--field-line);
+    box-shadow:var(--lg-inset); cursor:text;
+  }
+  .mt-search input {
+    width:100%; min-width:0; padding:2px 0; font-size:12.5px;
+    background:transparent; border:0; box-shadow:none; color:var(--text);
+  }
+  .mt-search input:focus { background:transparent; border:0; box-shadow:none; outline:none; }
+  .mt-search input::placeholder { color:var(--muted); }
+  .mt-filters { display:flex; align-items:center; gap:5px; flex:0 0 auto; }
+  .map-telemetry .mt-chip {
+    padding:5px 10px; border-radius:999px; font-size:10.5px; font-weight:700;
+    background:var(--control); color:var(--text);
+    border:1px solid var(--glass-line); box-shadow:none; white-space:nowrap;
+  }
+  .map-telemetry .mt-chip:hover {
+    background:var(--surface-hover); color:var(--text);
+    border-color:var(--glass-line); transform:none;
+  }
+  .map-telemetry .mt-chip.active,
+  .map-telemetry .mt-chip.active:hover {
+    background:var(--accent); color:var(--accent-ink);
+    border-color:var(--accent-line);
+  }
+  .mt-details { display:none; }
   .search-icon {
     width:11px; height:11px; flex:0 0 auto; position:relative;
     border:2px solid var(--accent); border-radius:50%; box-shadow:none;
@@ -1639,7 +1697,7 @@ DASHBOARD_CSS = BASE_CSS + """
     white-space:nowrap;
   }
   .device-sidebar {
-    top:82px; left:20px; bottom:82px; width:280px; padding:14px;
+    top:82px; left:20px; bottom:96px; width:280px; padding:14px;
     display:flex; flex-direction:column;
   }
   .map-side-head {
@@ -1816,9 +1874,12 @@ DASHBOARD_CSS = BASE_CSS + """
     }
     .map-draw-actions .sub { display:none; }
   }
+  /* I comandi stanno in alto a destra, lontani dall'elenco mezzi e dalla
+     barra telemetria. */
   .map-controls {
-    bottom:18px; left:20px; display:flex; flex-wrap:wrap; align-items:center;
-    gap:8px; padding:9px 12px; max-width:calc(100% - 390px);
+    top:18px; right:20px; left:auto; bottom:auto;
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end;
+    gap:8px; padding:9px 12px; max-width:calc(100% - 400px);
     color:var(--muted);
   }
   .map-controls button {
@@ -1909,6 +1970,7 @@ DASHBOARD_CSS = BASE_CSS + """
   /* Storico percorsi: player in vetro chiaro */
   body.history-mode .vehicle-card { display:none; }
   body.history-mode .map-controls { display:none; }
+  body.history-mode .map-telemetry { display:none; }
   body.history-mode .device-sidebar .device-item:not(.selected) { display:none; }
   .playback-panel {
     left:50%; bottom:20px; transform:translateX(-50%);
@@ -2154,10 +2216,9 @@ DASHBOARD_CSS = BASE_CSS + """
       margin:0 0 8px;
     }
     body.map-mode .map-shell { height:350px !important; min-height:50vh; }
-    .map-search-panel { left:12px; right:12px; top:12px; width:auto; }
     /* Elenco dispositivi come striscia orizzontale: libera la mappa. */
     .device-sidebar {
-      left:12px; right:12px; top:70px; bottom:auto; width:auto;
+      left:12px; right:12px; top:8px; bottom:auto; width:auto;
       padding:8px 10px; border-radius:16px;
     }
     .device-sidebar .map-side-head { display:none; }
@@ -2172,13 +2233,15 @@ DASHBOARD_CSS = BASE_CSS + """
     .device-sidebar .device-item:hover { transform:none; }
     /* Scheda mezzo comprimibile: chiusa resta una barra con targa e stato,
        aperta scorre sopra i controlli senza coprirli. */
+    /* La barra telemetria riassume il mezzo: i dettagli si aprono da li' e
+       scorrono sopra la mappa, chiusi restano fuori dai piedi. */
     .vehicle-card {
-      display:block; top:auto; left:10px; right:10px; bottom:54px;
-      width:auto; max-height:calc(100% - 190px); padding:10px 12px;
+      display:none; top:auto; left:12px; right:12px; bottom:126px;
+      width:auto; max-height:calc(100% - 230px); padding:10px 12px;
       border-radius:18px; overflow-y:auto; overscroll-behavior:contain;
       z-index:1001;
     }
-    .vehicle-card:not(.collapsed) { padding:12px 14px 10px; }
+    .vehicle-card:not(.collapsed) { display:block; padding:12px 14px 10px; }
     .vehicle-card .vehicle-head { align-items:center; gap:8px; cursor:pointer; }
     .vehicle-card:not(.collapsed) .vehicle-head { cursor:default; }
     .vehicle-card .vehicle-head .status-pill { margin-left:auto; }
@@ -2202,8 +2265,31 @@ DASHBOARD_CSS = BASE_CSS + """
       font-size:10.5px; white-space:nowrap;
     }
     /* Controlli in una riga scorrevole appoggiata al bordo della mappa. */
+    .map-telemetry {
+      left:12px; right:12px; bottom:10px;
+      flex-wrap:wrap; gap:8px 10px; padding:9px 12px;
+      border-radius:16px;
+    }
+    .mt-vehicle { order:1; flex:1 1 120px; }
+    .mt-speed { order:2; margin-left:auto; }
+    .mt-details {
+      order:3; display:inline-flex; align-items:center; justify-content:center;
+      min-height:30px; padding:4px 10px; border-radius:999px;
+      font-size:10.5px; font-weight:700;
+      background:var(--control); color:var(--accent);
+      border:1px solid var(--accent-line); box-shadow:none;
+    }
+    .mt-search { order:4; flex:0 1 150px; padding:5px 10px; }
+    .mt-search input { font-size:12px; }
+    .mt-filters {
+      order:5; flex:1 1 0; min-width:0;
+      overflow-x:auto; scrollbar-width:none;
+    }
+    .mt-filters::-webkit-scrollbar { display:none; }
+    .map-telemetry .mt-chip { flex:0 0 auto; min-height:30px; padding:5px 10px; font-size:10px; }
+    .map-count { font-size:10px; padding:2px 6px; }
     .map-controls {
-      left:10px; right:10px; bottom:10px; max-width:none;
+      left:10px; right:10px; top:76px; bottom:auto; max-width:none;
       padding:5px 7px; gap:6px; flex-wrap:nowrap; overflow-x:auto;
       scrollbar-width:none;
     }
@@ -2217,7 +2303,7 @@ DASHBOARD_CSS = BASE_CSS + """
     /* Zoom e attribuzione (entrambi in basso a destra) salgono in una riga
        sopra la barra del mezzo, fuori dai controlli della mappa. */
     .map-shell .leaflet-bottom.leaflet-right {
-      bottom:112px; left:10px; right:10px;
+      bottom:108px; left:10px; right:10px;
       display:flex; align-items:center; justify-content:flex-end; gap:6px;
     }
     .map-shell .leaflet-control-zoom { margin:0; order:2; }
@@ -2281,8 +2367,7 @@ DASHBOARD_CSS = BASE_CSS + """
     .report-quick { align-items:stretch; }
     .report-quick-actions { width:100%; }
     .report-quick-actions button { flex:1 1 0; min-height:42px; font-size:12px; }
-    body.history-mode .device-sidebar,
-    body.history-mode .map-search-panel { display:none; }
+    body.history-mode .device-sidebar { display:none; }
     body.history-mode .leaflet-control-zoom { display:none; }
     .playback-panel {
       left:8px; right:8px; bottom:78px; transform:none;
@@ -2391,14 +2476,9 @@ DASHBOARD_CSS = BASE_CSS + """
       height:calc(100dvh - 156px) !important;
       min-height:360px;
     }
-    .map-search-panel {
-      top:8px; left:8px; right:8px; padding:5px 10px; border-radius:12px;
-    }
-    .map-search-panel input { font-size:12px; padding:4px 0; }
-    .map-count { font-size:10px; padding:2px 6px; }
     /* Striscia flotta a una riga: targa e stato, IMEI nascosto. */
     .device-sidebar {
-      top:50px; left:8px; right:8px; padding:4px 6px; border-radius:12px;
+      top:6px; left:8px; right:8px; padding:4px 6px; border-radius:12px;
     }
     .device-sidebar .device-list { gap:4px; }
     .device-sidebar .device-item {
@@ -2409,9 +2489,17 @@ DASHBOARD_CSS = BASE_CSS + """
     .device-sidebar .status-text { font-size:8px; letter-spacing:0; }
     /* Barra mezzo: 40px circa, subito sopra i controlli. */
     .vehicle-card {
-      left:8px; right:8px; bottom:50px; padding:6px 10px;
-      border-radius:14px; max-height:calc(100% - 210px);
+      left:8px; right:8px; bottom:112px; padding:6px 10px;
+      border-radius:14px; max-height:calc(100% - 220px);
     }
+    .map-telemetry {
+      left:8px; right:8px; bottom:8px; padding:7px 10px; gap:6px 8px;
+    }
+    .mt-heading { width:30px; height:30px; }
+    .mt-ident strong { font-size:13px; }
+    .mt-speed strong { font-size:20px; }
+    .mt-limit { padding:2px 6px; font-size:9px; }
+    .map-telemetry .mt-chip { min-height:28px; padding:3px 8px; font-size:9.5px; }
     .vehicle-card.collapsed { overflow:hidden; }
     .vehicle-card.collapsed .vehicle-model { display:none; }
     .vehicle-card .vehicle-head { gap:6px; }
@@ -2425,7 +2513,7 @@ DASHBOARD_CSS = BASE_CSS + """
     /* Chiusura totale: la scheda sparisce finche' non si riseleziona un mezzo. */
     .vehicle-card.closed { display:none; }
     .map-controls {
-      left:8px; right:8px; bottom:8px; padding:3px 6px; gap:5px;
+      left:8px; right:8px; top:52px; bottom:auto; padding:3px 6px; gap:5px;
       border-radius:12px; min-height:34px;
     }
     .map-controls button {
@@ -2463,7 +2551,7 @@ DASHBOARD_CSS = BASE_CSS + """
       transition:none; animation:none;
     }
     .gps-marker.selected .gps-ping { animation:none; opacity:.7; }
-    .gps-marker svg.gps-arrow { transition:none; }
+    .gps-marker svg.gps-arrow, .mt-heading svg { transition:none; }
   }
 """
 
@@ -3100,8 +3188,6 @@ LIQUID_GLASS_CSS = """
     background-color:var(--lg-pill-fill); color:var(--muted);
     box-shadow:var(--lg-inset);
   }
-  .map-search-panel { border-radius:999px; }
-  .map-search-panel input { border-radius:999px; }
 
   /* Playback storico: barra fluttuante con traccia trasparente incassata e
      cursore in vetro smussato; il riempimento d'accento è il progresso. */

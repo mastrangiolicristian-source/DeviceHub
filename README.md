@@ -687,7 +687,11 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   eccezione: la posizione finisce nel record dell'allarme, con la sua
   retention (`DEVICEHUB_ALERT_RETENTION_DAYS`).
 - La scheda Mappa mostra **tragitti e soste** delle ultime ore (soglia 3 km/h,
-  soste da 5 minuti) e ogni mezzo ha i link a Google Maps e Street View.
+  soste da 5 minuti) e ogni mezzo ha i link a Google Maps e Street View. In
+  basso una barra compatta riassume il mezzo selezionato (freccia di direzione,
+  velocita' e soglia della regola "velocita oltre", non un limite stradale)
+  con ricerca e filtri rapidi Tutti/In movimento/Fermi/Allarmi; su schermo
+  stretto i dettagli del mezzo si aprono dalla stessa barra.
 - **Costi e carburante**: km da odometro, litri stimati (consumo del mezzo o di
   flotta, ore di minimo), costo al prezzo configurato e cali di carburante a
   motore spento come possibile furto (`FUEL_THEFT`). E' una stima dichiarata.
