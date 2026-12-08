@@ -137,6 +137,32 @@ API** dell'ultima richiesta (in millisecondi) e **porta TCP** configurata,
 oltre allo stato della rete del browser. Le stesse informazioni restano
 nell'etichetta accessibile per gli screen reader.
 
+### Moduli opzionali per cliente (tachigrafo, ESG, SOC)
+
+Tachigrafo, Report ESG e Centro SOC sono moduli a parte: ogni cliente parte
+con i tre moduli **spenti** e li riceve solo quando l'amministratore della
+piattaforma li attiva. Le chiavi ammesse sono `tachigrafo`, `esg` e `soc`;
+non serve nessuna variabile d'ambiente nuova.
+
+- `GET /my/modules` restituisce i moduli del cliente dell'utente e le richieste
+  ancora aperte; `POST /my/modules/request` registra una richiesta che nasce
+  sempre `pending`. Il cliente non puo' attivare un modulo da solo.
+- `GET /admin/tenants/{tenant}/modules` legge lo stato (il `{tenant}` accetta
+  il nome del cliente o il suo id); `PUT` con `{"modules": {"esg": true}}`
+  cambia solo i moduli indicati e scrive l'azione in `admin_audit`, con autore,
+  cliente e valori.
+- `GET /admin/module-requests` elenca le richieste di tutti i clienti, con
+  filtro `status=pending` e `limit`.
+- Finche' un modulo resta spento le sue rotte rispondono **403**
+  (`require_module_enabled`): per ESG valgono `GET /esg`, `GET /esg/snapshots`,
+  `GET /esg/snapshots/{id}`, il relativo export e `POST /devices/{imei}/esg`.
+  L'amministratore della piattaforma passa sempre. Nella dashboard la scheda
+  ESG mostra "Modulo ESG non attivo" con il rimando alla scheda Soluzioni,
+  invece dell'errore grezzo.
+- Le tabelle `tenant_modules` e `tenant_module_requests` sono nuove e separate:
+  un database esistente le riceve all'avvio senza toccare `tenants`, `users`,
+  `vehicles`, `positions` e `alerts`.
+
 ## Verifica offline degli snapshot
 
 Lo snapshot esportato si controlla senza server e senza database:
@@ -189,6 +215,11 @@ risponde `"auth": "open"`): serve a installare o provare in locale.
 | POST | `/users/{username}/active?active=false` | disattiva o riattiva un utente (chiude subito le sessioni) |
 | POST | `/users/{username}/update` | modifica ruolo, cliente e nome (body JSON) |
 | POST | `/users/{username}/delete` | cancella un utente; non te stesso ne' l'ultimo amministratore |
+| GET | `/my/modules` | moduli opzionali del cliente e richieste aperte |
+| POST | `/my/modules/request` | richiesta di attivazione, nasce `pending` (body: `modules`, `notes`) |
+| GET | `/admin/tenants/{tenant}/modules` | stato dei moduli del cliente (admin) |
+| PUT | `/admin/tenants/{tenant}/modules` | attiva/disattiva `tachigrafo`, `esg`, `soc` con audit (admin; body `{"modules": {...}}`) |
+| GET | `/admin/module-requests` | richieste dei clienti, filtro `status` (admin) |
 | PATCH | `/devices/{imei}` | modifica targa, modello e nota del mezzo (admin o manager) |
 | DELETE | `/devices/{imei}` | elimina il mezzo e i dati collegati (admin o manager) |
 | GET | `/updates` | versione installata e canale di rilascio (admin) |

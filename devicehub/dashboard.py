@@ -461,6 +461,18 @@ PAGE = """<!DOCTYPE html>
 
   <section id="tab-esg" class="tab">
     <div class="tab-inner">
+      <div class="panel" id="esg-module-off" style="display:none">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Modulo ESG non attivo</h2>
+          <button class="ok" onclick="openModulesRequest()">Richiedi attivazione</button>
+        </div>
+        <div class="sub" style="margin-top:8px">
+          Il Report ESG e' un modulo opzionale e per questo cliente non e'
+          attivo. La richiesta si invia dalla scheda Soluzioni: l'amministratore
+          della piattaforma decide se abilitarlo. Mappa, flotta, tragitti,
+          allarmi e manutenzione restano disponibili.
+        </div>
+      </div>
       <div class="report-quick" id="report-quick" hidden>
         <div class="report-quick-label">Ultimo report <strong id="report-quick-period">&mdash;</strong></div>
         <div class="report-quick-actions">
@@ -628,6 +640,26 @@ PAGE = """<!DOCTYPE html>
       <div class="panel">
         <h2>Servizi della piattaforma</h2>
         <div class="sub" id="sol-status" style="white-space:pre-line;margin-top:6px"></div>
+      </div>
+      <div class="panel">
+        <h2>Moduli opzionali</h2>
+        <div class="sub" id="my-modules-status" style="margin-top:6px">Lettura dei moduli in corso.</div>
+        <div class="row" style="margin-top:10px" id="my-modules-form">
+          <label class="sub"><input type="checkbox" id="req-tachigrafo"> tachigrafo</label>
+          <label class="sub"><input type="checkbox" id="req-esg"> report ESG</label>
+          <label class="sub"><input type="checkbox" id="req-soc"> centro SOC</label>
+          <input id="req-notes" placeholder="nota per l'amministratore (facoltativa)" style="width:260px">
+          <button class="ok" onclick="requestModules()">Invia richiesta</button>
+        </div>
+        <div class="scroll" style="margin-top:10px"><table>
+          <thead><tr><th>Moduli richiesti</th><th>Nota</th><th>Stato</th><th>Quando</th></tr></thead>
+          <tbody id="my-module-requests"></tbody>
+        </table></div>
+        <div class="sub" style="margin-top:8px">
+          La richiesta non attiva nulla: viene registrata e l'amministratore
+          della piattaforma decide se abilitare il modulo. Finche' resta spento,
+          le funzioni del modulo rispondono con un permesso negato.
+        </div>
       </div>
     </div>
   </section>
@@ -1029,6 +1061,31 @@ PAGE = """<!DOCTYPE html>
           Chi crea un utente gli impone il cambio password al primo accesso.
           Un utente senza cliente vede solo i mezzi senza cliente assegnato.
         </div>
+      </div>
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Moduli opzionali dei clienti</h2>
+          <button onclick="loadModuleAdmin()">Aggiorna</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <select id="module-tenant" onchange="loadTenantModules()"
+                  aria-label="Cliente dei moduli"></select>
+          <label class="sub"><input type="checkbox" id="module-tachigrafo"> tachigrafo</label>
+          <label class="sub"><input type="checkbox" id="module-esg"> esg</label>
+          <label class="sub"><input type="checkbox" id="module-soc"> soc</label>
+          <button class="ok" onclick="saveTenantModules()">Salva moduli</button>
+        </div>
+        <div class="sub" style="margin-top:8px">
+          I moduli sono spenti finche' non vengono attivati qui: il cliente puo'
+          solo inviare una richiesta. Ogni modifica resta nell'audit
+          amministrativo con autore e momento.
+        </div>
+        <div class="scroll" style="margin-top:10px"><table>
+          <thead><tr><th>Cliente</th><th>Richiesto da</th><th>Moduli</th>
+          <th>Nota</th><th>Stato</th><th>Quando</th></tr></thead>
+          <tbody id="module-requests-body"></tbody>
+        </table></div>
+        <div class="empty" id="module-requests-empty" style="display:none">Nessuna richiesta.</div>
       </div>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
@@ -1593,11 +1650,11 @@ function showTab(id, button) {
   if (id === 'tab-maintenance') { loadMaintenance(); }
   if (id === 'tab-safety') { loadSafety(); }
   if (id === 'tab-guida') { loadDriving(); }
-  if (id === 'tab-soluzioni') { loadSolution(); }
+  if (id === 'tab-soluzioni') { loadSolution(); loadMyModules(); }
   if (id === 'tab-esg') { loadEsg(); loadSnapshots(); loadKeys(); }
   if (id === 'tab-branding') { loadBranding(); loadNotificationSettings(); }
   if (id === 'tab-system') { loadUpdates(); }
-  if (id === 'tab-users') { loadUsers(); loadAdminActions(); loadLinkBlocks(); }
+  if (id === 'tab-users') { loadUsers(); loadAdminActions(); loadLinkBlocks(); loadModuleAdmin(); }
 }
 
 function renderSideResults(term) {
@@ -3751,11 +3808,35 @@ async function changePassword() {
 
 let esgChart = null;
 
+// Modulo ESG spento: la scheda mostra un pannello con il rimando alla
+// richiesta di attivazione al posto dell'errore grezzo dell'API (403).
+function setEsgModuleOff(off) {
+  const panel = document.getElementById('esg-module-off');
+  if (!panel) return;
+  panel.style.display = off ? '' : 'none';
+  Array.prototype.forEach.call(panel.parentNode.children, function (node) {
+    if (node !== panel) node.style.display = off ? 'none' : '';
+  });
+}
+
+function openModulesRequest() {
+  const button = document.querySelector('.dock [data-tab="tab-soluzioni"]') ||
+    document.querySelector('.side-nav [data-tab="tab-soluzioni"]');
+  showTab('tab-soluzioni', button);
+  loadMyModules().then(function () {
+    const box = document.getElementById('req-esg');
+    if (box && !box.disabled) box.checked = true;
+    const form = document.getElementById('my-modules-form');
+    if (form) form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+
 async function loadEsg() {
   const days = document.getElementById('esg-days').value;
   try {
     const response = await api('/esg?days=' + days);
     const data = await response.json();
+    setEsgModuleOff(false);
     document.getElementById('esg-km').textContent = fmt(data.totals.km, 1);
     document.getElementById('esg-liters').textContent = fmt(data.totals.liters, 1);
     document.getElementById('esg-co2').textContent = fmt(data.totals.co2_kg, 1);
@@ -3807,6 +3888,11 @@ async function loadEsg() {
     log('ESG ' + days + ' giorni: ' + fmt(data.totals.km, 1) + ' km, ' +
         fmt(data.totals.co2_kg, 1) + ' kg CO2', 'okv');
   } catch (error) {
+    if (error.status === 403) {
+      setEsgModuleOff(true);
+      log('ESG: modulo non attivo per il cliente', '');
+      return;
+    }
     log('ESG: ' + error.message, 'err');
   }
 }
@@ -4061,6 +4147,85 @@ async function toggleUser(username, active) {
   }
 }
 
+async function loadModuleAdmin() {
+  await loadModuleRequests();
+  try {
+    const payload = await (await api('/tenants')).json();
+    const select = document.getElementById('module-tenant');
+    const current = select.value;
+    const tenants = payload.tenants || [];
+    select.textContent = '';
+    tenants.forEach(function (tenant) {
+      select.appendChild(el('option', { value: tenant.name, text: tenant.name }));
+    });
+    if (current && tenants.some(function (item) { return item.name === current; })) {
+      select.value = current;
+    }
+    select.disabled = !tenants.length;
+    if (select.value) loadTenantModules();
+  } catch (error) {
+    toast('Clienti per i moduli: ' + error.message, 'bad');
+  }
+}
+
+async function loadTenantModules() {
+  const name = document.getElementById('module-tenant').value;
+  if (!name) return;
+  try {
+    const payload = await (await api(
+      '/admin/tenants/' + encodeURIComponent(name) + '/modules'
+    )).json();
+    ['tachigrafo', 'esg', 'soc'].forEach(function (key) {
+      document.getElementById('module-' + key).checked = !!payload.modules[key];
+    });
+  } catch (error) {
+    toast('Moduli del cliente: ' + error.message, 'bad');
+  }
+}
+
+async function saveTenantModules() {
+  const name = document.getElementById('module-tenant').value;
+  if (!name) { toast('Scegli un cliente', 'bad'); return; }
+  const modules = {};
+  ['tachigrafo', 'esg', 'soc'].forEach(function (key) {
+    modules[key] = document.getElementById('module-' + key).checked;
+  });
+  try {
+    await api('/admin/tenants/' + encodeURIComponent(name) + '/modules', {
+      method: 'PUT', body: JSON.stringify({ modules: modules })
+    });
+    toast('Moduli di ' + name + ' aggiornati', 'okv');
+    loadModuleRequests();
+  } catch (error) {
+    toast('Moduli: ' + error.message, 'bad');
+  }
+}
+
+async function loadModuleRequests() {
+  try {
+    const payload = await (await api('/admin/module-requests')).json();
+    const body = document.getElementById('module-requests-body');
+    body.textContent = '';
+    payload.requests.forEach(function (request) {
+      body.appendChild(el('tr', {}, [
+        el('td', { text: request.tenant }),
+        el('td', { text: request.requested_by || '\u2014' }),
+        el('td', { text: (request.modules || []).join(', ') || '\u2014' }),
+        el('td', { text: request.notes || '\u2014' }),
+        el('td', {}, [el('span', {
+          class: 'badge ' + (request.status === 'pending' ? 'warn' : 'on'),
+          text: request.status
+        })]),
+        el('td', { class: 'muted', text: String(request.created_at || '').replace('T', ' ') })
+      ]));
+    });
+    document.getElementById('module-requests-empty').style.display =
+      payload.count ? 'none' : 'block';
+  } catch (error) {
+    toast('Richieste moduli: ' + error.message, 'bad');
+  }
+}
+
 async function createSnapshot() {
   const month = document.getElementById('snap-month').value.trim();
   if (month && !/^\\d{4}-\\d{2}$/.test(month)) {
@@ -4143,6 +4308,7 @@ async function loadSnapshots() {
     fillLinkSnapshots(payload.snapshots);
     loadLinks();
   } catch (error) {
+    if (error.status === 403) { setEsgModuleOff(true); return; }
     toast('Snapshot: ' + error.message, 'bad');
   }
 }
@@ -5552,6 +5718,85 @@ function updateFleetStatusDot() {
 
 window.addEventListener('online', function () { updateFleetStatusDot(); });
 window.addEventListener('offline', function () { updateFleetStatusDot(); });
+
+async function loadMyModules() {
+  try {
+    const payload = await (await api('/my/modules')).json();
+    const labels = payload.labels || {};
+    const keys = payload.module_keys || [];
+    const nameOf = function (key) { return labels[key] || key; };
+    const active = keys.filter(function (key) { return payload.modules[key]; });
+    const inactive = keys.filter(function (key) { return !payload.modules[key]; });
+    const parts = [];
+    parts.push(active.length
+      ? 'Attivi: ' + active.map(nameOf).join(', ') + '.'
+      : 'Nessun modulo opzionale attivo.');
+    if (inactive.length) {
+      parts.push('Da attivare: ' + inactive.map(nameOf).join(', ') + '.');
+    }
+    if (!payload.tenant) {
+      parts.push('I moduli valgono per il cliente associato all utente.');
+    }
+    document.getElementById('my-modules-status').textContent = parts.join(' ');
+    document.getElementById('my-modules-form').style.display =
+      payload.tenant ? '' : 'none';
+    keys.forEach(function (key) {
+      const box = document.getElementById('req-' + key);
+      if (!box) return;
+      const enabled = !!payload.modules[key];
+      box.checked = false;
+      box.disabled = enabled;
+      const label = box.closest('label');
+      if (label) label.style.opacity = enabled ? '.45' : '';
+    });
+    renderMyModuleRequests(payload.requests || []);
+  } catch (error) {
+    toast('Moduli: ' + error.message, 'bad');
+  }
+}
+
+function renderMyModuleRequests(requests) {
+  const body = document.getElementById('my-module-requests');
+  if (!body) return;
+  body.textContent = '';
+  if (!requests.length) {
+    body.appendChild(el('tr', {}, [el('td', {
+      colspan: '4', class: 'muted', text: 'Nessuna richiesta inviata.'
+    })]));
+    return;
+  }
+  requests.forEach(function (request) {
+    body.appendChild(el('tr', {}, [
+      el('td', { text: (request.modules || []).join(', ') || '\u2014' }),
+      el('td', { text: request.notes || '\u2014' }),
+      el('td', {}, [el('span', { class: 'badge warn', text: request.status })]),
+      el('td', { class: 'muted', text: String(request.created_at || '').replace('T', ' ') })
+    ]));
+  });
+}
+
+async function requestModules() {
+  const modules = [];
+  ['tachigrafo', 'esg', 'soc'].forEach(function (key) {
+    const box = document.getElementById('req-' + key);
+    if (box && box.checked && !box.disabled) modules.push(key);
+  });
+  if (!modules.length) {
+    toast('Scegli almeno un modulo da richiedere', 'bad');
+    return;
+  }
+  const notes = document.getElementById('req-notes').value.trim();
+  try {
+    await api('/my/modules/request', {
+      method: 'POST', body: JSON.stringify({ modules: modules, notes: notes || null })
+    });
+    document.getElementById('req-notes').value = '';
+    toast("Richiesta inviata: attende l'approvazione", 'okv');
+    loadMyModules();
+  } catch (error) {
+    toast('Richiesta moduli: ' + error.message, 'bad');
+  }
+}
 
 async function loadSolution() {
   try {

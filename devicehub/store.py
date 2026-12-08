@@ -469,6 +469,8 @@ class TelemetryStore:
         with self._session() as conn:
             conn.executescript(SCHEMA)
             self._add_missing_columns(conn)
+            # Moduli opzionali: tabelle separate, create solo se mancano.
+            init_module_tables(conn)
             conn.execute(
                 "UPDATE tenant_solutions SET vertical = 'trasporti_pesanti'"
                 " WHERE vertical = 'trasporti'"
@@ -2240,6 +2242,50 @@ class TelemetryStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    # --- moduli opzionali per cliente ------------------------------------
+
+    def tenant_modules(self, tenant: str) -> dict[str, bool]:
+        """Stato dei moduli opzionali del cliente (default: tutti spenti)."""
+        with self._session() as conn:
+            return get_tenant_modules(conn, tenant)
+
+    def save_tenant_modules(
+        self,
+        tenant: str,
+        modules: dict[str, bool],
+        updated_by: str | None = None,
+    ) -> dict[str, bool]:
+        """Attiva o disattiva i moduli indicati, lasciando gli altri come sono."""
+        with self._session() as conn:
+            return set_tenant_modules(
+                conn, tenant, modules, updated_by=updated_by
+            )
+
+    def add_module_request(
+        self,
+        tenant: str,
+        requested_by: str | None,
+        modules: list[str],
+        notes: str | None = None,
+    ) -> dict:
+        """Registra una richiesta del cliente: resta pending finche' l'admin decide."""
+        with self._session() as conn:
+            return create_module_request(
+                conn, tenant, requested_by=requested_by,
+                requested_modules=modules, notes=notes,
+            )
+
+    def module_requests(
+        self,
+        tenant: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        with self._session() as conn:
+            return list_module_requests(
+                conn, tenant=tenant, status=status, limit=limit
+            )
+
     def driving_positions(
         self, hours: int, tenant_id: int | None = None, limit: int = 5000
     ) -> list[dict]:
@@ -2976,3 +3022,172 @@ class TelemetryStore:
                 removed += cursor.rowcount
             conn.execute("DELETE FROM devices WHERE imei = ?", (imei,))
         return {"removed": removed + 1, "tables": tables}
+
+
+# --- moduli opzionali per cliente -------------------------------------------
+#
+# Tachigrafo, ESG e SOC sono moduli a parte: ogni cliente parte con tutti i
+# moduli spenti e li riceve solo quando l'amministratore della piattaforma li
+# attiva. Le tabelle sono indipendenti da quelle esistenti, quindi un database
+# creato da una versione precedente continua a funzionare: le tabelle mancanti
+# vengono aggiunte all'avvio.
+
+MODULE_KEYS = ("tachigrafo", "esg", "soc")
+
+MODULE_LABELS = {
+    "tachigrafo": "Tachigrafo",
+    "esg": "Report ESG",
+    "soc": "Centro SOC",
+}
+
+MODULE_REQUEST_STATUSES = ("pending", "approved", "rejected")
+
+MODULE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS tenant_modules (
+    tenant     TEXT NOT NULL,
+    module_key TEXT NOT NULL,
+    enabled    INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT,
+    PRIMARY KEY (tenant, module_key)
+);
+
+CREATE TABLE IF NOT EXISTS tenant_module_requests (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant       TEXT NOT NULL,
+    requested_by TEXT,
+    modules_json TEXT NOT NULL DEFAULT '[]',
+    notes        TEXT,
+    status       TEXT NOT NULL DEFAULT 'pending',
+    created_at   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_module_requests_tenant
+    ON tenant_module_requests (tenant, id DESC);
+"""
+
+
+def init_module_tables(conn: sqlite3.Connection) -> None:
+    """Crea le tabelle dei moduli se mancano (idempotente)."""
+    conn.executescript(MODULE_SCHEMA)
+    conn.commit()
+
+
+def normalize_module_keys(values) -> list[str]:
+    """Moduli validi, senza duplicati e nell'ordine ricevuto."""
+    keys: list[str] = []
+    for value in values or []:
+        key = str(value or "").strip().lower()
+        if key in MODULE_KEYS and key not in keys:
+            keys.append(key)
+    return keys
+
+
+def get_tenant_modules(conn: sqlite3.Connection, tenant: str) -> dict[str, bool]:
+    """Moduli del cliente: un modulo mai configurato risulta spento."""
+    enabled: dict[str, bool] = {}
+    for row in conn.execute(
+        "SELECT module_key, enabled FROM tenant_modules WHERE tenant = ?",
+        (str(tenant),),
+    ):
+        enabled[str(row["module_key"])] = bool(row["enabled"])
+    return {key: enabled.get(key, False) for key in MODULE_KEYS}
+
+
+def set_tenant_modules(
+    conn: sqlite3.Connection,
+    tenant: str,
+    modules: dict[str, bool],
+    updated_by: str | None = None,
+) -> dict[str, bool]:
+    """Aggiorna i soli moduli indicati e ritorna lo stato completo."""
+    tenant = str(tenant)
+    now = _utcnow()
+    for key in normalize_module_keys(modules.keys()):
+        conn.execute(
+            "INSERT INTO tenant_modules (tenant, module_key, enabled,"
+            " updated_at, updated_by) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(tenant, module_key) DO UPDATE SET"
+            " enabled = excluded.enabled,"
+            " updated_at = excluded.updated_at,"
+            " updated_by = excluded.updated_by",
+            (tenant, key, 1 if modules[key] else 0, now, updated_by),
+        )
+    conn.commit()
+    return get_tenant_modules(conn, tenant)
+
+
+def _module_request_view(row: sqlite3.Row) -> dict:
+    try:
+        modules = json.loads(row["modules_json"] or "[]")
+    except (TypeError, ValueError):
+        modules = []
+    return {
+        "id": row["id"],
+        "tenant": row["tenant"],
+        "requested_by": row["requested_by"],
+        "modules": normalize_module_keys(modules),
+        "notes": row["notes"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+    }
+
+
+def create_module_request(
+    conn: sqlite3.Connection,
+    tenant: str,
+    requested_by: str | None = None,
+    requested_modules=None,
+    notes: str | None = None,
+) -> dict:
+    """Salva una richiesta del cliente: nasce sempre e solo `pending`.
+
+    Un modulo inesistente viene ignorato; la richiesta non cambia lo stato dei
+    moduli, che resta una decisione dell'amministratore della piattaforma.
+    """
+    keys = normalize_module_keys(requested_modules)
+    now = _utcnow()
+    cursor = conn.execute(
+        "INSERT INTO tenant_module_requests (tenant, requested_by,"
+        " modules_json, notes, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+        (str(tenant), requested_by, json.dumps(keys), notes, now),
+    )
+    conn.commit()
+    row = conn.execute(
+        "SELECT * FROM tenant_module_requests WHERE id = ?", (cursor.lastrowid,)
+    ).fetchone()
+    return _module_request_view(row)
+
+
+def list_module_requests(
+    conn: sqlite3.Connection,
+    tenant: str | None = None,
+    status: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    query = "SELECT * FROM tenant_module_requests WHERE 1 = 1"
+    params: list[object] = []
+    if tenant is not None:
+        query += " AND tenant = ?"
+        params.append(str(tenant))
+    if status is not None:
+        query += " AND status = ?"
+        params.append(str(status))
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(max(1, int(limit)))
+    rows = conn.execute(query, params).fetchall()
+    return [_module_request_view(row) for row in rows]
+
+
+def set_module_request_status(
+    conn: sqlite3.Connection, request_id: int, status: str
+) -> bool:
+    """Cambia lo stato di una richiesta (pending/approved/rejected)."""
+    if status not in MODULE_REQUEST_STATUSES:
+        raise ValueError(f"stato non valido: {status}")
+    cursor = conn.execute(
+        "UPDATE tenant_module_requests SET status = ? WHERE id = ?",
+        (status, int(request_id)),
+    )
+    conn.commit()
+    return cursor.rowcount > 0

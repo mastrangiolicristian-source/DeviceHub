@@ -56,7 +56,7 @@ from .report import (
     render_token_page,
 )
 from .signing import fingerprint, load_or_create_private_key, public_pem, sign, verify
-from .store import TelemetryStore
+from .store import MODULE_KEYS, MODULE_LABELS, TelemetryStore
 from .tracks import build_history, day_bounds
 from .track_export import gpx_bytes, kml_bytes
 from .verticals import VERTICAL_IDS, vertical_details
@@ -366,6 +366,42 @@ def create_app(
     def tenant_scope(user: dict) -> int | None:
         """None = vede tutto (amministratore), altrimenti il solo tenant."""
         return None if user["role"] == "admin" else user.get("tenant_id")
+
+    def tenant_module_key(user: dict) -> str:
+        """Chiave dei moduli opzionali: nome del cliente ('' se non associato)."""
+        return str(user.get("tenant_name") or "")
+
+    def tenant_reference(value: str) -> str:
+        """Nome del cliente da un nome esatto o dal suo id numerico."""
+        ref = str(value or "").strip()
+        for row in store.tenants():
+            if row["name"] == ref or str(row["id"]) == ref:
+                return row["name"]
+        raise HTTPException(status_code=404, detail="cliente inesistente")
+
+    def require_module_enabled(tenant: str, module_key: str) -> None:
+        """403 quando il modulo opzionale non e' attivo per il cliente.
+
+        I moduli (tachigrafo, ESG, SOC) nascono spenti: finche' l'amministratore
+        della piattaforma non li attiva, le rotte del modulo rispondono 403.
+        """
+        if module_key not in MODULE_KEYS:
+            raise HTTPException(status_code=404, detail="modulo sconosciuto")
+        if not store.tenant_modules(tenant).get(module_key, False):
+            label = MODULE_LABELS.get(module_key, module_key)
+            raise HTTPException(
+                status_code=403, detail=f"Modulo {label} non attivo per il cliente"
+            )
+
+    def module_guard(module_key: str):
+        """Dipendenza delle rotte del modulo: l'amministratore passa sempre."""
+
+        def dependency(user: dict = Depends(current_user)) -> None:
+            if user["role"] == "admin":
+                return
+            require_module_enabled(tenant_module_key(user), module_key)
+
+        return dependency
 
     def require_device(user: dict, imei: str) -> dict:
         device = store.device(imei)
@@ -1371,7 +1407,7 @@ def create_app(
 
     # --- ESG --------------------------------------------------------------
 
-    @app.get("/esg")
+    @app.get("/esg", dependencies=[Depends(module_guard("esg"))])
     def esg(
         days: int = Query(default=30, ge=1, le=365),
         user: dict = Depends(current_user),
@@ -1394,7 +1430,7 @@ def create_app(
             **report,
         }
 
-    @app.post("/devices/{imei}/esg")
+    @app.post("/devices/{imei}/esg", dependencies=[Depends(module_guard("esg"))])
     def set_esg_params(
         imei: str,
         fuel_l_per_100km: float | None = Query(default=None, ge=0, le=100),
@@ -1464,7 +1500,7 @@ def create_app(
             "fingerprint": result["fingerprint"],
         }
 
-    @app.get("/esg/snapshots")
+    @app.get("/esg/snapshots", dependencies=[Depends(module_guard("esg"))])
     def list_esg_snapshots(
         limit: int = Query(default=24, ge=1, le=120),
         user: dict = Depends(current_user),
@@ -1473,7 +1509,10 @@ def create_app(
         rows = store.esg_snapshots(limit, None if tenant is None else str(tenant))
         return {"count": len(rows), "snapshots": rows}
 
-    @app.get("/esg/snapshots/{snapshot_id}")
+    @app.get(
+        "/esg/snapshots/{snapshot_id}",
+        dependencies=[Depends(module_guard("esg"))],
+    )
     def get_esg_snapshot(
         snapshot_id: int, user: dict = Depends(current_user)
     ) -> dict:
@@ -1485,7 +1524,10 @@ def create_app(
             raise HTTPException(status_code=403, detail="snapshot di un altro cliente")
         return snapshot_view(row)
 
-    @app.get("/esg/snapshots/{snapshot_id}/export")
+    @app.get(
+        "/esg/snapshots/{snapshot_id}/export",
+        dependencies=[Depends(module_guard("esg"))],
+    )
     def export_esg_snapshot(
         snapshot_id: int, user: dict = Depends(current_user)
     ) -> dict:
@@ -2441,6 +2483,120 @@ def create_app(
         if user["role"] != "admin":
             raise HTTPException(status_code=403, detail="Solo amministratore")
         return {"tenants": store.tenants()}
+
+    # --- moduli opzionali: tachigrafo, ESG, SOC ---------------------------
+
+    @app.get("/admin/tenants/{tenant}/modules")
+    def read_tenant_modules(
+        tenant: str, user: dict = Depends(current_user)
+    ) -> dict:
+        """Stato dei moduli del cliente: spento se mai configurato."""
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        name = tenant_reference(tenant)
+        return {
+            "tenant": name,
+            "module_keys": list(MODULE_KEYS),
+            "labels": dict(MODULE_LABELS),
+            "modules": store.tenant_modules(name),
+        }
+
+    @app.put("/admin/tenants/{tenant}/modules")
+    def write_tenant_modules(
+        tenant: str, payload: dict, user: dict = Depends(current_user)
+    ) -> dict:
+        """Attiva o disattiva i moduli; l'azione resta nell'audit."""
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        name = tenant_reference(tenant)
+        modules = payload.get("modules", payload)
+        if not isinstance(modules, dict) or not modules:
+            raise HTTPException(status_code=422, detail="moduli obbligatori")
+        clean: dict[str, bool] = {}
+        for key, value in modules.items():
+            if key not in MODULE_KEYS:
+                continue
+            if not isinstance(value, bool):
+                raise HTTPException(
+                    status_code=422, detail=f"valore non booleano per {key}"
+                )
+            clean[key] = value
+        if not clean:
+            raise HTTPException(status_code=422, detail="nessun modulo valido")
+        updated = store.save_tenant_modules(
+            name, clean, updated_by=user["username"]
+        )
+        store.record_admin_action(
+            user["username"],
+            "tenant_modules",
+            name,
+            ", ".join(
+                f"{key}={'on' if value else 'off'}" for key, value in clean.items()
+            ),
+        )
+        return {
+            "status": "success",
+            "tenant": name,
+            "module_keys": list(MODULE_KEYS),
+            "labels": dict(MODULE_LABELS),
+            "modules": updated,
+        }
+
+    @app.get("/admin/module-requests")
+    def read_module_requests(
+        status: str | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=500),
+        user: dict = Depends(current_user),
+    ) -> dict:
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        rows = store.module_requests(status=status, limit=limit)
+        return {"count": len(rows), "requests": rows}
+
+    @app.get("/my/modules")
+    def read_my_modules(user: dict = Depends(current_user)) -> dict:
+        """Moduli del cliente dell'utente, con le richieste ancora aperte."""
+        tenant = tenant_module_key(user)
+        return {
+            "tenant": tenant or None,
+            "module_keys": list(MODULE_KEYS),
+            "labels": dict(MODULE_LABELS),
+            "modules": store.tenant_modules(tenant),
+            "requests": store.module_requests(tenant=tenant, status="pending", limit=20)
+            if tenant
+            else [],
+        }
+
+    @app.post("/my/modules/request", status_code=201)
+    def request_modules(
+        payload: dict, user: dict = Depends(current_user)
+    ) -> dict:
+        """Il cliente puo' solo chiedere: la richiesta nasce pending."""
+        tenant = tenant_module_key(user)
+        if not tenant:
+            raise HTTPException(
+                status_code=400, detail="nessun cliente associato all'utente"
+            )
+        raw = payload.get("modules")
+        if isinstance(raw, str):
+            raw = [raw]
+        if not isinstance(raw, list):
+            raise HTTPException(status_code=422, detail="modules deve essere una lista")
+        requested: list[str] = []
+        for value in raw:
+            key = str(value or "").strip().lower()
+            if key in MODULE_KEYS and key not in requested:
+                requested.append(key)
+        if not requested:
+            raise HTTPException(status_code=422, detail="nessun modulo valido")
+        notes = str(payload.get("notes") or "").strip()[:500] or None
+        row = store.add_module_request(
+            tenant, user["username"], requested, notes
+        )
+        store.record_admin_action(
+            user["username"], "module_request", tenant, ", ".join(requested)
+        )
+        return {"status": "success", **row}
 
     @app.post("/devices/{imei}/driver")
     def assign_driver(
