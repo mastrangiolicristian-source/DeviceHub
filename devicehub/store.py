@@ -2286,6 +2286,19 @@ class TelemetryStore:
                 conn, tenant=tenant, status=status, limit=limit
             )
 
+    def module_request(self, request_id: int) -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT * FROM tenant_module_requests WHERE id = ?",
+                (int(request_id),),
+            ).fetchone()
+        return _module_request_view(row) if row else None
+
+    def decide_module_request(self, request_id: int, status: str) -> bool:
+        """Chiude una richiesta senza attivare moduli da sola."""
+        with self._session() as conn:
+            return set_module_request_status(conn, request_id, status)
+
     def driving_positions(
         self, hours: int, tenant_id: int | None = None, limit: int = 5000
     ) -> list[dict]:

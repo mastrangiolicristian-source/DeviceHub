@@ -152,7 +152,13 @@ non serve nessuna variabile d'ambiente nuova.
   cambia solo i moduli indicati e scrive l'azione in `admin_audit`, con autore,
   cliente e valori.
 - `GET /admin/module-requests` elenca le richieste di tutti i clienti, con
-  filtro `status=pending` e `limit`.
+  filtro `status=pending` e `limit`; `POST /admin/module-requests/{id}/decision`
+  con `{"status": "approved"}` o `{"status": "rejected"}` chiude la richiesta,
+  e l'approvazione attiva subito i moduli richiesti. La decisione finisce in
+  `admin_audit` (`module_request_approved` / `module_request_rejected`).
+- Una richiesta duplicata viene rifiutata con **409**: lo stesso cliente non puo'
+  accodare due volte gli stessi moduli finche' la richiesta e' `pending`, ne'
+  richiedere moduli gia' attivi.
 - Finche' un modulo resta spento le sue rotte rispondono **403**
   (`require_module_enabled`): per ESG valgono `GET /esg`, `GET /esg/snapshots`,
   `GET /esg/snapshots/{id}`, il relativo export e `POST /devices/{imei}/esg`.
@@ -220,6 +226,7 @@ risponde `"auth": "open"`): serve a installare o provare in locale.
 | GET | `/admin/tenants/{tenant}/modules` | stato dei moduli del cliente (admin) |
 | PUT | `/admin/tenants/{tenant}/modules` | attiva/disattiva `tachigrafo`, `esg`, `soc` con audit (admin; body `{"modules": {...}}`) |
 | GET | `/admin/module-requests` | richieste dei clienti, filtro `status` (admin) |
+| POST | `/admin/module-requests/{id}/decision` | approva (`approved`, attiva i moduli) o rifiuta (`rejected`) con audit (admin) |
 | PATCH | `/devices/{imei}` | modifica targa, modello e nota del mezzo (admin o manager) |
 | DELETE | `/devices/{imei}` | elimina il mezzo e i dati collegati (admin o manager) |
 | GET | `/updates` | versione installata e canale di rilascio (admin) |

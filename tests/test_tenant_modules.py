@@ -225,10 +225,137 @@ def test_module_admin_endpoints_are_admin_only(tmp_path):
     ).status_code == 422
     assert alfa.post("/my/modules/request", json={}).status_code == 422
 
-    # Anche una richiesta ripetuta non attiva il modulo.
-    for _ in range(2):
-        assert alfa.post(
-            "/my/modules/request", json={"modules": ["soc"]}
-        ).status_code == 201
-    assert admin.get("/admin/module-requests?status=pending").json()["count"] == 2
+    # Anche una richiesta ripetuta non attiva il modulo, ma non si accoda due volte.
+    assert alfa.post(
+        "/my/modules/request", json={"modules": ["soc"]}
+    ).status_code == 201
+    duplicate = alfa.post("/my/modules/request", json={"modules": ["soc"]})
+    assert duplicate.status_code == 409
+    assert "attesa" in duplicate.json()["detail"]
+    assert admin.get("/admin/module-requests?status=pending").json()["count"] == 1
     assert store.tenant_modules("ClienteAlpha") == OFF
+
+    # La decisione su una richiesta e' riservata all'amministratore.
+    request_id = admin.get("/admin/module-requests").json()["requests"][0]["id"]
+    assert alfa.post(
+        f"/admin/module-requests/{request_id}/decision",
+        json={"status": "approved"},
+    ).status_code == 403
+    assert alfa.get("/admin/module-requests").status_code == 403
+
+
+def test_module_request_decision(tmp_path):
+    client, store = build(tmp_path)
+    seed(store)
+    admin = TestClient(client.app)
+    alfa = TestClient(client.app)
+    login(admin, "admin", "password-admin-1")
+    login(alfa, "alfa", "password-alfa-1")
+
+    requested = alfa.post(
+        "/my/modules/request",
+        json={"modules": ["tachigrafo", "soc"], "notes": "serve il tachigrafo"},
+    ).json()
+    # ESG attivato a mano: l'approvazione deve aggiungere solo i moduli richiesti.
+    admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"modules": {"esg": True}},
+    )
+
+    approved = admin.post(
+        f"/admin/module-requests/{requested['id']}/decision",
+        json={"status": "approved"},
+    )
+    assert approved.status_code == 200
+    body = approved.json()
+    assert body["request"]["status"] == "approved"
+    assert body["modules"] == {"tachigrafo": True, "esg": True, "soc": True}
+    assert store.tenant_modules("ClienteAlpha")["tachigrafo"] is True
+    assert alfa.get("/my/modules").json()["modules"]["soc"] is True
+
+    actions = admin.get("/audit/admin").json()["actions"]
+    assert actions[0]["action"] == "module_request_approved"
+    assert actions[0]["actor"] == "admin"
+    assert actions[0]["target"] == "ClienteAlpha"
+    assert f"id={requested['id']}" in actions[0]["detail"]
+
+    # Una richiesta gia' chiusa non si decide di nuovo.
+    again = admin.post(
+        f"/admin/module-requests/{requested['id']}/decision",
+        json={"status": "rejected"},
+    )
+    assert again.status_code == 409
+
+    # Un modulo attivo non si richiede piu'.
+    active = alfa.post("/my/modules/request", json={"modules": ["soc"]})
+    assert active.status_code == 409
+    assert "gia' attivi" in active.json()["detail"]
+
+    # Rifiuto: la richiesta si chiude e i moduli restano spenti.
+    admin.put(
+        "/admin/tenants/ClienteAlpha/modules", json={"modules": {"soc": False}}
+    )
+    second = alfa.post("/my/modules/request", json={"modules": ["soc"]})
+    assert second.status_code == 201
+    rejected = admin.post(
+        f"/admin/module-requests/{second.json()['id']}/decision",
+        json={"status": "rejected"},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["request"]["status"] == "rejected"
+    assert rejected.json()["modules"]["soc"] is False
+    assert alfa.get("/my/modules").json()["modules"]["soc"] is False
+    assert admin.get("/audit/admin").json()["actions"][0]["action"] == (
+        "module_request_rejected"
+    )
+
+    # Dopo un rifiuto il cliente puo' richiedere di nuovo lo stesso modulo.
+    assert alfa.post(
+        "/my/modules/request", json={"modules": ["soc"]}
+    ).status_code == 201
+
+    # Validazione della decisione.
+    assert admin.post(
+        "/admin/module-requests/999/decision", json={"status": "approved"}
+    ).status_code == 404
+    assert admin.post(
+        "/admin/module-requests/1/decision", json={"status": "boh"}
+    ).status_code == 422
+
+
+def test_module_request_duplicates(tmp_path):
+    client, store = build(tmp_path)
+    seed(store)
+    admin = TestClient(client.app)
+    alfa = TestClient(client.app)
+    login(admin, "admin", "password-admin-1")
+    login(alfa, "alfa", "password-alfa-1")
+
+    assert alfa.post(
+        "/my/modules/request", json={"modules": ["tachigrafo"]}
+    ).status_code == 201
+
+    # Un modulo gia' in attesa non si accoda una seconda volta.
+    overlap = alfa.post(
+        "/my/modules/request", json={"modules": ["tachigrafo", "soc"]}
+    )
+    assert overlap.status_code == 409
+    assert "Tachigrafo" in overlap.json()["detail"]
+
+    # Un modulo diverso invece si puo' chiedere.
+    assert alfa.post(
+        "/my/modules/request", json={"modules": ["soc"]}
+    ).status_code == 201
+
+    # Le richieste rifiutate non bloccano una nuova richiesta.
+    pending = admin.get("/admin/module-requests?status=pending").json()["requests"]
+    assert len(pending) == 2
+    for item in pending:
+        if "tachigrafo" in item["modules"]:
+            assert admin.post(
+                f"/admin/module-requests/{item['id']}/decision",
+                json={"status": "rejected"},
+            ).status_code == 200
+    assert alfa.post(
+        "/my/modules/request", json={"modules": ["tachigrafo"]}
+    ).status_code == 201

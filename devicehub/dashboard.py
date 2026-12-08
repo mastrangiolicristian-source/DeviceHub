@@ -1082,7 +1082,7 @@ PAGE = """<!DOCTYPE html>
         </div>
         <div class="scroll" style="margin-top:10px"><table>
           <thead><tr><th>Cliente</th><th>Richiesto da</th><th>Moduli</th>
-          <th>Nota</th><th>Stato</th><th>Quando</th></tr></thead>
+          <th>Nota</th><th>Stato</th><th>Quando</th><th>Decisione</th></tr></thead>
           <tbody id="module-requests-body"></tbody>
         </table></div>
         <div class="empty" id="module-requests-empty" style="display:none">Nessuna richiesta.</div>
@@ -4207,22 +4207,58 @@ async function loadModuleRequests() {
     const body = document.getElementById('module-requests-body');
     body.textContent = '';
     payload.requests.forEach(function (request) {
+      const actions = el('td', {});
+      if (request.status === 'pending') {
+        actions.appendChild(el('div', { class: 'row' }, [
+          el('button', { class: 'ok tiny', text: 'Approva',
+            onclick: function () { decideModuleRequest(request.id, 'approved'); } }),
+          el('button', { class: 'danger tiny', text: 'Rifiuta',
+            onclick: function () { decideModuleRequest(request.id, 'rejected'); } })
+        ]));
+      } else {
+        actions.appendChild(el('span', { class: 'muted', text: '\u2014' }));
+      }
+      const tone = request.status === 'pending' ? 'warn'
+        : (request.status === 'approved' ? 'on' : 'off');
       body.appendChild(el('tr', {}, [
         el('td', { text: request.tenant }),
         el('td', { text: request.requested_by || '\u2014' }),
         el('td', { text: (request.modules || []).join(', ') || '\u2014' }),
         el('td', { text: request.notes || '\u2014' }),
-        el('td', {}, [el('span', {
-          class: 'badge ' + (request.status === 'pending' ? 'warn' : 'on'),
-          text: request.status
-        })]),
-        el('td', { class: 'muted', text: String(request.created_at || '').replace('T', ' ') })
+        el('td', {}, [el('span', { class: 'badge ' + tone, text: request.status })]),
+        el('td', { class: 'muted', text: String(request.created_at || '').replace('T', ' ') }),
+        actions
       ]));
     });
     document.getElementById('module-requests-empty').style.display =
       payload.count ? 'none' : 'block';
   } catch (error) {
     toast('Richieste moduli: ' + error.message, 'bad');
+  }
+}
+
+async function decideModuleRequest(id, status) {
+  const approved = status === 'approved';
+  const proceed = await askConfirm(
+    approved ? 'Approvare la richiesta?' : 'Rifiutare la richiesta?',
+    approved
+      ? 'I moduli richiesti vengono attivati subito per il cliente e la decisione resta nell audit amministrativo.'
+      : "I moduli restano spenti e il cliente puo' inviare una nuova richiesta.",
+    approved ? 'Approva' : 'Rifiuta'
+  );
+  if (!proceed) return;
+  try {
+    const response = await api('/admin/module-requests/' + id + '/decision', {
+      method: 'POST', body: JSON.stringify({ status: status })
+    });
+    const data = await response.json();
+    toast('Richiesta ' + (approved ? 'approvata' : 'rifiutata') +
+      ' per ' + data.tenant, 'okv');
+    loadModuleRequests();
+    const select = document.getElementById('module-tenant');
+    if (select && select.value === data.tenant) loadTenantModules();
+  } catch (error) {
+    toast('Decisione moduli: ' + error.message, 'bad');
   }
 }
 
@@ -5794,7 +5830,9 @@ async function requestModules() {
     toast("Richiesta inviata: attende l'approvazione", 'okv');
     loadMyModules();
   } catch (error) {
-    toast('Richiesta moduli: ' + error.message, 'bad');
+    toast('Richiesta moduli: ' + error.message,
+          error.status === 409 ? '' : 'bad');
+    if (error.status === 409) loadMyModules();
   }
 }
 

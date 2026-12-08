@@ -2553,6 +2553,48 @@ def create_app(
         rows = store.module_requests(status=status, limit=limit)
         return {"count": len(rows), "requests": rows}
 
+    @app.post("/admin/module-requests/{request_id}/decision")
+    def decide_module_request(
+        request_id: int, payload: dict, user: dict = Depends(current_user)
+    ) -> dict:
+        """Approva o rifiuta una richiesta; l'approvazione attiva i moduli."""
+        if user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Solo amministratore")
+        status = str(payload.get("status") or "").strip().lower()
+        if status not in ("approved", "rejected"):
+            raise HTTPException(
+                status_code=422, detail="status deve essere approved o rejected"
+            )
+        row = store.module_request(request_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="richiesta inesistente")
+        if row["status"] != "pending":
+            raise HTTPException(
+                status_code=409, detail=f"richiesta gia' {row['status']}"
+            )
+        modules = store.tenant_modules(row["tenant"])
+        if status == "approved" and row["modules"]:
+            modules = store.save_tenant_modules(
+                row["tenant"],
+                {key: True for key in row["modules"]},
+                updated_by=user["username"],
+            )
+        store.decide_module_request(request_id, status)
+        store.record_admin_action(
+            user["username"],
+            f"module_request_{status}",
+            row["tenant"],
+            f"id={request_id} modules={','.join(row['modules']) or '-'}",
+        )
+        return {
+            "status": "success",
+            "request": {**row, "status": status},
+            "tenant": row["tenant"],
+            "modules": modules,
+            "module_keys": list(MODULE_KEYS),
+            "labels": dict(MODULE_LABELS),
+        }
+
     @app.get("/my/modules")
     def read_my_modules(user: dict = Depends(current_user)) -> dict:
         """Moduli del cliente dell'utente, con le richieste ancora aperte."""
@@ -2589,6 +2631,25 @@ def create_app(
                 requested.append(key)
         if not requested:
             raise HTTPException(status_code=422, detail="nessun modulo valido")
+        # Niente richieste doppie: un modulo gia' attivo non si richiede e un
+        # modulo gia' in attesa non si accoda una seconda volta.
+        current = store.tenant_modules(tenant)
+        already_active = [key for key in requested if current.get(key)]
+        if already_active:
+            raise HTTPException(
+                status_code=409,
+                detail="moduli gia' attivi: "
+                + ", ".join(MODULE_LABELS.get(key, key) for key in already_active),
+            )
+        pending = store.module_requests(tenant=tenant, status="pending", limit=200)
+        queued = {key for item in pending for key in item["modules"]}
+        already_queued = [key for key in requested if key in queued]
+        if already_queued:
+            raise HTTPException(
+                status_code=409,
+                detail="richiesta gia' in attesa per: "
+                + ", ".join(MODULE_LABELS.get(key, key) for key in already_queued),
+            )
         notes = str(payload.get("notes") or "").strip()[:500] or None
         row = store.add_module_request(
             tenant, user["username"], requested, notes
