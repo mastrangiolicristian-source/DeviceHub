@@ -1549,6 +1549,8 @@ DASHBOARD_CSS = BASE_CSS + """
   body.maps-google .leaflet-tile-pane { display:none; }
   body.maps-google .leaflet-control-attribution { display:none; }
   body.maps-google .map-controls { bottom:auto; }
+  /* Zoom e attribuzione restano sopra la barra telemetria. */
+  .map-shell .leaflet-bottom.leaflet-right { bottom:84px; }
   /* Sfumature fluide sui bordi, sotto marker e pannelli: il centro della
      mappa resta pulito, altrimenti le tile chiare perdono contrasto. */
   .map-shell::after {
@@ -1617,6 +1619,7 @@ DASHBOARD_CSS = BASE_CSS + """
     display:flex; align-items:center; gap:14px;
     padding:9px 14px; min-height:58px;
   }
+  .mt-main { display:flex; align-items:center; gap:14px; min-width:0; flex:0 1 auto; }
   .mt-vehicle { display:flex; align-items:center; gap:10px; min-width:0; flex:0 1 230px; }
   .mt-heading {
     display:grid; place-items:center; flex:0 0 auto;
@@ -2236,8 +2239,8 @@ DASHBOARD_CSS = BASE_CSS + """
     /* La barra telemetria riassume il mezzo: i dettagli si aprono da li' e
        scorrono sopra la mappa, chiusi restano fuori dai piedi. */
     .vehicle-card {
-      display:none; top:auto; left:12px; right:12px; bottom:126px;
-      width:auto; max-height:calc(100% - 230px); padding:10px 12px;
+      display:none; top:auto; left:12px; right:12px; bottom:150px;
+      width:auto; max-height:calc(100% - 250px); padding:10px 12px;
       border-radius:18px; overflow-y:auto; overscroll-behavior:contain;
       z-index:1001;
     }
@@ -2270,6 +2273,9 @@ DASHBOARD_CSS = BASE_CSS + """
       flex-wrap:wrap; gap:8px 10px; padding:9px 12px;
       border-radius:16px;
     }
+    /* La riga del mezzo resta da sola; ricerca e filtri occupano la riga
+       successiva e vanno a capo solo se lo spazio non basta. */
+    .mt-main { order:1; flex:1 1 100%; gap:10px; }
     .mt-vehicle { order:1; flex:1 1 120px; }
     .mt-speed { order:2; margin-left:auto; }
     .mt-details {
@@ -2279,11 +2285,10 @@ DASHBOARD_CSS = BASE_CSS + """
       background:var(--control); color:var(--accent);
       border:1px solid var(--accent-line); box-shadow:none;
     }
-    .mt-search { order:4; flex:0 1 150px; padding:5px 10px; }
+    .mt-search { order:2; flex:1 1 150px; padding:5px 10px; }
     .mt-search input { font-size:12px; }
     .mt-filters {
-      order:5; flex:1 1 0; min-width:0;
-      overflow-x:auto; scrollbar-width:none;
+      order:3; flex:0 0 auto; overflow-x:auto; scrollbar-width:none;
     }
     .mt-filters::-webkit-scrollbar { display:none; }
     .map-telemetry .mt-chip { flex:0 0 auto; min-height:30px; padding:5px 10px; font-size:10px; }
@@ -2303,7 +2308,7 @@ DASHBOARD_CSS = BASE_CSS + """
     /* Zoom e attribuzione (entrambi in basso a destra) salgono in una riga
        sopra la barra del mezzo, fuori dai controlli della mappa. */
     .map-shell .leaflet-bottom.leaflet-right {
-      bottom:108px; left:10px; right:10px;
+      bottom:150px; left:10px; right:10px;
       display:flex; align-items:center; justify-content:flex-end; gap:6px;
     }
     .map-shell .leaflet-control-zoom { margin:0; order:2; }
@@ -2489,12 +2494,14 @@ DASHBOARD_CSS = BASE_CSS + """
     .device-sidebar .status-text { font-size:8px; letter-spacing:0; }
     /* Barra mezzo: 40px circa, subito sopra i controlli. */
     .vehicle-card {
-      left:8px; right:8px; bottom:112px; padding:6px 10px;
-      border-radius:14px; max-height:calc(100% - 220px);
+      left:8px; right:8px; bottom:138px; padding:6px 10px;
+      border-radius:14px; max-height:calc(100% - 240px);
     }
     .map-telemetry {
       left:8px; right:8px; bottom:8px; padding:7px 10px; gap:6px 8px;
     }
+    .mt-search { flex:1 1 120px; padding:4px 9px; }
+    .mt-filters { gap:4px; }
     .mt-heading { width:30px; height:30px; }
     .mt-ident strong { font-size:13px; }
     .mt-speed strong { font-size:20px; }
@@ -2523,7 +2530,7 @@ DASHBOARD_CSS = BASE_CSS + """
     /* Zoom e attribuzione in colonna sul bordo destro, sopra la barra
        del mezzo: non invadono il centro della mappa. */
     .map-shell .leaflet-bottom.leaflet-right {
-      left:auto; right:8px; bottom:96px; width:auto;
+      left:auto; right:8px; bottom:138px; width:auto;
       display:flex; flex-direction:column; align-items:flex-end; gap:4px;
     }
     .map-shell .leaflet-control-zoom { margin:0; order:1; }

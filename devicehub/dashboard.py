@@ -289,20 +289,25 @@ PAGE = """<!DOCTYPE html>
       </aside>
       <div class="map-glass map-telemetry" id="map-telemetry" role="region"
            aria-label="Telemetria del mezzo selezionato">
-        <div class="mt-vehicle">
-          <span class="mt-heading" id="mt-heading" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3 L19 20 L12 16.2 L5 20 Z"/></svg>
-          </span>
-          <div class="mt-ident">
-            <strong id="mt-plate">—</strong>
-            <span id="mt-status">Seleziona un mezzo</span>
+        <div class="mt-main">
+          <div class="mt-vehicle">
+            <span class="mt-heading" id="mt-heading" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3 L19 20 L12 16.2 L5 20 Z"/></svg>
+            </span>
+            <div class="mt-ident">
+              <strong id="mt-plate">—</strong>
+              <span id="mt-status">Seleziona un mezzo</span>
+            </div>
           </div>
-        </div>
-        <div class="mt-speed" id="mt-speed-box">
-          <strong id="mt-speed">0</strong>
-          <span class="mt-unit">km/h</span>
-          <span class="mt-limit" id="mt-limit" hidden
-                title="Soglia della regola di allarme velocità (non il limite stradale)">Soglia 90</span>
+          <div class="mt-speed" id="mt-speed-box">
+            <strong id="mt-speed">0</strong>
+            <span class="mt-unit">km/h</span>
+            <span class="mt-limit" id="mt-limit" hidden
+                  title="Soglia della regola di allarme velocità (non il limite stradale)">Soglia 90</span>
+          </div>
+          <button type="button" class="mt-details" id="mt-details"
+                  aria-expanded="false" aria-controls="vehicle-card"
+                  onclick="toggleMapDetails()">Dettagli</button>
         </div>
         <label class="mt-search" for="map-search">
           <span class="search-icon" aria-hidden="true"></span>
@@ -321,9 +326,6 @@ PAGE = """<!DOCTYPE html>
           <button type="button" class="mt-chip" data-filter="alarm"
                   aria-pressed="false" onclick="setMapFilter('alarm')">Allarmi</button>
         </div>
-        <button type="button" class="mt-details" id="mt-details"
-                aria-expanded="false" aria-controls="vehicle-card"
-                onclick="toggleMapDetails()">Dettagli</button>
       </div>
       <div class="map-glass map-controls">
         <button type="button" id="map-center" onclick="centerSelected()">Centra</button>
