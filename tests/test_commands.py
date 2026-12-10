@@ -65,11 +65,19 @@ def test_bad_crc_is_reported():
 def test_relay_command_grammar():
     assert relay_command(dout_count=3, on=True) == "setdigout 11?"
     assert relay_command(dout_count=3, on=False) == "setdigout 00?"
-    assert relay_command(dout_count=2, on=True) == "setdigout 11"
     assert relay_command(dout_count=3, on=True, ignition_off=True) == "setigndigout 11?"
 
     with pytest.raises(ValueError):
         relay_command(dout_count=1)
+
+
+def test_relay_command_two_outputs_skips_dout2():
+    # FMC150 QJIB0: blocco su DOUT1, sirena su DOUT2 (lasciata invariata).
+    assert relay_command(dout_count=2, on=True) == "setdigout 1?"
+    assert relay_command(dout_count=2, on=False) == "setdigout 0?"
+    assert relay_command(dout_count=2, on=True, ignition_off=True) == "setigndigout 1?"
+    assert relay_command() == "setdigout 1?"
+    assert "3" not in relay_command(dout_count=2)
 
 
 def test_block_guard_refuses_moving_vehicle():

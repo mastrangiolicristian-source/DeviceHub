@@ -68,12 +68,27 @@ def test_horn_command_grammar():
     assert horn_command(3, on=True, ignition_off=True) == "setigndigout ??1"
 
     with pytest.raises(ValueError):
-        horn_command(2)
+        horn_command(1)
+
+
+def test_horn_command_two_outputs_pulses_dout2():
+    # FMC150 QJIB0: sirena su DOUT2, il blocco su DOUT1 resta invariato.
+    assert horn_command(2, on=True) == "setdigout ?1"
+    assert horn_command(2, on=False) == "setdigout ?0"
+    assert horn_command(2, on=True, ignition_off=True) == "setigndigout ?1"
+    assert horn_command() == "setdigout ?1"
+    assert "3" not in horn_command(2)
+
+
+def test_two_outputs_is_the_default(monkeypatch):
+    monkeypatch.delenv("DEVICEHUB_DOUTS", raising=False)
+
+    assert Settings.from_env().douts == 2
 
 
 def test_horn_endpoint_pulses_and_logs_audit(tmp_path):
     ingest = FakeIngest()
-    client, store, _ = build(tmp_path, ingest)
+    client, store, _ = build(tmp_path, ingest, douts=3)
 
     response = client.post(f"/devices/{IMEI}/horn?seconds=0&requested_by=dashboard")
 
@@ -91,19 +106,16 @@ def test_horn_endpoint_pulses_and_logs_audit(tmp_path):
     assert store.horn_pending(10**15) == []
 
 
-def test_horn_requires_three_outputs(tmp_path):
+def test_horn_uses_dout2_on_two_outputs(tmp_path):
     ingest = FakeIngest()
     client, store, _ = build(tmp_path, ingest, douts=2)
 
-    response = client.post(f"/devices/{IMEI}/horn")
+    response = client.post(f"/devices/{IMEI}/horn?seconds=0")
 
-    assert response.status_code == 409
-    assert "3 uscite" in response.json()["detail"]
-    assert ingest.commands == []
-    audit = store.commands(IMEI)
-    assert audit[0]["action"] == "HORN"
-    assert audit[0]["accepted"] == 0
-    # Nessuna sirena armata: non deve restare uno stato da resettare.
+    assert response.status_code == 200
+    assert response.json()["command"] == "setdigout ?1"
+    assert ingest.commands == ["setdigout ?1", "setdigout ?0"]
+    assert all("3" not in command for command in ingest.commands)
     assert store.horn_pending(10**15) == []
 
 
@@ -118,7 +130,7 @@ def test_horn_without_ingest_is_unavailable(tmp_path):
 
 def test_horn_sends_ignition_variant_when_engine_off(tmp_path):
     ingest = FakeIngest()
-    client, store, _ = build(tmp_path, ingest)
+    client, store, _ = build(tmp_path, ingest, douts=3)
     store.save_records(IMEI, [make_record(42.3169, 14.0810, 0.0, 1001, ignition=0)], 8)
 
     response = client.post(f"/devices/{IMEI}/horn?seconds=0")
@@ -140,7 +152,7 @@ def test_stop_horn_records_offline_failure(tmp_path):
 
 
 def test_horn_send_failure_keeps_pending_for_watchdog(tmp_path):
-    client, store, _ = build(tmp_path, DownIngest())
+    client, store, _ = build(tmp_path, DownIngest(), douts=3)
 
     response = client.post(f"/devices/{IMEI}/horn")
 
@@ -193,11 +205,23 @@ def test_failed_off_is_retried_with_backoff(tmp_path):
     assert store.horn_pending(10**15) == []
 
 
-def test_two_dout_state_is_dropped_without_loop(tmp_path):
+def test_two_dout_state_is_reset_on_dout2(tmp_path):
     store = TelemetryStore(tmp_path / "twodout.db")
     store.mark_horn_on(IMEI, 1_000)
+    ingest = FakeIngest()
 
-    assert asyncio.run(retry_pending_horns(store, FakeIngest(), 2, now_ms=5_000)) == [
+    assert asyncio.run(retry_pending_horns(store, ingest, 2, now_ms=5_000)) == [IMEI]
+
+    assert ingest.commands == ["setdigout ?0"]
+    assert store.horn_pending(10**15) == []
+    assert store.commands(IMEI)[0]["accepted"] == 1
+
+
+def test_one_dout_state_is_dropped_without_loop(tmp_path):
+    store = TelemetryStore(tmp_path / "onedout.db")
+    store.mark_horn_on(IMEI, 1_000)
+
+    assert asyncio.run(retry_pending_horns(store, FakeIngest(), 1, now_ms=5_000)) == [
         IMEI
     ]
 
@@ -236,7 +260,7 @@ def test_dashboard_exposes_audio_voice_and_horn(tmp_path):
         "announceCommand",
         "Blocco motore attivato",
         "Blocco motore disattivato",
-        # Uscita DOUT3: HUD, scheda mezzo e chiamata all'endpoint.
+        # Uscita sirena (DOUT2 o DOUT3): HUD, scheda mezzo e chiamata.
         "emergencyHorn",
         "hornSelected",
         "/horn?requested_by=dashboard",

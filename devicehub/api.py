@@ -160,7 +160,7 @@ async def stop_horn(
     try:
         command = horn_command(dout_count, on=False, ignition_off=ignition_off)
     except ValueError as exc:
-        # Modello senza terza uscita: nessun comando possibile, non tenere in
+        # Modello con meno di 2 uscite: nessun comando possibile, non tenere in
         # vita un reset che fallirebbe a ogni giro del watchdog.
         store.record_command(imei, "HORN_OFF", "-", "system", False, str(exc))
         store.clear_horn(imei)
@@ -1264,7 +1264,7 @@ def create_app(
         requested_by: str | None = Query(default=None),
         user: dict = Depends(current_user),
     ) -> dict:
-        """Blocca o sblocca i due relè del mezzo.
+        """Blocca o sblocca i relè del mezzo (DOUT1, piu' DOUT2 con 3 uscite).
 
         Il blocco viene rifiutato se l'ultima posizione indica movimento: un
         motore non si interrompe mentre il veicolo viaggia. Ogni richiesta,
@@ -1326,9 +1326,10 @@ def create_app(
         requested_by: str | None = Query(default=None),
         user: dict = Depends(current_user),
     ) -> dict:
-        """Attiva il clacson/sirena (DOUT3) per un impulso breve.
+        """Attiva il clacson/sirena (DOUT2 o DOUT3) per un impulso breve.
 
-        Il comando lascia invariati i due relè del blocco motore. Con
+        La sirena e' su DOUT3 con 3 uscite e su DOUT2 con 2 uscite; il comando
+        lascia invariati i relè del blocco motore. Con
         `seconds=0` lo spegnimento avviene subito, altrimenti un task in
         background lo esegue alla fine dell'impulso. Ogni passaggio finisce
         nell'audit comandi mostrato nel SOC.

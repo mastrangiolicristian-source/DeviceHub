@@ -312,7 +312,7 @@ risponde `"auth": "open"`): serve a installare o provare in locale.
 | GET | `/sms/receipts` | ultime ricevute SMS (admin) |
 | GET | `/devices` | dispositivi visti, con ultima posizione |
 | POST | `/devices/{imei}/activate?plate=&model=` | abilita un IMEI |
-| POST | `/devices/{imei}/engine_block?block=true` | blocco/sblocco relè (rifiutato se in movimento o senza fix GPS recente) |
+| POST | `/devices/{imei}/engine_block?block=true` | blocco/sblocco relè su DOUT1 (e DOUT2 con 3 uscite), rifiutato se in movimento o senza fix GPS recente |
 | GET | `/devices/{imei}/commands` | audit dei comandi inviati |
 | GET | `/commands?limit=` | audit di tutti i mezzi visibili |
 | GET | `/alerts?open_only=true` | allarmi SOC (jamming, presa in carico) |
@@ -338,8 +338,8 @@ curl -s "http://127.0.0.1:8010/provisioning/352093086403655/sms.txt?host=gps.exa
 | `DEVICEHUB_PUBLIC_HOST` / `DEVICEHUB_PUBLIC_PORT` | `127.0.0.1` / `5027` | indirizzo scritto nei comandi di provisioning |
 | `DEVICEHUB_APN` | vuoto | APN della SIM M2M |
 | `DEVICEHUB_CODEC` | `142` (`0x8E`) | 8 = Codec 8, 142 = Codec 8E |
-| `DEVICEHUB_DOUTS` | `3` | uscite digitali del modello (QKIB0 = 3, QJIB0 = 2) |
-| `DEVICEHUB_HORN_SECONDS` | `5` | durata dell'impulso del clacson/sirena su DOUT3 (1-60 s) |
+| `DEVICEHUB_DOUTS` | `2` | uscite digitali del modello (QJIB0 = 2, QKIB0 = 3) |
+| `DEVICEHUB_HORN_SECONDS` | `5` | durata dell'impulso del clacson/sirena, su DOUT2 con 2 uscite e su DOUT3 con 3 (1-60 s) |
 | `DEVICEHUB_PROFILE` | vuoto | es. `profiles/fmc150.json` |
 | `DEVICEHUB_LOG_IO` | `0` | logga gli AVL ID grezzi: serve a mappare i CAN |
 | `DEVICEHUB_REJECT_UNKNOWN` | `0` | `1` = rifiuta IMEI non abilitati |

@@ -113,32 +113,42 @@ def parse_frame(data: bytes) -> tuple[Codec12Message, int]:
     )
 
 
-def relay_command(dout_count: int = 3, on: bool = True, ignition_off: bool = False) -> str:
-    """Comando per i due relè del blocco motore.
+def relay_command(dout_count: int = 2, on: bool = True, ignition_off: bool = False) -> str:
+    """Comando per il blocco motore sulle prime uscite digitali.
 
-    Con 3 uscite il terzo stato resta `?` (ignorato): la sirena non deve essere
-    toccata dal comando di blocco. Con il quadro spento serve `setigndigout`,
-    altrimenti il device ignora `setdigout`.
+    Con 2 uscite (FMC150 QJIB0) il blocco usa solo DOUT1 e DOUT2 resta
+    invariata (`?`): quella uscita e' la sirena/ausiliario. Con 3 o piu' uscite
+    (QKIB0) il blocco usa i due relè su DOUT1 e DOUT2, mentre DOUT3 resta
+    invariata per non toccare la sirena. Con il quadro spento serve
+    `setigndigout`, altrimenti il device ignora `setdigout`.
     """
     if dout_count < 2:
-        raise ValueError("servono almeno 2 uscite digitali per il doppio relè")
+        raise ValueError("servono almeno 2 uscite digitali per il blocco motore")
 
-    states = ("1" if on else "0") * 2 + "?" * (dout_count - 2)
+    state = "1" if on else "0"
+    if dout_count == 2:
+        states = state + "?"
+    else:
+        states = state * 2 + "?" * (dout_count - 2)
     verb = "setigndigout" if ignition_off else "setdigout"
     return f"{verb} {states}"
 
 
-def horn_command(dout_count: int = 3, on: bool = True, ignition_off: bool = False) -> str:
-    """Comando per il clacson/sirena sulla terza uscita (DOUT3, FMC150 QKIB0).
+def horn_command(dout_count: int = 2, on: bool = True, ignition_off: bool = False) -> str:
+    """Comando per il clacson/sirena.
 
-    I primi due relè restano nello stato precedente (`?`): l'impulso tocca
-    solo la sirena e non altera il blocco motore. Come per il blocco, a quadro
-    spento serve `setigndigout`, altrimenti il device ignora `setdigout`.
+    Con 2 uscite (FMC150 QJIB0) la sirena/ausiliario e' su DOUT2: DOUT1, che
+    comanda il blocco motore, resta invariato (`?`). Con 3 o piu' uscite
+    (QKIB0) la sirena e' su DOUT3 e i due relè del blocco restano invariati.
+    Come per il blocco, a quadro spento serve `setigndigout`, altrimenti il
+    device ignora `setdigout`.
     """
-    if dout_count < 3:
-        raise ValueError("servono almeno 3 uscite digitali per il clacson/sirena")
+    if dout_count < 2:
+        raise ValueError("servono almeno 2 uscite digitali per il clacson/sirena")
 
-    states = "??" + ("1" if on else "0") + "?" * (dout_count - 3)
+    # Posizione della sirena: DOUT2 sui modelli a 2 uscite, DOUT3 altrimenti.
+    index = 1 if dout_count == 2 else 2
+    states = "?" * index + ("1" if on else "0") + "?" * (dout_count - index - 1)
     verb = "setigndigout" if ignition_off else "setdigout"
     return f"{verb} {states}"
 

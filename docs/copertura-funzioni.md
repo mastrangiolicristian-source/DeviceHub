@@ -39,7 +39,7 @@ nella parte disponibile.
   blocco da remoto via DOUT, non l'immobilizer autonomo.
 - **Sirena anti-jammer e antisollevamento**: sono accessori fisici. Il servizio
   rileva il jamming e il movimento a motore spento e dalla dashboard puo'
-  attivare il clacson/sirena su DOUT3 per un impulso configurabile
+  attivare il clacson/sirena su DOUT2 (2 uscite) o DOUT3 (3 uscite) per un impulso configurabile
   (`DEVICEHUB_HORN_SECONDS`); l'uscita va comunque cablata e configurata sul
   dispositivo. Lo stato della sirena e' salvato su SQLite: se lo spegnimento
   fallisce o il server si riavvia, un watchdog rimanda il reset con backoff

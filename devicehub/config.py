@@ -234,8 +234,9 @@ class Settings:
             public_port=int(os.getenv("DEVICEHUB_PUBLIC_PORT", "5027")),
             apn=os.getenv("DEVICEHUB_APN", ""),
             codec=codec,
-            # FMC150 QKIB0: 3 uscite (2 relè + sirena). QJIB0: 2.
-            douts=int(os.getenv("DEVICEHUB_DOUTS", "3")),
+            # FMC150 QJIB0: 2 uscite (blocco su DOUT1, sirena su DOUT2).
+            # QKIB0: 3 uscite (2 relè + sirena su DOUT3).
+            douts=int(os.getenv("DEVICEHUB_DOUTS", "2")),
             # Impulso del clacson/sirena: 1-60 secondi, il default e' 5.
             horn_seconds=max(
                 1.0, min(60.0, float(os.getenv("DEVICEHUB_HORN_SECONDS", "5")))

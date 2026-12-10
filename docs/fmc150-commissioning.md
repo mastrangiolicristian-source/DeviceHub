@@ -9,7 +9,8 @@ Fonti: datasheet FMC150, quick manual (pinout) e wiki FMC150 AVL ID list.
 
 | Voce | Perché | Note |
 | --- | --- | --- |
-| FMC150 **QKIB0** | 3 uscite digitali: 2 relè + sirena | la variante QJIB0 ha solo 2 DOUT |
+| FMC150 **QJIB0** | 2 uscite digitali: blocco su DOUT1, sirena su DOUT2 | modello europeo predefinito (`DEVICEHUB_DOUTS=2`) |
+| FMC150 **QKIB0** | 3 uscite digitali: 2 relè + sirena su DOUT3 | richiede `DEVICEHUB_DOUTS=3` |
 | 2 × relè auto 12/24 V con zoccolo | blocco motore su due circuiti distinti | contatti adatti alla corrente del circuito interrotto |
 | 2 × diodo 1N4007 | protezione del DOUT dalla extracorrente del relè | catodo verso +12 V, in parallelo alla bobina |
 | 1 × sirena/buzzer 12 V | avviso locale anti-jammer | pilotata via relè, non diretta sul DOUT |
@@ -75,10 +76,11 @@ parziale e va segnalato alla piattaforma.
 
 ## 4. Sirena anti-jammer
 
-- Sirena 12 V pilotata da **DOUT3** (pin 3 sulla QKIB0) tramite relè.
-- In Configurator abilitare lo scenario **Jamming detection** con azione su
-  DOUT3: il device rileva la perdita anomala di segnale GNSS/GSM e attiva
-  l'uscita.
+- Sirena 12 V pilotata da **DOUT2** sulla QJIB0 (2 uscite) o da **DOUT3** sulla
+  QKIB0 (3 uscite), tramite relè. Sulla QJIB0 il blocco motore resta su DOUT1.
+- In Configurator abilitare lo scenario **Jamming detection** con azione sulla
+  stessa uscita: il device rileva la perdita anomala di segnale GNSS/GSM e
+  attiva l'uscita.
 - Verità da mettere in chiaro con il cliente: durante il jamming il tracker
   **non ha rete**, quindi l'allarme arriva alla piattaforma quando la
   connettività torna (i record restano in memoria: 128 MB, ~422 000 posizioni).
@@ -169,7 +171,12 @@ Cosa fa il server:
 
 - con quadro spento usa `setigndigout`, altrimenti `setdigout` (il device
   ignora `setdigout` a quadro spento: è il motivo per cui esiste la variante);
-- con 3 uscite comanda `setdigout 11?`: relè 1 e 2 ON, sirena ignorata;
+- con 3 uscite comanda `setdigout 11?`: relè 1 e 2 ON, sirena su DOUT3
+  ignorata;
+- con 2 uscite (QJIB0) comanda `setdigout 1?` (`0?` per sbloccare): solo il
+  relè su DOUT1, la sirena su DOUT2 non viene toccata;
+- la sirena si comanda con `setdigout ?1` (2 uscite) o `setdigout ??1`
+  (3 uscite): il blocco motore resta invariato;
 - rifiuta il blocco se la velocità supera 1 km/h, se non c'è una posizione o
   se l'ultimo fix GPS è più vecchio di 2 minuti;
 - scrive ogni tentativo in `command_audit` (accettato o rifiutato, con motivo).
