@@ -11,7 +11,7 @@ Fonti: datasheet FMC150, quick manual (pinout) e wiki FMC150 AVL ID list.
 | --- | --- | --- |
 | FMC150 **QJIB0** | 2 uscite digitali: blocco su DOUT1, sirena su DOUT2 | modello europeo predefinito (`DEVICEHUB_DOUTS=2`) |
 | FMC150 **QKIB0** | 3 uscite digitali: 2 relè + sirena su DOUT3 | richiede `DEVICEHUB_DOUTS=3` |
-| 2 × relè auto 12/24 V con zoccolo | blocco motore su due circuiti distinti | contatti adatti alla corrente del circuito interrotto |
+| 2 × relè auto 12/24 V con zoccolo | 1 relè di blocco motore, 1 relè per la sirena | contatti adatti alla corrente del circuito interrotto |
 | 2 × diodo 1N4007 | protezione del DOUT dalla extracorrente del relè | catodo verso +12 V, in parallelo alla bobina |
 | 1 × sirena/buzzer 12 V | avviso locale anti-jammer | pilotata via relè, non diretta sul DOUT |
 | Micro-SIM M2M dati | connettività del tracker | APN noto, traffico incluso, meglio se con IP statico non necessario |
@@ -26,7 +26,10 @@ CAN prima dell'ordine.
 Opzionali utili: iButton per l'identificazione autista (scenario Immobilizer),
 sensore LLS analogico se il veicolo non espone il livello carburante su CAN.
 
-## 2. Pinout (connettore 2×6)
+## 2. Pinout (connettore 2×6) e cablaggio
+
+Sulla FMC150-**QJIB0** le uscite digitali sono due: si usa il cablaggio
+`DEVICEHUB_DOUTS=2`.
 
 | Pin | Nome | Uso |
 | --- | --- | --- |
@@ -37,42 +40,54 @@ sensore LLS analogico se il veicolo non espone il livello carburante su CAN.
 | 5 | CAN2L | CAN secondaria |
 | 6 | CAN1L | **CAN primaria (low)** |
 | 7 | GND | massa |
-| 8 | DOUT1 | relè 1 (open collector, verso massa) |
-| 9 | DOUT2 | relè 2 (open collector, verso massa) |
+| 8 | DOUT1 | **relè di blocco motore** (open collector, verso massa) |
+| 9 | DOUT2 | **sirena o avvisatore acustico** tramite relè (open collector, verso massa) |
 | 10 | 1-WIRE DATA | iButton / sensori temperatura |
 | 11 | CAN2H | CAN secondaria |
 | 12 | CAN1H | **CAN primaria (high)** |
 
-## 3. Cablaggio relè (doppio blocco)
+Uso delle due uscite:
+
+| Uscita | Pin | Carico | Comando Codec 12 |
+| --- | --- | --- | --- |
+| DOUT1 | 8 | relè di blocco motore | `setdigout 1?` (ON) / `setdigout 0?` (OFF) |
+| DOUT2 | 9 | relè della sirena, che alimenta la sirena | `setdigout ?1` (ON) / `setdigout ?0` (OFF) |
+
+Con `DEVICEHUB_DOUTS=2` la piattaforma non manda mai `DOUT3`: i comandi
+lasciano invariata l'uscita che non li riguarda (`?`).
+
+## 3. Cablaggio relè (1 blocco motore + 1 sirena)
 
 ```
         +12V (fusibile)
            │
-           ├─────────── bobina relè 1 ─────── DOUT1 (pin 8)
+           ├─────────── bobina relè blocco ─────── DOUT1 (pin 8)
            │                 │
            │              1N4007 (catodo a +12V)
            │
-           └─────────── bobina relè 2 ─────── DOUT2 (pin 9)
+           └─────────── bobina relè sirena ─────── DOUT2 (pin 9)
                              │
                           1N4007
 ```
 
-Il DOUT è un open collector: **chiude verso massa**, non fornisce +12 V. La
-bobina va quindi tra positivo (fusibilato) e DOUT. Corrente massima
+Il DOUT è un open drain (open collector): **chiude verso massa**, non fornisce
++12 V. La bobina va quindi tra positivo (fusibilato) e DOUT. Corrente massima
 raccomandata 0,5 A per uscita: qualsiasi carico reale passa da relè.
 
-Contatti del relè in serie al circuito da interrompere, in ordine di
-preferenza:
-
-1. **consenso all'avviamento** (filo del solenoidino dello starter): blocca
-   l'avviamento ma non spegne un motore già in moto;
-2. **alimentazione della pompa carburante** o elettrovalvola: più invasivo,
-   spegne il motore anche in marcia — da usare solo con la logica di sicurezza
-   del punto 5.
-
-Due relè su due circuiti sono la ridondanza richiesta, ma vanno comandati
-dallo stesso stato logico: se uno dei due non scatta, il blocco resta
-parziale e va segnalato alla piattaforma.
+- **DOUT1 → relè di blocco motore.** Contatto del relè in serie al circuito da
+  interrompere, in ordine di preferenza:
+  1. **consenso all'avviamento** (filo del solenoidino dello starter): blocca
+     l'avviamento ma non spegne un motore già in moto;
+  2. **alimentazione della pompa carburante** o elettrovalvola: più invasivo,
+     spegne il motore anche in marcia — da usare solo con la logica di
+     sicurezza del punto 5.
+- **DOUT2 → relè della sirena.** La sirena 12 V non va mai collegata diretta
+  al DOUT: **interporre un relè** che protegge l'uscita open drain dalla
+  extracorrente della sirena. Contatto del relè tra positivo fusibilato e
+  sirena.
+- Ogni bobina ha il suo diodo 1N4007 in parallelo, catodo verso +12 V.
+- Un solo relè di blocco: non c'è un secondo relè di blocco. Se il relè non
+  scatta, il blocco è assente e va segnalato alla piattaforma.
 
 ## 4. Sirena anti-jammer
 
@@ -127,7 +142,7 @@ Poi, da Configurator (USB o Bluetooth):
 Senza il passo 2 il tracker invia solo posizione e IO elettrici: il
 carburante non compare anche se il CAN è collegato.
 
-## 7. Collaudo in 6 passi
+## 7. Collaudo in 7 passi
 
 ```bash
 # 1. server con log degli IO grezzi
@@ -146,8 +161,17 @@ curl -s http://127.0.0.1:8010/devices
 5. Controllare nei log gli AVL ID ricevuti: devono comparire 84/89/87/115/102
    solo con CAN collegato e programma veicolo corretto. Se il carburante non
    arriva, il problema è nel programma CAN o nel passo 6.2, non nel decoder.
-6. Provare i relè a banco (senza veicolo): comando di blocco → i due relè
-   scattano, la sirena suona con lo scenario jamming.
+6. Provare le due uscite a banco (senza veicolo):
+   - comando di blocco → scatta **solo il relè su DOUT1** (pin 8), la sirena
+     resta spenta;
+   - comando di sblocco → il relè su DOUT1 torna a riposo;
+   - comando sirena → scatta il **relè su DOUT2** (pin 9) e la sirena suona;
+   - scenario Jamming → il device attiva DOUT2 e la sirena suona;
+   - con `DEVICEHUB_DOUTS=2` nessun comando deve agire su DOUT3: il modello
+     QJIB0 non ha quella uscita.
+7. Sul veicolo, con quadro spento e mezzo fermo, ripetere blocco e sblocco e
+   verificare che si apra e chiuda **solo il relè di blocco su DOUT1**, mai la
+   sirena.
 
 ## 8. Blocco motore remoto (implementato)
 
