@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from devicehub.api import create_app
 from devicehub.config import Settings
+from devicehub.ingest import DeviceOffline
 from devicehub.simulator import make_record
 from devicehub.store import TelemetryStore
 from devicehub.version import __version__
@@ -16,7 +17,31 @@ from devicehub.version import __version__
 IMEI = "352093086403655"
 
 
-def make_client(tmp_path, **overrides):
+class FakeIngest:
+    """Ingestione finta: registra i comandi e risponde sempre OK."""
+
+    def __init__(self) -> None:
+        self.commands: list[str] = []
+
+    def is_connected(self, imei: str) -> bool:
+        return True
+
+    async def send_command(self, imei: str, text: str, timeout: float = 10.0) -> str:
+        self.commands.append(text)
+        return "OK:" + text
+
+
+class DownIngest:
+    """Ingestione con device non connesso: il comando non e' recapitabile."""
+
+    def is_connected(self, imei: str) -> bool:
+        return False
+
+    async def send_command(self, imei: str, text: str, timeout: float = 10.0) -> str:
+        raise DeviceOffline(imei)
+
+
+def make_client(tmp_path, ingest=None, **overrides):
     defaults = {"environment": "demo"}
     defaults.update(overrides)
     settings = replace(
@@ -25,7 +50,7 @@ def make_client(tmp_path, **overrides):
         **defaults,
     )
     store = TelemetryStore(settings.db_path)
-    return TestClient(create_app(settings, store)), store
+    return TestClient(create_app(settings, store, ingest)), store
 
 
 def test_control_page_is_rendered(tmp_path):
@@ -238,6 +263,83 @@ def test_engine_block_without_ingest_is_unavailable(tmp_path):
     response = client.post(f"/devices/{IMEI}/engine_block?block=true")
 
     assert response.status_code == 503
+
+
+def test_dashboard_has_engine_block_buttons_and_outcome(tmp_path):
+    """Pulsanti di blocco/sblocco nella scheda mezzo e nella tabella, con
+    conferma previa, endpoint corretto ed esito esplicito per l'operatore."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/").text
+
+    # Scheda del mezzo selezionato: il testo segue lo stato del veicolo.
+    assert 'id="vd-engine" class="danger" onclick="toggleSelectedEngine()"' in page
+    assert "Blocca motore" in page
+    assert "Sblocca motore" in page
+    assert "function toggleSelectedEngine()" in page
+    # Tabella flotta: un pulsante per riga, mai due stati insieme.
+    assert "function actionButtons(device, compact)" in page
+    assert "text: 'Blocca'" in page
+    assert "text: 'Sblocca'" in page
+    assert "engineBlock(device.imei, true, null, this)" in page
+    assert "engineBlock(device.imei, false, null, this)" in page
+    # Conferma prima dell'invio: il blocco non parte con un solo clic.
+    assert "'Bloccare il motore?'" in page
+    assert "'Sbloccare il motore?'" in page
+    assert 'Il blocco viene rifiutato se il veicolo risulta in movimento.' in page
+    # Endpoint dell'API gia' pronto, con l'operatore per l'audit.
+    assert "/engine_block?block=' + block + '&requested_by=dashboard'" in page
+    # Esiti mostrati in pagina: inviato, in coda, offline, rifiutato, errore.
+    assert "Risposta del device: " in page
+    assert "in coda: parte quando torna la connessione" in page
+    assert "Nessuna connessione: comando non inviato" in page
+    assert "Dispositivo offline: comando non recapitato" in page
+    assert "Comando rifiutato: " in page
+    assert "non riuscito. " in page
+
+
+def test_engine_block_two_outputs_only_touches_dout1(tmp_path):
+    """FMC150 QJIB0: blocco e sblocco agiscono solo su DOUT1."""
+    ingest = FakeIngest()
+    client, store = make_client(tmp_path, ingest=ingest, douts=2)
+    store.save_records(IMEI, [make_record(42.3169, 14.0810, 0.0, 1000)], 8)
+
+    block = client.post(f"/devices/{IMEI}/engine_block?block=true&requested_by=ui")
+    assert block.status_code == 200
+    assert block.json()["command"] == "setdigout 1?"
+    assert block.json()["device_response"] == "OK:setdigout 1?"
+    assert block.json()["blocked"] is True
+
+    unblock = client.post(f"/devices/{IMEI}/engine_block?block=false&requested_by=ui")
+    assert unblock.status_code == 200
+    assert unblock.json()["command"] == "setdigout 0?"
+    assert unblock.json()["blocked"] is False
+
+    # DOUT2 (sirena) resta invariata: il secondo digit e' sempre "?".
+    assert ingest.commands == ["setdigout 1?", "setdigout 0?"]
+
+    device = client.get("/devices").json()["devices"][0]
+    assert device["engine_blocked"] is False
+
+    audit = store.commands(IMEI)
+    assert {row["command"] for row in audit} == {"setdigout 1?", "setdigout 0?"}
+    assert all(row["accepted"] == 1 for row in audit)
+
+
+def test_engine_block_reports_offline_device(tmp_path):
+    """Device non connesso: 409 con motivo leggibile, nulla di recapitato."""
+    client, store = make_client(tmp_path, ingest=DownIngest(), douts=2)
+    store.save_records(IMEI, [make_record(42.3169, 14.0810, 0.0, 1000)], 8)
+
+    response = client.post(f"/devices/{IMEI}/engine_block?block=true&requested_by=ui")
+
+    assert response.status_code == 409
+    assert "non connesso" in response.json()["detail"]
+
+    audit = store.commands(IMEI)
+    assert audit[0]["accepted"] == 0
+    assert "non connesso" in audit[0]["detail"]
+    assert client.get("/devices").json()["devices"][0]["engine_blocked"] is False
 
 
 def test_provisioning_text_uses_public_host(tmp_path):

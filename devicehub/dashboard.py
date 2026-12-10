@@ -3161,10 +3161,25 @@ async function engineBlock(imei, block, input, button) {
     if (input) input.checked = !block;
     return;
   }
+  // Senza rete il comando non parte e non va in coda: un blocco motore
+  // recapitato in ritardo e' pericoloso. L'operatore riprova a rete tornata.
+  if (!navigator.onLine) {
+    if (input) input.checked = !block;
+    const offline = 'Nessuna connessione: comando non inviato. Riprova quando la rete torna.';
+    log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + offline, 'err');
+    toast((block ? 'Blocco' : 'Sblocco') + ' non inviato. ' + offline, 'bad');
+    return;
+  }
   try {
     const response = await api('/devices/' + encodeURIComponent(imei) +
       '/engine_block?block=' + block + '&requested_by=dashboard', { method: 'POST' });
     const data = await response.json();
+    if (data.status === 'queued') {
+      log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': in coda', 'okv');
+      toast((block ? 'Blocco' : 'Sblocco') +
+        ' in coda: parte quando torna la connessione.', 'okv');
+      return;
+    }
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + data.command + ' -> ' + data.device_response, 'okv');
     toast((block ? 'Motore bloccato. Risposta del device: ' : 'Motore sbloccato. Risposta del device: ') + data.device_response, 'okv');
     announceCommand(block ? 'Blocco motore attivato' : 'Blocco motore disattivato', imei);
@@ -3174,8 +3189,17 @@ async function engineBlock(imei, block, input, button) {
     else { refresh(); }
   } catch (error) {
     if (input) input.checked = !block;
-    log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + error.message, 'err');
-    toast((block ? 'Blocco' : 'Sblocco') + ' non riuscito: ' + error.message, 'bad');
+    const detail = error && error.message ? error.message : 'errore sconosciuto';
+    let outcome = detail;
+    if (/non connesso/i.test(detail)) {
+      outcome = 'Dispositivo offline: comando non recapitato. ' + detail;
+    } else if (error && error.status === 409) {
+      outcome = 'Comando rifiutato: ' + detail;
+    } else if (error && error.status === 504) {
+      outcome = 'Dispositivo non risponde: ' + detail;
+    }
+    log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + detail, 'err');
+    toast((block ? 'Blocco' : 'Sblocco') + ' non riuscito. ' + outcome, 'bad');
   }
 }
 
