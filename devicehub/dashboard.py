@@ -3174,12 +3174,6 @@ async function engineBlock(imei, block, input, button) {
     const response = await api('/devices/' + encodeURIComponent(imei) +
       '/engine_block?block=' + block + '&requested_by=dashboard', { method: 'POST' });
     const data = await response.json();
-    if (data.status === 'queued') {
-      log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': in coda', 'okv');
-      toast((block ? 'Blocco' : 'Sblocco') +
-        ' in coda: parte quando torna la connessione.', 'okv');
-      return;
-    }
     log((block ? 'BLOCCO ' : 'SBLOCCO ') + imei + ': ' + data.command + ' -> ' + data.device_response, 'okv');
     toast((block ? 'Motore bloccato. Risposta del device: ' : 'Motore sbloccato. Risposta del device: ') + data.device_response, 'okv');
     announceCommand(block ? 'Blocco motore attivato' : 'Blocco motore disattivato', imei);

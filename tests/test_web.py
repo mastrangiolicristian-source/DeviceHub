@@ -289,13 +289,15 @@ def test_dashboard_has_engine_block_buttons_and_outcome(tmp_path):
     assert 'Il blocco viene rifiutato se il veicolo risulta in movimento.' in page
     # Endpoint dell'API gia' pronto, con l'operatore per l'audit.
     assert "/engine_block?block=' + block + '&requested_by=dashboard'" in page
-    # Esiti mostrati in pagina: inviato, in coda, offline, rifiutato, errore.
+    # Esiti mostrati in pagina: inviato, offline, rifiutato, errore.
     assert "Risposta del device: " in page
-    assert "in coda: parte quando torna la connessione" in page
     assert "Nessuna connessione: comando non inviato" in page
     assert "Dispositivo offline: comando non recapitato" in page
     assert "Comando rifiutato: " in page
     assert "non riuscito. " in page
+    # Il comando non va in coda: senza rete non parte e non dice "in coda".
+    assert "data.status === 'queued'" not in page
+    assert "in coda: parte quando" not in page
 
 
 def test_engine_block_two_outputs_only_touches_dout1(tmp_path):

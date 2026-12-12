@@ -207,7 +207,9 @@ Cosa fa il server:
 
 ## 9. Cosa manca per chiudere il cerchio
 
-- **Pulsante in interfaccia**: l'API c'è, la dashboard no.
+- **Pulsante in app mobile**: non c'è app mobile; blocco e sblocco sono
+  solo in dashboard (scheda del mezzo e colonna "Comandi" della tabella
+  flotta), con conferma e esito esplicito.
 - **Percentuale carburante** in tabella: l'ID 89 è già salvato in `io_json`,
   manca la colonna dedicata per il cruscotto.
 - **RPM da CAN**: ID da confermare sul veicolo con `DEVICEHUB_LOG_IO=1`.
