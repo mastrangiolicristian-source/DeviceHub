@@ -143,8 +143,9 @@ sudo certbot --nginx -d api.tuodominio.it
 - [ ] `curl -s https://api.tuodominio.it/health` mostra in `"commit"` lo SHA
       del codice servito: impostare `DEVICEHUB_COMMIT` nel `.env` (su Render
       arriva da `RENDER_GIT_COMMIT`); senza variabile il campo vale `unknown`.
-- [ ] La topbar della dashboard mostra `v<versione> <commit breve>` accanto al
-      marchio: è lo stesso commit di `/health`, senza doverlo chiamare.
+- [ ] La topbar della dashboard e la pagina di login mostrano
+      `v<versione> <commit breve>`: è lo stesso commit di `/health`, senza
+      doverlo chiamare.
 - [ ] Nel browser: `https://api.tuodominio.it/login` mostra la pagina di accesso, senza avvisi di certificato.
 - [ ] Login riuscito e dashboard visibile.
 - [ ] `curl -s https://api.tuodominio.it/verify` risponde 200 (pagina pubblica di verifica).

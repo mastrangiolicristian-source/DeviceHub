@@ -12,6 +12,7 @@ import html
 
 from .config import Settings
 from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg, with_glass_filter
+from .version import __version__, build_commit, short_commit
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -319,7 +320,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <form class="card glass-login-orb" id="form">
   <div class="login-orb-inner">
     <div class="login-orb-head">
-      <div class="login-eyebrow">Login</div>
+      <div class="login-eyebrow">Login<span class="login-build" id="login-build" title="Build __VERSION__ &middot; commit __COMMIT__">v__VERSION__ <span class="login-commit">__SHORT_COMMIT__</span></span></div>
       <h1>__COMPANY__</h1>
       <div class="sub">Accesso alla piattaforma flotta</div>
     </div>
@@ -427,5 +428,10 @@ LOGIN_PAGE = with_glass_filter(LOGIN_PAGE)
 
 
 def render_login(settings: Settings, bg_url: str = "") -> str:
-    page = LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = (
+        LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
+        .replace("__VERSION__", __version__)
+        .replace("__SHORT_COMMIT__", short_commit())
+        .replace("__COMMIT__", build_commit())
+    )
     return with_custom_bg(page, bg_url)

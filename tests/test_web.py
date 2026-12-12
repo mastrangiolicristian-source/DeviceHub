@@ -233,6 +233,31 @@ def test_login_redirects_immediately_without_animations(tmp_path):
     assert "window.location.href = target" in page
 
 
+def test_login_shows_short_commit(tmp_path, monkeypatch):
+    """Anche la pagina di login mostra versione e commit breve della build."""
+    full = "fb3e242cadd41c27a144a02579768470340df166"
+    monkeypatch.setenv("DEVICEHUB_COMMIT", full)
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/login").text
+
+    assert 'id="login-build"' in page
+    assert f"v{__version__}" in page
+    assert '<span class="login-commit">fb3e242</span>' in page
+    assert f"commit {full}" in page
+
+
+def test_login_shows_unknown_commit_without_env(tmp_path, monkeypatch):
+    """Senza variabile la pagina di login dice `unknown`, senza rompersi."""
+    for name in ("DEVICEHUB_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "COMMIT_SHA"):
+        monkeypatch.delenv(name, raising=False)
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/login").text
+
+    assert '<span class="login-commit">unknown</span>' in page
+
+
 def test_map_panel_links_follow_selected_vehicle(tmp_path):
     client, _ = make_client(tmp_path)
 

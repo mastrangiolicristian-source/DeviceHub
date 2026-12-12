@@ -2645,8 +2645,21 @@ LOGIN_CSS = BASE_CSS + """
     display:flex; flex-direction:column; text-align:center;
   }
   .login-eyebrow {
+    display:flex; align-items:center; justify-content:center; gap:8px;
     font-size:9.5px; font-weight:800; letter-spacing:.22em;
     text-transform:uppercase; color:var(--muted);
+  }
+  /* Stessa etichetta della topbar: versione e commit breve della build in uso,
+     visibile gia' prima dell'accesso. */
+  .login-build {
+    padding:2px 8px; border-radius:999px; flex:0 0 auto;
+    border:1px solid var(--line); color:var(--muted);
+    font-size:9.5px; font-weight:700; letter-spacing:.04em;
+    text-transform:none; white-space:nowrap;
+  }
+  .login-commit {
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--accent);
   }
   .card.glass-login-orb h1 {
     font-size:23px; line-height:1.2; margin:6px 0 0; font-weight:700;
