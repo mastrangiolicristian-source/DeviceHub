@@ -140,6 +140,9 @@ sudo certbot --nginx -d api.tuodominio.it
 
 - [ ] `curl -sI https://api.tuodominio.it/health | head -1` risponde `HTTP/2 200`.
 - [ ] `curl -s https://api.tuodominio.it/health` dichiara `"auth": "required"`.
+- [ ] `curl -s https://api.tuodominio.it/health` mostra in `"commit"` lo SHA
+de      servito: impostare `DEVICEHUB_COMMIT` nel `.env` (su Render arriva da
+      `RENDER_GIT_COMMIT`); senza variabile il campo vale `unknown`.
 - [ ] Nel browser: `https://api.tuodominio.it/login` mostra la pagina di accesso, senza avvisi di certificato.
 - [ ] Login riuscito e dashboard visibile.
 - [ ] `curl -s https://api.tuodominio.it/verify` risponde 200 (pagina pubblica di verifica).

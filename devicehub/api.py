@@ -74,7 +74,7 @@ from .store import (
 from .tracks import build_history, day_bounds
 from .track_export import gpx_bytes, kml_bytes
 from .verticals import VERTICAL_IDS, vertical_details
-from .version import __version__
+from .version import __version__, build_commit
 from .branding import (
     BG_EXTENSIONS,
     DEFAULT_COLOR,
@@ -650,6 +650,7 @@ def create_app(
         return {
             "status": "ok",
             "version": __version__,
+            "commit": build_commit(),
             "app_name": settings.app_name or settings.company,
             "environment": settings.environment,
             "demo_mode": settings.demo_mode,

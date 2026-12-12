@@ -53,6 +53,26 @@ def make_client(tmp_path, ingest=None, **overrides):
     return TestClient(create_app(settings, store, ingest)), store
 
 
+def test_health_reports_served_commit(tmp_path, monkeypatch):
+    """Il commit servito arriva da env a build time: si vede cosa e' online."""
+    monkeypatch.setenv("DEVICEHUB_COMMIT", "fed299b")
+    client, _ = make_client(tmp_path)
+
+    body = client.get("/health").json()
+
+    assert body["status"] == "ok"
+    assert body["commit"] == "fed299b"
+
+
+def test_health_commit_is_unknown_without_env(tmp_path, monkeypatch):
+    """Senza variabile il campo resta presente e vale `unknown`."""
+    for name in ("DEVICEHUB_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "COMMIT_SHA"):
+        monkeypatch.delenv(name, raising=False)
+    client, _ = make_client(tmp_path)
+
+    assert client.get("/health").json()["commit"] == "unknown"
+
+
 def test_control_page_is_rendered(tmp_path):
     client, _ = make_client(tmp_path, public_host="gps.test.it", apn="m2m.apn")
 
