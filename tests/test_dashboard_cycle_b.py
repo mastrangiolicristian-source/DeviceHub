@@ -70,6 +70,7 @@ def test_status_tooltips_expose_ping_latency_and_tcp(tmp_path):
     assert 'data-tooltip="Stato flotta in aggiornamento"' in page
     assert 'class="brand-tip has-tooltip"' in page
     assert f"FLEETHUD &middot; DeviceHub {__version__}" in page
+    assert 'class="brand-build" id="brand-build"' in page
     assert 'data-tcp-port="' in page
     assert "function fleetLastPing()" in page
     assert "lastApiLatencyMs" in page

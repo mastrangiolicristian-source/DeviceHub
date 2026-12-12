@@ -12,7 +12,7 @@ import json
 
 from .config import Settings
 from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg, with_glass_filter
-from .version import __version__
+from .version import __version__, build_commit, short_commit
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -95,14 +95,15 @@ PAGE = """<!DOCTYPE html>
 
 <div class="workspace">
 <header class="topbar">
-  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__">
+  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__ &middot; commit __COMMIT__">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione">&#9776;</button>
     <div class="brand">
       <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
         <span class="brand-product">DeviceHub</span>
-        <span class="brand-tip has-tooltip" tabindex="0" data-tooltip="FLEETHUD &middot; DeviceHub __VERSION__&#10;Ingestione TCP __TCP_PORT__ &middot; API __API_PORT__"><span class="brand-badge">FLEETHUD</span></span>
+        <span class="brand-build" id="brand-build" title="Build __VERSION__ &middot; commit __COMMIT__">v__VERSION__ <span class="brand-commit">__SHORT_COMMIT__</span></span>
+        <span class="brand-tip has-tooltip" tabindex="0" data-tooltip="FLEETHUD &middot; DeviceHub __VERSION__ (__SHORT_COMMIT__)&#10;Ingestione TCP __TCP_PORT__ &middot; API __API_PORT__"><span class="brand-badge">FLEETHUD</span></span>
       </div>
     </div>
     <span id="who" class="sr-only">&nbsp;</span>
@@ -6853,6 +6854,8 @@ def render_dashboard(settings: Settings, bg_url: str = "") -> str:
         .replace("__TCP_PORT__", str(settings.tcp_port))
         .replace("__API_PORT__", str(settings.api_port))
         .replace("__VERSION__", html.escape(__version__))
+        .replace("__SHORT_COMMIT__", html.escape(short_commit()))
+        .replace("__COMMIT__", html.escape(build_commit()))
         .replace("__PUBLIC_HOST__", html.escape(settings.public_host))
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))

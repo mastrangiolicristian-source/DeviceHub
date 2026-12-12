@@ -17,3 +17,11 @@ def build_commit() -> str:
         if value:
             return value[:64]
     return "unknown"
+
+
+def short_commit(length: int = 7) -> str:
+    """Commit abbreviato per l'etichetta di build in dashboard."""
+    commit = build_commit()
+    if commit == "unknown":
+        return commit
+    return commit[:length]

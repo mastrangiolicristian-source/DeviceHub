@@ -958,6 +958,16 @@ DASHBOARD_CSS = BASE_CSS + """
     font-size:9.5px; font-weight:700; letter-spacing:.08em;
     text-transform:uppercase; white-space:nowrap;
   }
+  .brand-build {
+    padding:2px 8px; border-radius:999px; flex:0 0 auto;
+    border:1px solid var(--line); color:var(--muted);
+    font-size:9.5px; font-weight:700; letter-spacing:.04em;
+    white-space:nowrap;
+  }
+  .brand-commit {
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--accent);
+  }
   .brand-badge {
     padding:2px 7px; border-radius:999px; flex:0 0 auto;
     border:1px solid var(--line); color:var(--muted);
