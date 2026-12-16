@@ -217,7 +217,9 @@ def test_dashboard_has_operational_card_and_missions_tab(tmp_path):
     assert "function formatMissionTime(" in page
     assert "Tappa ' + nextStop.seq + '/' + nextStop.total" in page
     assert "renderMapFilterCounts();" in page
-    assert "setMissionTabEnabled(payload.role === 'admin'" in page
+    assert "function applyModuleVisibility(payload)" in page
+    assert "function setTabVisible(id, visible)" in page
+    assert "function tabIsHidden(id)" in page
     assert "loadMyModules();" in page
 
 

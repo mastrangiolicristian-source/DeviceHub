@@ -3930,6 +3930,8 @@ LOGIN_REDESIGN_CSS = """
 # BASE_CSS, quindi va accodato a ciascuna costante gia' composta.
 BASE_CSS += LIQUID_GLASS_CSS
 MISSIONS_CSS = """
+  /* Le sezioni non consentite al profilo restano fuori dall'interfaccia. */
+  [hidden] { display:none !important; }
   /* Dati operativi nella scheda mezzo e timeline missioni. */
   .vehicle-ops {
     display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));

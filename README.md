@@ -187,10 +187,13 @@ non serve nessuna variabile d'ambiente nuova.
   richiedere moduli gia' attivi.
 - Finche' un modulo resta spento le sue rotte rispondono **403**
   (`require_module_enabled`): per ESG valgono `GET /esg`, `GET /esg/snapshots`,
-  `GET /esg/snapshots/{id}`, il relativo export e `POST /devices/{imei}/esg`.
-  L'amministratore della piattaforma passa sempre. Nella dashboard la scheda
-  ESG mostra "Modulo ESG non attivo" con il rimando alla scheda Soluzioni,
-  invece dell'errore grezzo.
+  `GET /esg/snapshots/{id}`, il relativo export e `POST /devices/{imei}/esg`;
+  per Sicurezza `GET/POST /safety/checks`; per Rifornimenti `GET /fuel/report`
+  e l'export `fuel`; per Missioni tutte le rotte `/missions`. L'amministratore
+  della piattaforma passa sempre. Per un profilo Manager le schede dei moduli
+  spenti e le relative voci di menu/dock sono nascoste gia' nel primo HTML e
+  la navigazione JS rifiuta l'apertura diretta; non compaiono pannelli di
+  modulo non attivo ne' richieste di attivazione.
 - Le tabelle `tenant_modules`, `tenant_module_requests` e `tenant_profiles`
   sono nuove e separate: un database esistente le riceve all'avvio senza
   toccare `tenants`, `users`, `vehicles`, `positions` e `alerts`. I moduli

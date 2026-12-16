@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 
 from .config import Settings
 from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg, with_glass_filter
@@ -557,18 +558,6 @@ PAGE = """<!DOCTYPE html>
 
   <section id="tab-esg" class="tab">
     <div class="tab-inner">
-      <div class="panel" id="esg-module-off" style="display:none">
-        <div class="row" style="justify-content:space-between">
-          <h2 style="margin:0">Modulo ESG non attivo</h2>
-          <button class="ok" onclick="openModulesRequest()">Richiedi attivazione</button>
-        </div>
-        <div class="sub" style="margin-top:8px">
-          Il Report ESG e' un modulo opzionale e per questo cliente non e'
-          attivo. La richiesta si invia dalla scheda Soluzioni: l'amministratore
-          della piattaforma decide se abilitarlo. Mappa, flotta, tragitti,
-          allarmi e manutenzione restano disponibili.
-        </div>
-      </div>
       <div class="report-quick" id="report-quick" hidden>
         <div class="report-quick-label">Ultimo report <strong id="report-quick-period">&mdash;</strong></div>
         <div class="report-quick-actions">
@@ -1240,11 +1229,6 @@ PAGE = """<!DOCTYPE html>
 
   <section id="tab-missions" class="tab" data-view="operative">
     <div class="tab-inner">
-      <div class="panel" id="missions-module-off" style="display:none">
-        <h2>Missioni e consegne</h2>
-        <div class="pending-note">Modulo Missioni non attivo per questo cliente. Chiedi l'attivazione dalla scheda Soluzioni.</div>
-        <button type="button" onclick="openModulesRequest()">Vai a Soluzioni</button>
-      </div>
       <div id="missions-content">
         <div class="panel">
           <div class="row" style="justify-content:space-between">
@@ -1406,7 +1390,7 @@ function savedPlaybackPrefs() {
 function restoreUserPreferences() {
   const view = readUserPref(LAST_VIEW_KEY);
   if (typeof view === 'string' && RESTORABLE_TABS.indexOf(view) !== -1 &&
-      document.getElementById(view)) {
+      document.getElementById(view) && !tabIsHidden(view)) {
     showTab(view, document.querySelector('.dock [data-tab="' + view + '"]'));
   }
   const prefs = savedPlaybackPrefs();
@@ -1789,10 +1773,33 @@ async function api(path, options) {
   return response;
 }
 
+function tabIsHidden(id) {
+  const section = document.getElementById(id);
+  if (!section) return true;
+  if (section.hidden || section.style.display === 'none') return true;
+  const buttons = document.querySelectorAll('[data-tab="' + id + '"]');
+  if (buttons.length) {
+    return Array.from(buttons).every(function (button) {
+      return button.hidden || button.style.display === 'none';
+    });
+  }
+  return false;
+}
+
 function showTab(id, button) {
+  const target = document.getElementById(id);
+  if (!target || tabIsHidden(id)) {
+    if (id !== 'tab-dashboard') {
+      const fallback = document.getElementById('tab-dashboard');
+      if (fallback && !fallback.classList.contains('active')) {
+        showTab('tab-dashboard', document.querySelector('.dock [data-tab="tab-dashboard"]'));
+      }
+    }
+    return false;
+  }
   document.querySelectorAll('.tab').forEach(function (tab) { tab.classList.remove('active'); });
   document.querySelectorAll('.dock button, .side-nav button').forEach(function (item) { item.classList.remove('active'); });
-  document.getElementById(id).classList.add('active');
+  target.classList.add('active');
   if (button) {
     button.classList.add('active');
     if (button.offsetParent !== null) {
@@ -1827,6 +1834,7 @@ function showTab(id, button) {
   if (id === 'tab-branding') { loadBranding(); loadNotificationSettings(); }
   if (id === 'tab-system') { loadUpdates(); }
   if (id === 'tab-users') { loadUsers(); loadAdminActions(); loadLinkBlocks(); loadModuleAdmin(); }
+  return true;
 }
 
 function renderSideResults(term) {
@@ -4173,27 +4181,17 @@ async function changePassword() {
 
 let esgChart = null;
 
-// Modulo ESG spento: la scheda mostra un pannello con il rimando alla
-// richiesta di attivazione al posto dell'errore grezzo dell'API (403).
+// Modulo non attivo: per un profilo non amministratore la scheda sparisce
+// senza pannelli di avviso ne' richieste di attivazione.
 function setEsgModuleOff(off) {
-  const panel = document.getElementById('esg-module-off');
-  if (!panel) return;
-  panel.style.display = off ? '' : 'none';
-  Array.prototype.forEach.call(panel.parentNode.children, function (node) {
-    if (node !== panel) node.style.display = off ? 'none' : '';
-  });
-}
-
-function openModulesRequest() {
-  const button = document.querySelector('.dock [data-tab="tab-soluzioni"]') ||
-    document.querySelector('.side-nav [data-tab="tab-soluzioni"]');
-  showTab('tab-soluzioni', button);
-  loadMyModules().then(function () {
-    const box = document.getElementById('req-esg');
-    if (box && !box.disabled) box.checked = true;
-    const form = document.getElementById('my-modules-form');
-    if (form) form.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  });
+  if (!off) return;
+  if (currentUser && currentUser.role !== 'admin') {
+    setTabVisible('tab-esg', false);
+    const active = document.querySelector('.tab.active');
+    if (active && active.id === 'tab-esg') {
+      showTab('tab-dashboard', document.querySelector('.dock [data-tab="tab-dashboard"]'));
+    }
+  }
 }
 
 async function loadEsg() {
@@ -6169,12 +6167,50 @@ window.addEventListener('offline', function () { updateFleetStatusDot(); });
 let missions = [];
 let missionTabEnabled = false;
 
+const MODULE_TABS = {
+  esg: 'tab-esg',
+  soc: 'tab-soc',
+  video: 'tab-video',
+  tachigrafo: 'tab-compliance',
+  rifornimenti: 'tab-logistics',
+  sicurezza: 'tab-safety',
+  missioni: 'tab-missions'
+};
+
+function setTabVisible(id, visible) {
+  const section = document.getElementById(id);
+  if (section) {
+    section.hidden = !visible;
+    section.style.display = visible ? '' : 'none';
+  }
+  document.querySelectorAll('[data-tab="' + id + '"]').forEach(function (button) {
+    button.hidden = !visible;
+    button.style.display = visible ? '' : 'none';
+  });
+}
+
 function setMissionTabEnabled(enabled) {
   missionTabEnabled = !!enabled;
-  ['side-missions', 'dock-missions'].forEach(function (id) {
-    const button = document.getElementById(id);
-    if (button) button.style.display = missionTabEnabled ? '' : 'none';
+  setTabVisible('tab-missions', missionTabEnabled);
+}
+
+function applyModuleVisibility(payload) {
+  const isAdmin = payload.role === 'admin';
+  const modules = payload.modules || {};
+  Object.keys(MODULE_TABS).forEach(function (key) {
+    setTabVisible(MODULE_TABS[key], isAdmin || !!modules[key]);
   });
+  setTabVisible('tab-system', isAdmin);
+  setTabVisible('tab-users', isAdmin);
+  setTabVisible('tab-branding', isAdmin || payload.role === 'manager');
+  const form = document.getElementById('my-modules-form');
+  if (form) {
+    form.style.display = (payload.tenant && payload.role !== 'manager') ? '' : 'none';
+  }
+  const active = document.querySelector('.tab.active');
+  if (active && tabIsHidden(active.id)) {
+    showTab('tab-dashboard', document.querySelector('.dock [data-tab="tab-dashboard"]'));
+  }
 }
 
 function openMissionsTab() {
@@ -6427,7 +6463,6 @@ async function deleteMission(missionId) {
 }
 
 async function loadMissions() {
-  const off = document.getElementById('missions-module-off');
   const content = document.getElementById('missions-content');
   try {
     const payload = await (await api('/missions')).json();
@@ -6436,7 +6471,6 @@ async function loadMissions() {
       const zones = await (await api('/geofences')).json();
       geofences = zones.geofences || [];
     } catch (error) { /* il form usa le coordinate manuali */ }
-    if (off) off.style.display = 'none';
     if (content) content.style.display = '';
     fillMissionDevices();
     const box = document.getElementById('mission-stops');
@@ -6444,8 +6478,13 @@ async function loadMissions() {
     renderMissions();
   } catch (error) {
     if (error.status === 403) {
-      if (off) off.style.display = '';
-      if (content) content.style.display = 'none';
+      if (currentUser && currentUser.role !== 'admin') {
+        setTabVisible('tab-missions', false);
+        const active = document.querySelector('.tab.active');
+        if (active && active.id === 'tab-missions') {
+          showTab('tab-dashboard', document.querySelector('.dock [data-tab="tab-dashboard"]'));
+        }
+      }
       return;
     }
     toast('Missioni: ' + error.message, 'bad');
@@ -6455,7 +6494,7 @@ async function loadMissions() {
 async function loadMyModules() {
   try {
     const payload = await (await api('/my/modules')).json();
-    setMissionTabEnabled(payload.role === 'admin' || !!(payload.modules && payload.modules.missioni));
+    applyModuleVisibility(payload);
     const labels = payload.labels || {};
     const keys = payload.module_keys || [];
     const nameOf = function (key) { return labels[key] || key; };
@@ -6489,7 +6528,7 @@ async function loadMyModules() {
     }
     document.getElementById('my-modules-status').textContent = parts.join(' ');
     document.getElementById('my-modules-form').style.display =
-      payload.tenant ? '' : 'none';
+      (payload.tenant && payload.role !== 'manager') ? '' : 'none';
     keys.forEach(function (key) {
       const box = document.getElementById('req-' + key);
       if (!box) return;
@@ -6526,6 +6565,10 @@ function renderMyModuleRequests(requests) {
 }
 
 async function requestModules() {
+  if (currentUser && currentUser.role === 'manager') {
+    toast('I moduli sono gestiti dall amministratore', 'bad');
+    return;
+  }
   const modules = [];
   ['tachigrafo', 'esg', 'soc', 'video', 'rifornimenti', 'sicurezza', 'missioni']
     .forEach(function (key) {
@@ -7321,7 +7364,29 @@ def _pending_tabs() -> str:
     return "\n  ".join(blocks)
 
 
-def render_dashboard(settings: Settings, bg_url: str = "") -> str:
+def _hide_tabs(page: str, hidden_tabs: set[str] | None) -> str:
+    """Aggiunge l'attributo hidden a schede e voci di menu non consentite."""
+    for tab_id in sorted(hidden_tabs or set()):
+        safe = re.escape(tab_id)
+        page = re.sub(
+            rf'(<section id="{safe}"[^>]*?)(>)',
+            r'\1 hidden\2',
+            page,
+            count=1,
+        )
+        page = re.sub(
+            rf'(<button[^>]*data-tab="{safe}"[^>]*?)(>)',
+            r'\1 hidden\2',
+            page,
+        )
+    return page
+
+
+def render_dashboard(
+    settings: Settings,
+    bg_url: str = "",
+    hidden_tabs: set[str] | None = None,
+) -> str:
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
         .replace(
@@ -7338,4 +7403,5 @@ def render_dashboard(settings: Settings, bg_url: str = "") -> str:
         .replace("__APN__", html.escape(settings.apn))
         .replace("__PENDING_TABS__", _pending_tabs())
     )
+    page = _hide_tabs(page, hidden_tabs)
     return with_custom_bg(page, bg_url)

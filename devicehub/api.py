@@ -569,6 +569,18 @@ def create_app(
 
     # --- pagine -----------------------------------------------------------
 
+    # Modulo opzionale -> scheda della dashboard. Le sezioni non attive per
+    # un profilo non amministratore vengono nascoste gia' nel primo HTML.
+    MODULE_TABS = {
+        "esg": "tab-esg",
+        "soc": "tab-soc",
+        "video": "tab-video",
+        "tachigrafo": "tab-compliance",
+        "rifornimenti": "tab-logistics",
+        "sicurezza": "tab-safety",
+        "missioni": "tab-missions",
+    }
+
     @app.get("/", response_class=HTMLResponse)
     def dashboard_page(request: Request) -> Response:
         """Dashboard operativa unificata (design VisionOS).
@@ -576,12 +588,27 @@ def create_app(
         In produzione non viene mai servita senza una sessione valida: il
         browser va al login invece di mostrare la dashboard in primo avvio.
         """
-        if settings.environment == "production":
-            try:
-                current_user(request)
-            except HTTPException:
+        user = None
+        try:
+            user = current_user(request)
+        except HTTPException:
+            if settings.environment == "production":
                 return RedirectResponse("/login", status_code=303)
-        return render_dashboard(settings, background_url(request_tenant_key(request)))
+        hidden_tabs: set[str] = set()
+        if user and user["role"] != "admin":
+            modules = store.tenant_modules(tenant_module_key(user))
+            hidden_tabs = {
+                tab for key, tab in MODULE_TABS.items()
+                if not modules.get(key, False)
+            }
+            hidden_tabs.update({"tab-system", "tab-users"})
+            if user["role"] not in ("admin", "manager"):
+                hidden_tabs.add("tab-branding")
+        return render_dashboard(
+            settings,
+            background_url(request_tenant_key(request)),
+            hidden_tabs=hidden_tabs,
+        )
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
@@ -3241,7 +3268,10 @@ def create_app(
         rows = store.sms_receipts(limit)
         return {"count": len(rows), "receipts": rows}
 
-    @app.get("/safety/checks")
+    @app.get(
+        "/safety/checks",
+        dependencies=[Depends(module_guard("sicurezza"))],
+    )
     def list_safety_checks(
         limit: int = Query(default=200, ge=1, le=1000),
         user: dict = Depends(current_user),
@@ -3253,7 +3283,10 @@ def create_app(
             "summary": store.safety_summary(tenant_scope(user)),
         }
 
-    @app.post("/safety/checks")
+    @app.post(
+        "/safety/checks",
+        dependencies=[Depends(module_guard("sicurezza"))],
+    )
     def create_safety_check(
         payload: dict, user: dict = Depends(current_user)
     ) -> dict:
@@ -3299,7 +3332,10 @@ def create_app(
         )
         return store.activity(imei, since_ms, stop_minutes)
 
-    @app.get("/fuel/report")
+    @app.get(
+        "/fuel/report",
+        dependencies=[Depends(module_guard("rifornimenti"))],
+    )
     def fuel_report(
         month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         user: dict = Depends(current_user),
@@ -3335,6 +3371,8 @@ def create_app(
     ) -> Response:
         """Esporta dispositivi, posizioni, manutenzione o allarmi in CSV o XLSX."""
         tenant = tenant_scope(user)
+        if dataset == "fuel" and user["role"] != "admin":
+            require_module_enabled(tenant_module_key(user), "rifornimenti")
         if dataset == "devices":
             headers = [
                 "mezzo", "imei", "cliente", "stato", "ultimo_contatto",

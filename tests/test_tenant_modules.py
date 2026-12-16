@@ -9,6 +9,7 @@ del profilo cliente.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from dataclasses import replace
 
@@ -203,6 +204,75 @@ def test_module_flow_through_api(tmp_path):
     )
     assert turned_off.json()["modules"] == OFF
     assert alfa.get("/esg").status_code == 403
+
+
+def test_manager_disabled_sections_hidden_and_blocked(tmp_path):
+    """Il Manager non vede le sezioni disattivate e non puo' aprirle via API."""
+    client, store = build(tmp_path)
+    seed(store)
+    admin = TestClient(client.app)
+    alfa = TestClient(client.app)
+    login(admin, "admin", "password-admin-1")
+    login(alfa, "alfa", "password-alfa-1")
+
+    module_tabs = (
+        "tab-esg", "tab-soc", "tab-video", "tab-logistics",
+        "tab-compliance", "tab-safety", "tab-missions",
+    )
+    page = alfa.get("/").text
+    for tab in module_tabs:
+        section = page.split(f'<section id="{tab}"', 1)[1].split(">", 1)[0]
+        assert " hidden" in section
+        buttons = re.findall(
+            rf'<button[^>]*data-tab="{re.escape(tab)}"[^>]*>', page
+        )
+        assert buttons
+        for tag in buttons:
+            assert " hidden" in tag or 'style="display:none"' in tag
+    # Nessun pannello di modulo disattivo o invito alla richiesta.
+    assert "Richiedi attivazione" not in page
+    assert "Modulo ESG non attivo" not in page
+    assert "Modulo Missioni non attivo" not in page
+    # Le schede admin restano nascoste al Manager.
+    for tab in ("tab-system", "tab-users"):
+        section = page.split(f'<section id="{tab}"', 1)[1].split(">", 1)[0]
+        assert " hidden" in section
+
+    # L'amministratore continua a vedere tutte le schede.
+    admin_page = admin.get("/").text
+    for tab in module_tabs:
+        section = admin_page.split(f'<section id="{tab}"', 1)[1].split(">", 1)[0]
+        assert " hidden" not in section
+
+    # Accesso diretto alle API dei moduli spenti: sempre 403.
+    assert alfa.get("/esg").status_code == 403
+    assert alfa.get("/missions").status_code == 403
+    assert alfa.get("/safety/checks").status_code == 403
+    assert alfa.get("/fuel/report").status_code == 403
+
+    # Attivando ESG e Sicurezza compaiono solo le relative schede.
+    saved = admin.put(
+        "/admin/tenants/ClienteAlpha/modules",
+        json={"modules": {"esg": True, "sicurezza": True}},
+    )
+    assert saved.status_code == 200
+    page = alfa.get("/").text
+    for tab in ("tab-esg", "tab-safety"):
+        section = page.split(f'<section id="{tab}"', 1)[1].split(">", 1)[0]
+        assert " hidden" not in section
+    for tab in ("tab-soc", "tab-video", "tab-logistics", "tab-compliance", "tab-missions"):
+        section = page.split(f'<section id="{tab}"', 1)[1].split(">", 1)[0]
+        assert " hidden" in section
+    assert alfa.get("/esg").status_code == 200
+    assert alfa.get("/safety/checks").status_code == 200
+    assert alfa.get("/missions").status_code == 403
+    assert alfa.get("/fuel/report").status_code == 403
+
+    # La navigazione JS rifiuta le schede nascoste e non mostra CTA.
+    assert "function tabIsHidden(id)" in page
+    assert "function applyModuleVisibility(payload)" in page
+    assert "function setTabVisible(id, visible)" in page
+    assert "openModulesRequest" not in page
 
 
 def test_module_admin_endpoints_are_admin_only(tmp_path):

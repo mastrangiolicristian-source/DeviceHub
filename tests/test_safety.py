@@ -90,6 +90,7 @@ def test_safety_validation_and_roles(tmp_path):
         "/safety/checks", json={"imei": "000", "kind": "Cinture"}
     ).status_code == 404
 
+    store.save_tenant_modules("", {"sicurezza": True})
     store.create_user("occhio", "password-viewer-1", "viewer")
     viewer = TestClient(client.app)
     assert viewer.post(
@@ -108,6 +109,7 @@ def test_safety_is_per_tenant(tmp_path):
         json={"imei": IMEI, "kind": "Documenti", "compliant": True},
     )
     tenant_id = store.ensure_tenant("Cliente Due")
+    store.save_tenant_modules("Cliente Due", {"sicurezza": True})
     store.create_user("capo", "password-capo-1", "manager", tenant_id)
     manager = TestClient(client.app)
     assert manager.post(
