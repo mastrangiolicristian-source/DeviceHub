@@ -1827,30 +1827,13 @@ class TelemetryStore:
             conn.execute("DELETE FROM missions WHERE id = ?", (mission_id,))
         return True
 
-    def next_mission_stop(
-        self,
-        imei: str,
+    @staticmethod
+    def _next_stop_payload(
+        mission: dict,
         latitude: float | None = None,
         longitude: float | None = None,
         speed: float | None = None,
     ) -> dict | None:
-        """Prossima tappa attiva del mezzo, con distanza e ETA indicative.
-
-        Distanza ed ETA sono calcolate solo se esistono coordinate del mezzo e
-        della tappa; senza velocita' utile l'ETA resta assente. Non c'e' alcun
-        routing stradale: e' una stima informativa in linea d'aria.
-        """
-        with self._session() as conn:
-            row = conn.execute(
-                "SELECT m.*, d.plate, d.model FROM missions m"
-                " LEFT JOIN devices d ON d.imei = m.imei"
-                " WHERE m.imei = ? AND m.status = 'active'"
-                " ORDER BY m.id DESC LIMIT 1",
-                (imei,),
-            ).fetchone()
-            if row is None:
-                return None
-            mission = self._mission_from_row(conn, row)
         stops = mission.get("stops") or []
         next_stop = next(
             (stop for stop in stops if stop["status"] == "in_progress"), None
@@ -1903,6 +1886,70 @@ class TelemetryStore:
             "distance_remaining_km": distance_km,
             "eta_minutes": eta_minutes,
         }
+
+    def next_mission_stop(
+        self,
+        imei: str,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        speed: float | None = None,
+    ) -> dict | None:
+        """Prossima tappa attiva del mezzo, con distanza e ETA indicative.
+
+        Distanza ed ETA sono calcolate solo se esistono coordinate del mezzo e
+        della tappa; senza velocita' utile l'ETA resta assente. Non c'e' alcun
+        routing stradale: e' una stima informativa in linea d'aria.
+        """
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT m.*, d.plate, d.model FROM missions m"
+                " LEFT JOIN devices d ON d.imei = m.imei"
+                " WHERE m.imei = ? AND m.status = 'active'"
+                " ORDER BY m.id DESC LIMIT 1",
+                (imei,),
+            ).fetchone()
+            if row is None:
+                return None
+            mission = self._mission_from_row(conn, row)
+        return self._next_stop_payload(mission, latitude, longitude, speed)
+
+    def next_mission_stops(self, devices: list[dict]) -> dict[str, dict]:
+        """Prossima tappa per tutti i mezzi con una sola query sulle missioni.
+
+        Evita una connessione e due query per ogni dispositivo nella lista
+        flotta; il risultato coincide con quello di ``next_mission_stop``.
+        """
+        by_imei = {
+            str(device.get("imei")): device
+            for device in devices
+            if device.get("imei") is not None
+        }
+        if not by_imei:
+            return {}
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT m.*, d.plate, d.model FROM missions m"
+                " LEFT JOIN devices d ON d.imei = m.imei"
+                " WHERE m.status = 'active' ORDER BY m.imei, m.id DESC"
+            ).fetchall()
+            active_rows: dict[str, sqlite3.Row] = {}
+            for row in rows:
+                imei = str(row["imei"])
+                if imei in by_imei and imei not in active_rows:
+                    active_rows[imei] = row
+            result: dict[str, dict] = {}
+            for imei, row in active_rows.items():
+                mission = self._mission_from_row(conn, row)
+                device = by_imei[imei]
+                payload = self._next_stop_payload(
+                    mission,
+                    device.get("latitude"),
+                    device.get("longitude"),
+                    device.get("speed"),
+                )
+                if payload is not None:
+                    result[imei] = payload
+        return result
 
     def alert_rules(self, tenant_key: str) -> dict[str, dict]:
         """Regole effettive: prima i valori globali, poi quelli del cliente."""
@@ -3262,6 +3309,29 @@ class TelemetryStore:
                 (imei,),
             ).fetchone()
         return dict(row) if row else None
+
+    def last_commands(self, imeis: list[str]) -> dict[str, dict]:
+        """Ultimo comando per più IMEI, in poche query batch."""
+        unique = [str(imei) for imei in dict.fromkeys(imeis) if imei]
+        if not unique:
+            return {}
+        result: dict[str, dict] = {}
+        with self._session() as conn:
+            # Sotto il limite di parametri SQLite (999): lotti da 400.
+            for start in range(0, len(unique), 400):
+                chunk = unique[start:start + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    "SELECT c.imei, c.action, c.command, c.accepted, c.created_at"
+                    " FROM command_audit c"
+                    f" WHERE c.imei IN ({placeholders})"
+                    " AND c.id = (SELECT MAX(id) FROM command_audit"
+                    " WHERE imei = c.imei)",
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    result[str(row["imei"])] = dict(row)
+        return result
 
     def esg_daily(
         self,

@@ -974,7 +974,7 @@ PAGE = """<!DOCTYPE html>
       <div class="panel">
         <div class="row" style="justify-content:space-between">
           <h2 style="margin:0">Zone (geofence)</h2>
-          <button onclick="loadGeofences()">Aggiorna</button>
+          <button onclick="loadGeofences(true)">Aggiorna</button>
         </div>
         <div class="row" style="margin-top:10px">
           <select id="g_shape" onchange="updateGeofenceShape()" title="tipo di recinto">
@@ -1346,10 +1346,15 @@ let googleMapsPromise = null;
 let googleMapFailed = false;
 let googleMapEnabled = false;
 let googleMapType = 'roadmap';
+let googleSyncFrame = 0;
+let googleSyncCenter = null;
+let googleSyncZoom = null;
 let markers = {};
 let track = null;
 let geofences = [];
 let geofenceLayer = null;
+let geofencesFetchedAt = 0;
+let geofencesPromise = null;
 let geofenceDraftLayer = null;
 let geofenceDraft = [];
 let geofenceCircle = null;
@@ -1413,6 +1418,18 @@ let currentUpdate = null;
 let addressToken = 0;
 const addressCache = {};
 let mapAlertImeis = new Set();
+let openAlertsCache = [];
+let openAlertsFetchedAt = 0;
+let openAlertsPromise = null;
+let openMaintenanceCache = [];
+let openMaintenanceFetchedAt = 0;
+let openMaintenancePromise = null;
+let refreshInFlight = null;
+let solutionLoadedAt = 0;
+let solutionPromise = null;
+let dashboardDirty = false;
+let fleetDirty = false;
+let censusDirty = false;
 let emergencyAlert = null;
 let dismissedEmergencyAlert = null;
 let charts = { speed: null, km: null };
@@ -1813,8 +1830,12 @@ function showTab(id, button) {
   toggleSidebar(false);
   document.body.classList.toggle('map-mode', id === 'tab-map');
   writeUserPref(LAST_VIEW_KEY, id);
+  if (id === 'tab-dashboard') {
+    if (dashboardDirty) renderDashboardView();
+  }
   if (id === 'tab-map') {
-    ensureMap(); fillActivityDevices(); renderMapPanels(); loadMapAlerts(); loadGeofences();
+    ensureMap(); renderMapMarkers(); fillActivityDevices(); renderMapPanels();
+    renderMapFilterCounts(); loadMapAlerts(); loadGeofences();
     loadMapSpeedLimit();
     syncMapDetailsButton();
     // La scheda era display:none: Leaflet va riallineato alla nuova altezza.
@@ -1823,9 +1844,21 @@ function showTab(id, button) {
     setTimeout(function () { if (map) map.invalidateSize(); }, 180);
     ensureGoogleMap();
   }
-  if (id === 'tab-fleet') { loadFuel(); }
+  if (id === 'tab-fleet') {
+    if (fleetDirty) {
+      renderFleet(document.getElementById('fleet-full-body'), false);
+      fleetDirty = false;
+    }
+    loadFuel();
+  }
+  if (id === 'tab-census') {
+    if (censusDirty) {
+      renderCensus();
+      censusDirty = false;
+    }
+  }
   if (id === 'tab-soc') { loadAlerts(); loadAudit(); loadNotificationOutbox(); loadGeofences(); loadAlertRules(); loadWorkHours(); }
-  if (id === 'tab-maintenance') { loadMaintenance(); }
+  if (id === 'tab-maintenance') { fillMaintenanceDevices(); loadMaintenance(); }
   if (id === 'tab-safety') { loadSafety(); }
   if (id === 'tab-guida') { loadDriving(); }
   if (id === 'tab-soluzioni') { loadSolution(); loadMyModules(); }
@@ -2013,19 +2046,52 @@ function vehicleLabel(device) {
   return device.plate || device.model || device.imei;
 }
 
-function renderAll() {
-  renderKpis();
-  if (solutionConfig) renderHeavyPanel();
+function activeTabId() {
+  const active = document.querySelector('.tab.active');
+  return active && active.id ? active.id : 'tab-dashboard';
+}
+
+function renderDashboardView() {
+  if (solutionConfig) renderHeavyPanel(openAlertsCache);
   renderFleet(document.getElementById('fleet-body'), true);
-  renderFleet(document.getElementById('fleet-full-body'), false);
-  fillActivityDevices();
-  fillMaintenanceDevices();
-  fillSafetyDevices();
-  renderCensus();
-  renderMapMarkers();
-  renderMapPanels();
-  renderMapFilterCounts();
   renderCharts();
+  renderVerticalDashboard(openAlertsCache);
+  dashboardDirty = false;
+}
+
+function renderAll(openAlertList) {
+  renderKpis();
+  const active = activeTabId();
+  // Ridisegna solo le tabelle visibili: le altre vengono aggiornate
+  // all'apertura della scheda, senza costi nascosti a ogni refresh.
+  if (active === 'tab-dashboard') {
+    if (solutionConfig) renderHeavyPanel(openAlertList || openAlertsCache);
+    renderFleet(document.getElementById('fleet-body'), true);
+    renderCharts();
+    dashboardDirty = false;
+  } else {
+    dashboardDirty = true;
+  }
+  if (active === 'tab-fleet') {
+    renderFleet(document.getElementById('fleet-full-body'), false);
+    fleetDirty = false;
+  } else {
+    fleetDirty = true;
+  }
+  if (active === 'tab-census') {
+    renderCensus();
+    censusDirty = false;
+  } else {
+    censusDirty = true;
+  }
+  if (active === 'tab-maintenance') fillMaintenanceDevices();
+  if (active === 'tab-safety') fillSafetyDevices();
+  if (active === 'tab-map') {
+    fillActivityDevices();
+    renderMapMarkers();
+    renderMapPanels();
+    renderMapFilterCounts();
+  }
 }
 
 function setKpiProgress(key, value, total) {
@@ -2478,15 +2544,21 @@ function markerIcon(device, status) {
 
 function updateMarkerSelection() {
   Object.keys(markers).forEach(function (imei) {
-    const node = markers[imei].getElement();
+    const marker = markers[imei];
+    const selected = imei === selectedImei;
+    if (marker._selected === selected) return;
+    const node = marker.getElement();
     if (!node) return;
     const shell = node.querySelector('.gps-marker');
-    if (shell) shell.classList.toggle('selected', imei === selectedImei);
+    if (shell) shell.classList.toggle('selected', selected);
+    marker._selected = selected;
   });
 }
 
 function renderMapMarkers() {
   if (!map || playback.active) return;
+  const mapSection = document.getElementById('tab-map');
+  if (mapSection && !mapSection.classList.contains('active')) return;
   devices.forEach(function (device) {
     if (!matchesMapFilter(device)) {
       if (markers[device.imei]) {
@@ -2495,31 +2567,59 @@ function renderMapMarkers() {
       }
       return;
     }
-    if (device.latitude === null || device.latitude === undefined) return;
+    if (device.latitude === null || device.latitude === undefined) {
+      if (markers[device.imei]) {
+        map.removeLayer(markers[device.imei]);
+        delete markers[device.imei];
+      }
+      return;
+    }
     const point = [device.latitude, device.longitude];
     const status = deviceStatus(device);
     const color = STATUS_COLORS[status.key];
     const heading = Number(device.angle || 0);
     let marker = markers[device.imei];
+    const popupHtml = mapPopup(device);
     if (!marker) {
       marker = L.marker(point, {
         icon: markerIcon(device, status), riseOnHover: true,
         title: vehicleLabel(device)
-      }).addTo(map).bindPopup(mapPopup(device));
+      }).addTo(map).bindPopup(popupHtml);
       marker._statusKey = status.key;
+      marker._popupHtml = popupHtml;
+      marker._heading = heading;
+      marker._selected = device.imei === selectedImei;
+      marker._color = color;
       marker.on('click', function () { selectVehicle(device.imei); });
       markers[device.imei] = marker;
     } else {
-      marker.setLatLng(point).setPopupContent(mapPopup(device));
+      const current = marker.getLatLng();
+      if (current.lat !== point[0] || current.lng !== point[1]) {
+        marker.setLatLng(point);
+      }
+      if (marker._popupHtml !== popupHtml) {
+        marker.setPopupContent(popupHtml);
+        marker._popupHtml = popupHtml;
+      }
       if (marker._statusKey !== status.key) {
         marker.setIcon(markerIcon(device, status));
         marker._statusKey = status.key;
+        marker._selected = device.imei === selectedImei;
+        marker._heading = heading;
+        marker._color = color;
+      } else {
+        const node = marker.getElement();
+        const arrow = node && node.querySelector('.gps-arrow');
+        if (arrow && marker._heading !== heading) {
+          arrow.style.transform = 'rotate(' + heading + 'deg)';
+          marker._heading = heading;
+        }
+        const shell = node && node.querySelector('.gps-marker');
+        if (shell && marker._color !== color) {
+          shell.style.setProperty('--state', color);
+          marker._color = color;
+        }
       }
-      const node = marker.getElement();
-      const arrow = node && node.querySelector('.gps-arrow');
-      if (arrow) arrow.style.transform = 'rotate(' + heading + 'deg)';
-      const shell = node && node.querySelector('.gps-marker');
-      if (shell) shell.style.setProperty('--state', color);
     }
   });
   updateMarkerSelection();
@@ -2873,13 +2973,77 @@ function renderMapPanels() {
   renderVehicleCard();
 }
 
-async function loadMapAlerts() {
+function renderAlertSummary(alerts) {
+  const list = alerts || [];
+  const open = list.length;
+  const kpiAlerts = document.getElementById('kpi-alerts');
+  if (kpiAlerts) {
+    kpiAlerts.classList.remove('skeleton-value');
+    kpiAlerts.textContent = open;
+    const alertCard = kpiAlerts.closest('.kpi');
+    if (alertCard) alertCard.classList.toggle('card-alert-active', open > 0);
+    const alertBar = document.getElementById('kpi-alerts-bar');
+    if (alertBar) alertBar.style.width = (open > 0 ? Math.min(100, 25 + open * 15) : 0) + '%';
+    const alertTrend = document.getElementById('kpi-alerts-trend');
+    if (alertTrend) alertTrend.textContent = open > 0 ? open + ' aperti' : 'ok';
+  }
+  const sideSoc = document.getElementById('side-soc-count');
+  if (sideSoc) sideSoc.textContent = open;
+  updateEmergencyHud(list);
+}
+
+function cacheOpenAlerts(alerts) {
+  openAlertsCache = Array.isArray(alerts) ? alerts : [];
+  openAlertsFetchedAt = Date.now();
+  mapAlertImeis = new Set(openAlertsCache.map(function (alert) {
+    return String(alert.imei || alert.device_imei || alert.device_id || '');
+  }));
+  renderAlertSummary(openAlertsCache);
+  return openAlertsCache;
+}
+
+async function fetchOpenAlerts(force) {
+  if (!force && openAlertsFetchedAt && Date.now() - openAlertsFetchedAt < 15000) {
+    return openAlertsCache;
+  }
+  if (openAlertsPromise) return openAlertsPromise;
+  openAlertsPromise = api('/alerts?open_only=true&limit=200')
+    .then(function (response) { return response.json(); })
+    .then(function (payload) {
+      const alerts = cacheOpenAlerts(payload.alerts || []);
+      openAlertsPromise = null;
+      return alerts;
+    }, function (error) {
+      openAlertsPromise = null;
+      throw error;
+    });
+  return openAlertsPromise;
+}
+
+async function fetchOpenMaintenance(force) {
+  if (!force && openMaintenanceFetchedAt &&
+      Date.now() - openMaintenanceFetchedAt < 15000) {
+    return openMaintenanceCache;
+  }
+  if (openMaintenancePromise) return openMaintenancePromise;
+  openMaintenancePromise = api('/maintenance?open_only=true')
+    .then(function (response) { return response.json(); })
+    .then(function (payload) {
+      openMaintenanceCache = payload.items || payload.maintenance || [];
+      openMaintenanceFetchedAt = Date.now();
+      openMaintenancePromise = null;
+      return openMaintenanceCache;
+    }, function (error) {
+      openMaintenancePromise = null;
+      throw error;
+    });
+  return openMaintenancePromise;
+}
+
+async function loadMapAlerts(force) {
   try {
-    const data = await (await api('/alerts?open_only=true&limit=100')).json();
-    mapAlertImeis = new Set((data.alerts || []).map(function (alert) {
-      return String(alert.imei || alert.device_imei || alert.device_id || '');
-    }));
-    updateEmergencyHud(data.alerts || []);
+    const alerts = await fetchOpenAlerts(force);
+    renderAlertSummary(alerts);
     renderMapMarkers();
     renderMapPanels();
     renderMapFilterCounts();
@@ -3304,49 +3468,46 @@ function markSync(ok) {
 }
 
 async function refresh(feedback) {
-  let failed = false;
-  const started = performance.now();
-  try {
-    const response = await api('/devices');
-    const payload = await response.json();
-    lastApiLatencyMs = Math.round(performance.now() - started);
-    devices = payload.devices;
-    const palette = document.getElementById('command-palette');
-    if (palette && palette.classList.contains('open')) renderCommandResults();
-    renderAll();
-    renderVerticalDashboard();
-    updateFleetStatusDot();
-    markSync(true);
-  } catch (error) {
-    failed = true;
-    log('lettura dispositivi: ' + error.message, 'err');
-    markSync(false);
-  }
-  try {
-    const alerts = await (await api('/alerts?open_only=true&limit=100')).json();
-    const open = (alerts.alerts || []).length;
-    const kpiAlerts = document.getElementById('kpi-alerts');
-    if (kpiAlerts) {
-      kpiAlerts.classList.remove('skeleton-value');
-      kpiAlerts.textContent = open;
-      const alertCard = kpiAlerts.closest('.kpi');
-      if (alertCard) alertCard.classList.toggle('card-alert-active', open > 0);
-      const alertBar = document.getElementById('kpi-alerts-bar');
-      if (alertBar) alertBar.style.width = (open > 0 ? Math.min(100, 25 + open * 15) : 0) + '%';
-      const alertTrend = document.getElementById('kpi-alerts-trend');
-      if (alertTrend) alertTrend.textContent = open > 0 ? open + ' aperti' : 'ok';
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async function () {
+    let failed = false;
+    const started = performance.now();
+    // Flotta e allarmi viaggiano in parallelo; il refresh non si sovrappone
+    // a una richiesta ancora in corso.
+    const results = await Promise.allSettled([
+      api('/devices').then(function (response) { return response.json(); }),
+      fetchOpenAlerts(true)
+    ]);
+    const devicesResult = results[0];
+    const alertsResult = results[1];
+    const openAlerts = alertsResult.status === 'fulfilled' ? alertsResult.value : null;
+    if (devicesResult.status === 'fulfilled') {
+      const payload = devicesResult.value;
+      lastApiLatencyMs = Math.round(performance.now() - started);
+      devices = payload.devices || [];
+      const palette = document.getElementById('command-palette');
+      if (palette && palette.classList.contains('open')) renderCommandResults();
+      renderAll(openAlerts);
+      renderVerticalDashboard(openAlerts);
+      updateFleetStatusDot();
+      markSync(true);
+    } else {
+      failed = true;
+      const reason = devicesResult.reason || {};
+      log('lettura dispositivi: ' + (reason.message || reason), 'err');
+      markSync(false);
     }
-    const sideSoc = document.getElementById('side-soc-count');
-    if (sideSoc) sideSoc.textContent = open;
-    updateEmergencyHud(alerts.alerts || []);
-  } catch (error) {
-    failed = true;
-    log('lettura allarmi: ' + error.message, 'err');
-  }
-  if (feedback) {
-    showToast(failed ? 'Aggiornamento non riuscito' : 'Dati aggiornati',
-      failed ? 'error' : 'success');
-  }
+    if (alertsResult.status === 'rejected') {
+      failed = true;
+      const reason = alertsResult.reason || {};
+      log('lettura allarmi: ' + (reason.message || reason), 'err');
+    }
+    if (feedback) {
+      showToast(failed ? 'Aggiornamento non riuscito' : 'Dati aggiornati',
+        failed ? 'error' : 'success');
+    }
+  })();
+  try { return await refreshInFlight; } finally { refreshInFlight = null; }
 }
 
 async function engineBlock(imei, block, input, button) {
@@ -4076,6 +4237,7 @@ async function loadAlerts() {
 async function ackAlert(id) {
   try {
     await api('/alerts/' + id + '/ack', { method: 'POST' });
+    openAlertsFetchedAt = 0;
     log('allarme #' + id + ' preso in carico', 'okv');
     loadAlerts();
     loadAudit();
@@ -4845,38 +5007,42 @@ async function loadBrandingHeader() {
   } catch (error) { /* la topbar resta sul nome predefinito */ }
 }
 
-async function loadBranding() {
+function applyBranding(data) {
+  if (!data) return;
+  applyBrandingHeader(data);
   const note = document.getElementById('brand-logo-note');
+  const nameInput = document.getElementById('brand-name');
+  const colorInput = document.getElementById('brand-color');
+  if (nameInput) nameInput.value = data.display_name || '';
+  if (colorInput) colorInput.value = data.primary_color || '#0e7490';
+  if (note) {
+    note.textContent = data.has_logo
+      ? 'logo caricato (' + data.logo_mime + ')' : 'nessun logo';
+  }
+  const bgInput = document.getElementById('brand-bg-url');
+  if (bgInput) bgInput.value = data.bg_mode === 'custom' ? (data.bg_image || '') : '';
+  const bgNote = document.getElementById('brand-bg-note');
+  if (bgNote) {
+    if (data.bg_mode === 'none') {
+      bgNote.textContent = data.has_saved_bg
+        ? 'nessuno sfondo; quello salvato resta e si riattiva'
+        : 'nessuno sfondo, scelto dal cliente';
+    } else if (data.has_bg_file) bgNote.textContent = 'immagine caricata';
+    else if (data.bg_image) bgNote.textContent = 'URL salvato';
+    else if (data.bg_default) bgNote.textContent = 'predefinito del server';
+    else bgNote.textContent = 'nessuno sfondo';
+  }
+  const bgRestore = document.getElementById('brand-bg-restore');
+  if (bgRestore) {
+    bgRestore.style.display = data.has_saved_bg && data.bg_mode !== 'custom' ? '' : 'none';
+  }
+  previewBrandBackground(data.bg_url || '');
+}
+
+async function loadBranding() {
   try {
     const response = await api('/branding');
-    const data = await response.json();
-    applyBrandingHeader(data);
-    const nameInput = document.getElementById('brand-name');
-    const colorInput = document.getElementById('brand-color');
-    if (nameInput) nameInput.value = data.display_name || '';
-    if (colorInput) colorInput.value = data.primary_color || '#0e7490';
-    if (note) {
-      note.textContent = data.has_logo
-        ? 'logo caricato (' + data.logo_mime + ')' : 'nessun logo';
-    }
-    const bgInput = document.getElementById('brand-bg-url');
-    if (bgInput) bgInput.value = data.bg_mode === 'custom' ? (data.bg_image || '') : '';
-    const bgNote = document.getElementById('brand-bg-note');
-    if (bgNote) {
-      if (data.bg_mode === 'none') {
-        bgNote.textContent = data.has_saved_bg
-          ? 'nessuno sfondo; quello salvato resta e si riattiva'
-          : 'nessuno sfondo, scelto dal cliente';
-      } else if (data.has_bg_file) bgNote.textContent = 'immagine caricata';
-      else if (data.bg_image) bgNote.textContent = 'URL salvato';
-      else if (data.bg_default) bgNote.textContent = 'predefinito del server';
-      else bgNote.textContent = 'nessuno sfondo';
-    }
-    const bgRestore = document.getElementById('brand-bg-restore');
-    if (bgRestore) {
-      bgRestore.style.display = data.has_saved_bg && data.bg_mode !== 'custom' ? '' : 'none';
-    }
-    previewBrandBackground(data.bg_url || '');
+    applyBranding(await response.json());
   } catch (error) {
     toast('Branding: ' + error.message, 'bad');
   }
@@ -4886,18 +5052,19 @@ async function saveBranding() {
   const name = document.getElementById('brand-name').value.trim();
   const color = document.getElementById('brand-color').value.trim();
   try {
-    await api('/branding', {
+    const response = await api('/branding', {
       method: 'POST',
       body: JSON.stringify({ display_name: name, primary_color: color })
     });
+    const data = await response.json();
     // Un logo scelto ma non ancora caricato viene inviato con lo stesso Salva.
     const input = document.getElementById('brand-logo');
     if (input && input.files && input.files[0]) {
       await uploadBrandLogo();
       return;
     }
+    applyBranding(data);
     toast('Branding salvato', 'okv');
-    loadBranding();
   } catch (error) {
     toast('Branding: ' + error.message, 'bad');
   }
@@ -4913,8 +5080,9 @@ async function uploadBrandLogo() {
   try {
     const form = new FormData();
     form.append('file', file, file.name || 'logo');
+    let data;
     if (upload) {
-      await upload.send('/branding/logo', { method: 'POST', body: form });
+      data = await upload.send('/branding/logo', { method: 'POST', body: form });
       upload.succeed('Logo caricato');
     } else {
       const response = await fetch('/branding/logo', { method: 'POST', body: form });
@@ -4923,10 +5091,11 @@ async function uploadBrandLogo() {
         try { const body = await response.json(); if (body.detail) detail = body.detail; } catch (e) {}
         throw new Error(detail);
       }
+      data = await response.json();
     }
     input.value = '';
+    applyBranding(data);
     toast('Logo caricato', 'okv');
-    loadBranding();
   } catch (error) {
     if (upload) upload.fail('Logo non caricato');
     toast('Logo: ' + error.message, 'bad');
@@ -4941,9 +5110,9 @@ async function removeBrandLogo() {
   );
   if (!proceed) return;
   try {
-    await api('/branding/logo', { method: 'DELETE' });
+    const response = await api('/branding/logo', { method: 'DELETE' });
+    applyBranding(await response.json());
     toast('Logo rimosso', 'okv');
-    loadBranding();
   } catch (error) {
     toast('Logo: ' + error.message, 'bad');
   }
@@ -4966,8 +5135,7 @@ async function saveBrandBackground() {
     });
     const data = await response.json();
     toast(url ? 'Sfondo salvato' : 'Sfondo rimosso', 'okv');
-    previewBrandBackground(data.bg_url || '');
-    loadBranding();
+    applyBranding(data);
   } catch (error) {
     toast('Sfondo: ' + error.message, 'bad');
   }
@@ -5003,8 +5171,7 @@ async function uploadBrandBackground() {
     }
     input.value = '';
     toast('Sfondo caricato', 'okv');
-    previewBrandBackground((data && data.bg_url) || '');
-    loadBranding();
+    applyBranding(data);
   } catch (error) {
     if (upload) upload.fail('Sfondo non caricato');
     toast('Sfondo: ' + error.message, 'bad');
@@ -5017,9 +5184,8 @@ async function reactivateBrandBackground() {
       method: 'POST',
       body: JSON.stringify({ mode: 'custom' })
     });
-    await response.json();
+    applyBranding(await response.json());
     toast('Sfondo riattivato', 'okv');
-    loadBranding();
   } catch (error) {
     toast('Sfondo: ' + error.message, 'bad');
   }
@@ -5041,11 +5207,8 @@ async function setBrandBackgroundMode(mode) {
       body: JSON.stringify({ mode: mode })
     });
     const data = await response.json();
-    const input = document.getElementById('brand-bg-url');
-    if (input) input.value = '';
-    previewBrandBackground(data.bg_url || '');
+    applyBranding(data);
     toast(none ? 'Sfondo tolto' : 'Sfondo predefinito', 'okv');
-    loadBranding();
   } catch (error) {
     toast('Sfondo: ' + error.message, 'bad');
   }
@@ -5540,36 +5703,49 @@ function buildGeofenceSchedule() {
   return windows;
 }
 
-async function loadGeofences() {
+async function loadGeofences(force) {
   const body = document.getElementById('geo-body');
   const empty = document.getElementById('geo-empty');
   if (!body) return;
-  try {
-    const response = await api('/geofences');
-    const payload = await response.json();
-    geofences = payload.geofences || [];
-    body.textContent = '';
-    geofences.forEach(function (zone) {
-      const shape = zone.shape || 'circle';
-      const count = (zone.geometry || []).length;
-      const geometry = shape === 'circle'
-        ? Number(zone.latitude).toFixed(4) + ', ' + Number(zone.longitude).toFixed(4) +
-          ' · ' + Number(zone.radius_m) + ' m'
-        : count + (shape === 'polygon' ? ' vertici' : ' punti');
-      body.appendChild(el('tr', {}, [
-        el('td', { text: zone.name }),
-        el('td', { text: geofenceShapeLabel(shape) }),
-        el('td', { class: 'muted', text: geometry }),
-        el('td', { class: 'muted', text: geofenceScheduleText(zone.schedule) }),
-        el('td', {}, [el('button', { class: 'tiny danger', text: 'Elimina',
-          onclick: function () { deleteGeofence(zone.id); } })])
-      ]));
-    });
-    if (empty) empty.style.display = geofences.length ? 'none' : 'block';
+  // Passando tra mappa e SOC entro pochi secondi si riusano le zone gia'
+  // caricate; il pulsante Aggiorna e le modifiche forzano la richiesta.
+  if (!force && geofencesFetchedAt && Date.now() - geofencesFetchedAt < 30000) {
     renderGeofenceLayers();
-  } catch (error) {
-    toast('Zone: ' + error.message, 'bad');
+    return;
   }
+  if (geofencesPromise) return geofencesPromise;
+  geofencesPromise = (async function () {
+    try {
+      const response = await api('/geofences');
+      const payload = await response.json();
+      geofences = payload.geofences || [];
+      geofencesFetchedAt = Date.now();
+      body.textContent = '';
+      geofences.forEach(function (zone) {
+        const shape = zone.shape || 'circle';
+        const count = (zone.geometry || []).length;
+        const geometry = shape === 'circle'
+          ? Number(zone.latitude).toFixed(4) + ', ' + Number(zone.longitude).toFixed(4) +
+            ' · ' + Number(zone.radius_m) + ' m'
+          : count + (shape === 'polygon' ? ' vertici' : ' punti');
+        body.appendChild(el('tr', {}, [
+          el('td', { text: zone.name }),
+          el('td', { text: geofenceShapeLabel(shape) }),
+          el('td', { class: 'muted', text: geometry }),
+          el('td', { class: 'muted', text: geofenceScheduleText(zone.schedule) }),
+          el('td', {}, [el('button', { class: 'tiny danger', text: 'Elimina',
+            onclick: function () { deleteGeofence(zone.id); } })])
+        ]));
+      });
+      if (empty) empty.style.display = geofences.length ? 'none' : 'block';
+      renderGeofenceLayers();
+    } catch (error) {
+      toast('Zone: ' + error.message, 'bad');
+    } finally {
+      geofencesPromise = null;
+    }
+  })();
+  return geofencesPromise;
 }
 
 async function createGeofence() {
@@ -5609,7 +5785,7 @@ async function createGeofence() {
     const geometryField = document.getElementById('g_geometry');
     if (geometryField) geometryField.value = savedGeometry;
     document.getElementById('g_name').value = '';
-    await loadGeofences();
+    await loadGeofences(true);
     if (document.getElementById('tab-map').classList.contains('active')) {
       showTab('tab-soc', document.querySelector('[data-tab="tab-soc"]'));
     }
@@ -5628,7 +5804,7 @@ async function deleteGeofence(id) {
   try {
     await api('/geofences/' + id, { method: 'DELETE' });
     toast('Zona eliminata', 'okv');
-    await loadGeofences();
+    await loadGeofences(true);
   } catch (error) {
     toast('Zona: ' + error.message, 'bad');
   }
@@ -5740,7 +5916,7 @@ function fillSafetyDevices() {
 
 let solutionConfig = null;
 
-async function renderVerticalDashboard() {
+async function renderVerticalDashboard(openAlerts) {
   const panel = document.getElementById('vertical-panel');
   if (!panel || !solutionConfig || typeof devices === 'undefined') return;
   const total = devices.length;
@@ -5755,18 +5931,19 @@ async function renderVerticalDashboard() {
   document.getElementById('v-util').textContent =
     (total ? Math.round((moving / total) * 100) : 0) + '%';
   document.getElementById('v-km').textContent = Math.round(km).toLocaleString('it-IT');
-  try {
-    const alerts = await (await api('/alerts?open_only=true&limit=100')).json();
-    document.getElementById('v-alerts').textContent = alerts.alerts.length;
-  } catch (error) { /* il conteggio resta invariato */ }
-  try {
-    const maintenance = await (await api('/maintenance?open_only=true')).json();
-    const items = maintenance.items || maintenance.maintenance || [];
-    const due = items.filter(function (item) {
+  const results = await Promise.allSettled([
+    Array.isArray(openAlerts) ? Promise.resolve(openAlerts) : fetchOpenAlerts(false),
+    fetchOpenMaintenance(false)
+  ]);
+  if (results[0].status === 'fulfilled') {
+    document.getElementById('v-alerts').textContent = results[0].value.length;
+  }
+  if (results[1].status === 'fulfilled') {
+    const due = results[1].value.filter(function (item) {
       return ['due', 'overdue', 'scaduto'].indexOf(item.status) !== -1;
     }).length;
     document.getElementById('v-due').textContent = due;
-  } catch (error) { /* il conteggio resta invariato */ }
+  }
 }
 
 let assignmentDrivers = null;
@@ -5833,7 +6010,7 @@ async function saveAssignment() {
   }
 }
 
-async function renderHeavyPanel() {
+async function renderHeavyPanel(openAlerts) {
   const panel = document.getElementById('heavy-panel');
   if (!panel) return;
   const show = solutionConfig && solutionConfig.vertical === 'trasporti_pesanti';
@@ -5841,10 +6018,13 @@ async function renderHeavyPanel() {
   if (!show || typeof devices === 'undefined') return;
   await fillAssignmentSelectors();
   let alerts = [];
-  try {
-    const data = await (await api('/alerts?open_only=true&limit=200')).json();
-    alerts = data.alerts || [];
-  } catch (error) { /* tabella senza conteggi */ }
+  if (Array.isArray(openAlerts)) {
+    alerts = openAlerts;
+  } else {
+    try {
+      alerts = await fetchOpenAlerts(false);
+    } catch (error) { /* tabella senza conteggi */ }
+  }
   const counts = {};
   alerts.forEach(function (alert) {
     const key = String(alert.imei || alert.device_imei || alert.device_id || '');
@@ -5906,7 +6086,9 @@ function updateGoogleMapControls() {
 
 function setGoogleMapType(type) {
   if (!googleMap) return;
-  googleMapType = type === 'satellite' ? 'satellite' : 'roadmap';
+  const next = type === 'satellite' ? 'satellite' : 'roadmap';
+  if (googleMapType === next) { updateGoogleMapControls(); return; }
+  googleMapType = next;
   googleMap.setMapTypeId(googleMapType);
   updateGoogleMapControls();
 }
@@ -5920,9 +6102,25 @@ function toggleGoogleTraffic() {
 function syncGoogleView() {
   if (!googleMap || !map) return;
   const center = map.getCenter();
-  googleMap.setCenter({ lat: center.lat, lng: center.lng });
+  if (!googleSyncCenter ||
+      Math.abs(googleSyncCenter.lat - center.lat) > 1e-7 ||
+      Math.abs(googleSyncCenter.lng - center.lng) > 1e-7) {
+    googleMap.setCenter({ lat: center.lat, lng: center.lng });
+    googleSyncCenter = { lat: center.lat, lng: center.lng };
+  }
   const zoom = Math.round(map.getZoom());
-  if (googleMap.getZoom() !== zoom) googleMap.setZoom(zoom);
+  if (googleSyncZoom !== zoom) {
+    googleMap.setZoom(zoom);
+    googleSyncZoom = zoom;
+  }
+}
+
+function scheduleGoogleViewSync() {
+  if (googleSyncFrame) return;
+  googleSyncFrame = requestAnimationFrame(function () {
+    googleSyncFrame = 0;
+    syncGoogleView();
+  });
 }
 
 function enableGoogleBase() {
@@ -5949,6 +6147,8 @@ function enableGoogleBase() {
     backgroundColor: document.body.classList.contains('dark') ? '#0B0E14' : '#e8eef8'
   });
   googleTrafficLayer = new google.maps.TrafficLayer();
+  googleSyncCenter = null;
+  googleSyncZoom = null;
   if (googleMapFailed) {
     // La chiave e' stata rifiutata mentre l'API si inizializzava.
     disableGoogleBase();
@@ -5962,7 +6162,7 @@ function enableGoogleBase() {
   // La base OSM sparisce: restano solo marker, tracce e disegno Leaflet.
   if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
   if (!map._googleSync) {
-    map.on('move zoom', syncGoogleView);
+    map.on('move zoom', scheduleGoogleViewSync);
     // La scheda mappa passa da display:none a visibile: Google non osserva il
     // contenitore, quindi il resize di Leaflet va inoltrato alla mappa.
     map.on('resize', function () {
@@ -5976,6 +6176,9 @@ function enableGoogleBase() {
 }
 
 function disableGoogleBase() {
+  if (googleSyncFrame) { cancelAnimationFrame(googleSyncFrame); googleSyncFrame = 0; }
+  googleSyncCenter = null;
+  googleSyncZoom = null;
   if (googleTrafficLayer) { googleTrafficLayer.setMap(null); googleTrafficLayer = null; }
   googleMap = null;
   googleMapEnabled = false;
@@ -6594,43 +6797,57 @@ async function requestModules() {
   }
 }
 
-async function loadSolution() {
-  try {
-    const data = await (await api('/solutions')).json();
-    const select = document.getElementById('sol-vertical');
-    if (select && data.vertical_details) {
-      select.innerHTML = '';
-      data.vertical_details.forEach(function (item) {
-        const option = document.createElement('option');
-        option.value = item.id;
-        option.textContent = item.label;
-        select.appendChild(option);
-      });
-    }
-    applySolution(data);
-    document.getElementById('sol-vertical').value = data.vertical;
-    document.getElementById('sol-connectivity').value = data.connectivity;
-    document.getElementById('sol-maps').value = data.maps;
-    const current = (data.vertical_details || []).find(function (item) {
-      return item.id === data.vertical;
-    });
-    document.getElementById('sol-status').textContent = [
-      'Verticale: ' + (current ? current.label : data.vertical),
-      'Funzioni: verde attivo, arancio parziale, blu hardware, grigio da sviluppare.',
-      '',
-      'Attivi nel software: localizzazione e storico, geofence e allarmi,',
-      'report PDF/ESG archiviabili, blocco motore, manutenzione, carburante,',
-      'anti-jammer, stile di guida e identificazione autista.',
-      '',
-      'Da abilitare con hardware/servizio: tachigrafo digitale, dashcam,',
-      'sensori aggiuntivi, SIM 4G e copertura Svizzera.',
-      '',
-      'La verticale selezionata non cambia i dati raccolti: imposta il',
-      'riferimento di pacchetto per demo e configurazione.'
-    ].join(String.fromCharCode(10));
-  } catch (error) {
-    toast('Soluzioni: ' + error.message, 'bad');
+async function loadSolution(force) {
+  // La configurazione verticale cambia raramente: si riusa per 30 secondi
+  // evitando una GET a ogni passaggio sulla scheda Soluzioni.
+  if (!force && solutionConfig && Date.now() - solutionLoadedAt < 30000) {
+    return solutionConfig;
   }
+  if (solutionPromise) return solutionPromise;
+  solutionPromise = (async function () {
+    try {
+      const data = await (await api('/solutions')).json();
+      const select = document.getElementById('sol-vertical');
+      if (select && data.vertical_details) {
+        select.innerHTML = '';
+        data.vertical_details.forEach(function (item) {
+          const option = document.createElement('option');
+          option.value = item.id;
+          option.textContent = item.label;
+          select.appendChild(option);
+        });
+      }
+      applySolution(data);
+      solutionLoadedAt = Date.now();
+      document.getElementById('sol-vertical').value = data.vertical;
+      document.getElementById('sol-connectivity').value = data.connectivity;
+      document.getElementById('sol-maps').value = data.maps;
+      const current = (data.vertical_details || []).find(function (item) {
+        return item.id === data.vertical;
+      });
+      document.getElementById('sol-status').textContent = [
+        'Verticale: ' + (current ? current.label : data.vertical),
+        'Funzioni: verde attivo, arancio parziale, blu hardware, grigio da sviluppare.',
+        '',
+        'Attivi nel software: localizzazione e storico, geofence e allarmi,',
+        'report PDF/ESG archiviabili, blocco motore, manutenzione, carburante,',
+        'anti-jammer, stile di guida e identificazione autista.',
+        '',
+        'Da abilitare con hardware/servizio: tachigrafo digitale, dashcam,',
+        'sensori aggiuntivi, SIM 4G e copertura Svizzera.',
+        '',
+        'La verticale selezionata non cambia i dati raccolti: imposta il',
+        'riferimento di pacchetto per demo e configurazione.'
+      ].join(String.fromCharCode(10));
+      return data;
+    } catch (error) {
+      toast('Soluzioni: ' + error.message, 'bad');
+      return null;
+    } finally {
+      solutionPromise = null;
+    }
+  })();
+  return solutionPromise;
 }
 
 async function saveSolution() {
@@ -6644,7 +6861,7 @@ async function saveSolution() {
       })
     });
     toast('Pacchetto salvato', 'okv');
-    loadSolution();
+    loadSolution(true);
   } catch (error) {
     if (error.status === 401) return;
     toast('Pacchetto: ' + error.message, 'bad');
@@ -7327,7 +7544,10 @@ window.addEventListener('load', function () {
     refresh();
     restoreUserPreferences();
   });
-  setInterval(function () { refresh(); renderVerticalDashboard(); }, 15000);
+  setInterval(function () {
+    if (document.hidden) return;
+    refresh();
+  }, 15000);
   updateOfflineBanner();
   flushQueue();
   window.addEventListener('online', function () { updateOfflineBanner(); flushQueue(); });

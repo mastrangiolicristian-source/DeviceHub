@@ -138,6 +138,50 @@ def test_demo_first_run_branding_saves_without_session(tmp_path):
     assert "loadBrandingHeader" in page
 
 
+def test_branding_mutations_return_full_state_for_ui(tmp_path):
+    client, _, settings = build(tmp_path)
+
+    saved = client.post(
+        "/branding",
+        json={"display_name": "Acme Flotte", "primary_color": "#B91C1C"},
+    ).json()
+    assert saved["display_name"] == "Acme Flotte"
+    assert saved["has_logo"] is False
+    assert saved["bg_mode"] == "default"
+    assert "bg_url" in saved
+
+    uploaded = client.post(
+        "/branding/logo", content=PNG, headers={"Content-Type": "image/png"}
+    ).json()
+    assert uploaded["status"] == "success"
+    assert uploaded["has_logo"] is True
+    assert uploaded["logo_mime"] == "image/png"
+    assert uploaded["display_name"] == "Acme Flotte"
+    assert uploaded["primary_color"] == "#b91c1c"
+    assert "bg_url" in uploaded
+
+    removed = client.delete("/branding/logo").json()
+    assert removed["has_logo"] is False
+    assert removed["display_name"] == "Acme Flotte"
+
+    background = client.post(
+        "/branding/background", json={"url": "https://example.com/sfondo.jpg"}
+    ).json()
+    assert background["bg_mode"] == "custom"
+    assert background["bg_image"] == "https://example.com/sfondo.jpg"
+    assert background["has_saved_bg"] is True
+    assert background["display_name"] == "Acme Flotte"
+    assert background["has_logo"] is False
+
+    cleared = client.post(
+        "/branding/background", json={"mode": "none"}
+    ).json()
+    assert cleared["bg_mode"] == "none"
+    assert cleared["bg_url"] == ""
+    assert cleared["bg_image"] == "https://example.com/sfondo.jpg"
+    assert cleared["display_name"] == "Acme Flotte"
+
+
 def test_logo_upload_and_removal(tmp_path):
     client, store, _ = build(tmp_path)
     snapshot_id = snapshot(client, store)

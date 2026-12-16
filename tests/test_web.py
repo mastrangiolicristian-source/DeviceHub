@@ -382,6 +382,65 @@ def test_google_maps_key_is_read_from_env(monkeypatch):
     assert Settings.from_env().google_maps_key == "chiave-env"
 
 
+def test_devices_batch_last_command_is_per_device(tmp_path):
+    client, store = make_client(tmp_path)
+    second = "352093086403656"
+    store.save_records(IMEI, [make_record(42.3169, 14.0810, 0.0, 1000)], 8)
+    store.save_records(second, [make_record(42.3170, 14.0811, 0.0, 1000)], 8)
+    store.record_command(IMEI, "BLOCK", "setdigout 1?", "ui", True, "OK")
+    store.record_command(second, "UNBLOCK", "setdigout 0?", "ui", True, "OK")
+
+    payload = client.get("/devices").json()
+    by_imei = {item["imei"]: item for item in payload["devices"]}
+
+    assert by_imei[IMEI]["engine_blocked"] is True
+    assert by_imei[IMEI]["last_command"]["action"] == "BLOCK"
+    assert by_imei[second]["engine_blocked"] is False
+    assert by_imei[second]["last_command"]["action"] == "UNBLOCK"
+
+
+def test_dashboard_refresh_and_map_optimizations_are_wired(tmp_path):
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/").text
+
+    # Refresh unico e non sovrapposto: flotta e allarmi in parallelo, nessun
+    # polling quando la scheda del browser e' nascosta.
+    assert "Promise.allSettled([" in page
+    assert "if (refreshInFlight) return refreshInFlight;" in page
+    assert "if (document.hidden) return;" in page
+    # Allarmi e manutenzione condivisi e deduplicati tra refresh, mappa,
+    # verticale e pannello trasporti pesanti.
+    assert "function fetchOpenAlerts(force)" in page
+    assert "function fetchOpenMaintenance(force)" in page
+    assert "openAlertsPromise" in page
+    assert "openAlertsFetchedAt" in page
+    assert "renderVerticalDashboard(openAlerts)" in page
+    # Zone e configurazione verticale riusate passando tra le schede.
+    assert "function loadGeofences(force)" in page
+    assert "geofencesFetchedAt" in page
+    assert "loadGeofences(true)" in page
+    assert "function loadSolution(force)" in page
+    assert "solutionLoadedAt" in page
+    # Solo le viste visibili vengono ridisegnate; la mappa aggiorna i marker
+    # in modo incrementale e Google segue il trascinamento con un solo frame.
+    assert "function activeTabId()" in page
+    assert "function renderDashboardView()" in page
+    assert "marker._popupHtml !== popupHtml" in page
+    assert "marker._heading !== heading" in page
+    assert "function scheduleGoogleViewSync()" in page
+    assert "map.on('move zoom', scheduleGoogleViewSync);" in page
+    assert "if (googleMapType === next)" in page
+    # Salvataggio branding e upload aggiornano lo stato dalla risposta,
+    # senza una seconda GET di verifica.
+    assert "function applyBranding(data)" in page
+    save_block = page.split("async function saveBranding()", 1)[1].split(
+        "async function uploadBrandLogo()", 1
+    )[0]
+    assert "applyBranding(data);" in save_block
+    assert "loadBranding();" not in save_block
+
+
 def test_devices_require_token(tmp_path):
     client, _ = make_client(tmp_path, api_token="s3gr3t0")
 

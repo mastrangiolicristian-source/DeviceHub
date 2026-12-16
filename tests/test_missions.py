@@ -71,6 +71,26 @@ def create_mission(client, zone_id=None):
     )
 
 
+def test_devices_list_uses_batch_next_stop_query(tmp_path, monkeypatch):
+    client, store, _ = build(tmp_path)
+    assert create_mission(client).status_code == 201
+
+    # La lista flotta non deve piu' interrogare le missioni mezzo per mezzo.
+    def fail_per_device(*args, **kwargs):
+        raise AssertionError("query N+1 per dispositivo")
+
+    monkeypatch.setattr(store, "last_command", fail_per_device)
+    monkeypatch.setattr(store, "next_mission_stop", fail_per_device)
+    payload = client.get("/devices").json()
+
+    assert payload["count"] == 1
+    device = payload["devices"][0]
+    assert device["next_stop"]["stop_name"] == "Scarico Nord"
+    assert device["distance_remaining_km"] > 0
+    assert device["eta_minutes"] >= 1
+    assert device["last_command"] is None
+
+
 def test_mission_timeline_follows_geofence_and_manual_override(tmp_path):
     client, store, now = build(tmp_path)
     zone = client.post(

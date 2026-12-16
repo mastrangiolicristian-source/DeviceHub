@@ -499,6 +499,25 @@ def create_app(
             return f"/bg/{tenant_key or '0'}/{stamp}.{ext}"
         return str(row.get("bg_image") or "")
 
+    def branding_payload(user: dict) -> dict:
+        """Stato completo del branding per il tenant dell'utente."""
+        key = branding_key(user)
+        row = store.tenant_branding(key) or {}
+        bg_mode = str(row.get("bg_mode") or "default")
+        return {
+            "tenant_key": key,
+            "display_name": row.get("display_name") or settings.company,
+            "primary_color": row.get("primary_color") or DEFAULT_COLOR,
+            "has_logo": bool(row.get("logo")),
+            "logo_mime": row.get("logo_mime"),
+            "bg_mode": bg_mode,
+            "bg_image": row.get("bg_image") or "",
+            "has_bg_file": bool(row.get("bg_data")),
+            "bg_url": background_url(key),
+            "has_saved_bg": bool(row.get("bg_image") or row.get("bg_data")),
+            "bg_default": settings.custom_bg_image if bg_mode == "default" else "",
+        }
+
     def cookie_options(request: Request, remember: bool = True) -> dict:
         forwarded = request.headers.get("x-forwarded-proto", "")
         host = request.headers.get("host", "").split(":")[0]
@@ -1113,11 +1132,16 @@ def create_app(
     @app.get("/devices")
     def list_devices(user: dict = Depends(current_user)) -> dict:
         devices = store.devices(tenant_scope(user))
+        last_commands = store.last_commands(
+            [str(device["imei"]) for device in devices]
+        )
+        next_stops = store.next_mission_stops(devices)
         for device in devices:
-            device["connected"] = bool(ingest and ingest.is_connected(device["imei"]))
+            imei = str(device["imei"])
+            device["connected"] = bool(ingest and ingest.is_connected(imei))
             # Stato del blocco ricavato dall'ultimo comando accettato: senza
             # questo l'interfaccia non puo' dire se il relÃ¨ Ã¨ aperto o chiuso.
-            last = store.last_command(device["imei"])
+            last = last_commands.get(imei)
             device["engine_blocked"] = bool(
                 last and last["accepted"] and last["action"] == "BLOCK"
             )
@@ -1132,12 +1156,7 @@ def create_app(
             )
             # Prossima tappa attiva: distanza ed ETA sono calcolate solo qui,
             # lato server, e restano vuote senza missione o coordinate.
-            next_stop = store.next_mission_stop(
-                device["imei"],
-                device.get("latitude"),
-                device.get("longitude"),
-                device.get("speed"),
-            )
+            next_stop = next_stops.get(imei)
             device["next_stop"] = next_stop
             device["eta_minutes"] = (
                 next_stop.get("eta_minutes") if next_stop else None
@@ -1939,22 +1958,7 @@ def create_app(
 
     @app.get("/branding")
     def read_branding(user: dict = Depends(current_user)) -> dict:
-        key = branding_key(user)
-        row = store.tenant_branding(key) or {}
-        bg_mode = str(row.get("bg_mode") or "default")
-        return {
-            "tenant_key": key,
-            "display_name": row.get("display_name") or settings.company,
-            "primary_color": row.get("primary_color") or DEFAULT_COLOR,
-            "has_logo": bool(row.get("logo")),
-            "logo_mime": row.get("logo_mime"),
-            "bg_mode": bg_mode,
-            "bg_image": row.get("bg_image") or "",
-            "has_bg_file": bool(row.get("bg_data")),
-            "bg_url": background_url(key),
-            "has_saved_bg": bool(row.get("bg_image") or row.get("bg_data")),
-            "bg_default": settings.custom_bg_image if bg_mode == "default" else "",
-        }
+        return branding_payload(user)
 
     @app.get("/branding/logo")
     def read_branding_logo(user: dict = Depends(current_user)) -> Response:
@@ -1991,11 +1995,7 @@ def create_app(
         store.record_admin_action(
             user["username"], "branding_update", key or "globale", color or "-"
         )
-        return {
-            "status": "success",
-            "display_name": name or settings.company,
-            "primary_color": color or DEFAULT_COLOR,
-        }
+        return {"status": "success", **branding_payload(user)}
 
     @app.post("/branding/logo")
     async def upload_branding_logo(
@@ -2032,7 +2032,12 @@ def create_app(
         store.record_admin_action(
             user["username"], "branding_logo", key or "globale", mime
         )
-        return {"status": "success", "bytes": len(data), "mime": mime}
+        return {
+            "status": "success",
+            "bytes": len(data),
+            "mime": mime,
+            **branding_payload(user),
+        }
 
     @app.delete("/branding/logo")
     def delete_branding_logo(user: dict = Depends(current_user)) -> dict:
@@ -2042,7 +2047,7 @@ def create_app(
         store.record_admin_action(
             user["username"], "branding_logo", key or "globale", "rimosso"
         )
-        return {"status": "success", "has_logo": False}
+        return {"status": "success", "has_logo": False, **branding_payload(user)}
 
     @app.post("/branding/background")
     def update_branding_background(
@@ -2080,14 +2085,7 @@ def create_app(
             key or "globale",
             mode + (" " + raw_url[:60] if raw_url else ""),
         )
-        row = store.tenant_branding(key) or {}
-        return {
-            "status": "success",
-            "bg_mode": row.get("bg_mode") or mode,
-            "bg_image": row.get("bg_image") or "",
-            "bg_url": background_url(key),
-            "has_saved_bg": bool(row.get("bg_image") or row.get("bg_data")),
-        }
+        return {"status": "success", **branding_payload(user)}
 
     @app.post("/branding/background/file")
     async def upload_branding_background(
@@ -2117,10 +2115,9 @@ def create_app(
         )
         return {
             "status": "success",
-            "bg_mode": "custom",
             "bytes": len(data),
             "mime": mime,
-            "bg_url": background_url(key),
+            **branding_payload(user),
         }
 
     @app.delete("/branding/background")
@@ -2132,11 +2129,7 @@ def create_app(
         store.record_admin_action(
             user["username"], "branding_background", key or "globale", "default"
         )
-        return {
-            "status": "success",
-            "bg_mode": "default",
-            "bg_url": background_url(key),
-        }
+        return {"status": "success", **branding_payload(user)}
 
     @app.get("/report/{snapshot_id}", response_class=HTMLResponse)
     def report_page(snapshot_id: int) -> str:

@@ -74,6 +74,13 @@ def test_geofence_drawing_ui_has_vertices_and_circle(tmp_path):
     assert "writeGeofenceGeometryField" in page
     assert "coordinate riportate nel form" in page
     assert "output=embed" not in page
+    # Annulla vertice toglie l'ultimo punto e ridisegna cerchio, linea o poligono.
+    assert "function undoGeofencePoint()" in page
+    assert "removeGeofencePoint(geofenceDraft.length - 1);" in page
+    assert "geofenceDraft.splice(at, 1);" in page
+    assert "shape === 'polygon'" in page
+    assert "shape === 'line'" in page
+    assert "shape === 'circle'" in page
 
 
 def test_enter_and_exit_generate_alerts(tmp_path):
