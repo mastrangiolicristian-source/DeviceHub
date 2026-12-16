@@ -560,9 +560,9 @@ canale di rilascio. `Verifica aggiornamenti` legge il manifest configurato in
 
 ```json
 {
-  "version": "1.7.2",
-  "notes": "Fluidita e reattivita: query batch flotta, refresh parallelo senza duplicati, cache di allarmi/zone, marker e mappa Google incrementali, branding aggiornato dalla risposta.",
-  "url": "https://github.com/mastrangiolicristian-source/DeviceHub/releases/download/v1.7.2/devicehub-release.zip",
+  "version": "1.7.3",
+  "notes": "Topbar corretta: orologio e pallino di stato visibili in modo compatto su desktop e pallino visibile su mobile senza overflow.",
+  "url": "https://github.com/mastrangiolicristian-source/DeviceHub/releases/download/v1.7.3/devicehub-release.zip",
   "sha256": "<64 caratteri esadecimali>",
   "published_at": "2026-12-16"
 }

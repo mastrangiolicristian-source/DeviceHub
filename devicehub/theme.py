@@ -988,22 +988,29 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   body.dark .brand-badge { border-color:rgba(255,154,77,.22); }
   .topbar-center {
-    display:flex; justify-content:center; min-width:0; flex:0 1 auto;
+    display:flex; justify-content:center; align-items:center;
+    min-width:0; flex:0 0 auto;
   }
-  /* Pillola unica: orologio, separatore e indicatore online della flotta. */
+  /* Pillola compatta: solo orologio e pallino di stato. Il dettaglio resta
+     nel tooltip e per gli screen reader; la data completa resta nel tooltip. */
   .topbar .status-pill {
-    display:flex; align-items:center; gap:9px;
-    padding:7px 12px; border-radius:999px; min-width:0;
+    display:flex; align-items:center; gap:7px;
+    padding:7px 11px; border-radius:999px; min-width:0; flex:0 0 auto;
     background:var(--surface); border:1px solid var(--glass-line);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.65);
     transition:border-color .2s ease, background .2s ease;
   }
+  .topbar-center .sync-date,
+  .topbar-center .status-divider,
+  .topbar-center .fleet-status-text,
+  .topbar-center .status-role { display:none; }
   .status-divider { width:1px; height:16px; flex:0 0 1px; background:var(--line); }
   .sync-clock {
+    display:inline-flex; align-items:center;
     font-size:12.5px; font-weight:700; color:var(--text);
     font-variant-numeric:tabular-nums; white-space:nowrap;
   }
-  .fleet-status { display:flex; align-items:center; gap:6px; min-width:0; }
+  .fleet-status { display:flex; align-items:center; gap:0; min-width:0; }
   .fleet-status-text {
     font-size:11px; font-weight:700; color:var(--muted); white-space:nowrap;
   }
@@ -2185,8 +2192,23 @@ DASHBOARD_CSS = BASE_CSS + """
     .topbar .brand-product { display:none; }
   }
   @media (max-width:1180px) {
-    /* Sotto questa soglia il centro sparisce: marchio e comandi restano puliti. */
-    .topbar-center { display:none; }
+    /* Sotto questa soglia resta solo il pallino: niente orologio ne' larghe
+       inutili, cosi' il marchio e i comandi restano puliti. */
+    .topbar-center { flex:0 0 auto; }
+    .topbar-center .sync-clock { display:none; }
+    .topbar-center .status-pill {
+      padding:5px; gap:0; background:transparent;
+      border-color:transparent; box-shadow:none;
+    }
+    .topbar-center .has-tooltip::before {
+      left:auto; right:8px; transform:rotate(45deg);
+    }
+    .topbar-center .has-tooltip::after {
+      left:auto; right:0; transform:translateY(-4px);
+    }
+    .topbar-center .has-tooltip:hover::after,
+    .topbar-center .has-tooltip:focus-visible::after,
+    .topbar-center .has-tooltip:focus-within::after { transform:translateY(0); }
   }
   @media (max-width:1100px) {
     .menu-toggle { display:inline-flex; align-items:center; }
@@ -2225,8 +2247,8 @@ DASHBOARD_CSS = BASE_CSS + """
     .tab:not([data-view="dashboard"]) .kpi {
       backdrop-filter:none; -webkit-backdrop-filter:none;
     }
-    /* Topbar compatta: brand e comandi sulla stessa riga; token e azioni
-       passano nel menu a tendina e la pillola centrale e' gia' nascosta. */
+    /* Topbar compatta: brand, pallino di stato e comandi sulla stessa riga;
+       token e azioni passano nel menu a tendina. */
     .topbar { padding:10px 14px; gap:10px; }
     .topbar-sep { display:none; }
     .tools-toggle {
@@ -2485,7 +2507,7 @@ DASHBOARD_CSS = BASE_CSS + """
      ×; zoom e attribuzione salgono in colonna sul bordo destro. Il centro
      della mappa resta libero per marker, pan e HUD degli allarmi. */
   @media (max-width:640px) {
-    /* Topbar su una riga: brand, pillola orologio/online e comandi rapidi.
+    /* Topbar su una riga: brand, pallino di stato e comandi rapidi.
        Token, Salva, Aggiorna, Password ed Esci vivono nel menu a tendina,
        quindi non occupano spazio sopra la mappa. */
     .topbar {
@@ -2502,7 +2524,7 @@ DASHBOARD_CSS = BASE_CSS + """
       overflow:hidden; text-overflow:ellipsis;
     }
     .brand .sub, .brand-product { display:none; }
-    .brand-tip, .brand-badge { display:none; }
+    .brand-tip, .brand-badge, .brand-build { display:none; }
     .brand-mark { width:24px; height:24px; flex:0 0 24px; border-radius:8px; }
     .menu-toggle { flex:0 0 auto; padding:5px 9px; font-size:14px; }
     .topbar .theme-toggle, .topbar .tools-toggle {
@@ -3718,9 +3740,8 @@ DASHBOARD_REDESIGN_CSS = """
     .topbar { margin:14px 24px 0; top:14px; border-radius:22px; }
     main { max-width:1440px; margin:20px auto 32px; padding:0 24px 32px; }
     body.map-mode main { padding-left:16px; padding-right:16px; }
-    /* La sidebar riduce lo spazio della topbar: centro e chip secondari
-       lasciano posto a brand e comandi senza sovrapposizioni. */
-    .topbar-center { display:none; }
+    /* La sidebar riduce lo spazio della topbar: il centro mostra solo
+       orologio e pallino, i chip secondari lasciano posto ai comandi. */
     .topbar .brand-product, .topbar .brand-badge { display:none; }
     .audio-label { display:none; }
     .topbar-right { gap:6px; }
@@ -3740,6 +3761,12 @@ DASHBOARD_REDESIGN_CSS = """
       box-shadow:inset 3px 0 0 #34D399;
     }
     .sidebar .side-nav button { border-radius:12px; padding:9px 11px; font-weight:600; }
+  }
+  /* Desktop stretto: comandi piu' compatti per lasciare spazio a marca,
+     orologio e pallino di stato senza troncamenti ne' sovrapposizioni. */
+  @media (min-width:1181px) and (max-width:1320px) {
+    .token-group input { width:88px; flex-basis:88px; }
+    .topbar-right button { padding:7px 8px; }
   }
   @media (max-width:720px) {
     .dash-intro { align-items:flex-start; }

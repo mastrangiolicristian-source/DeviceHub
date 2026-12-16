@@ -270,6 +270,36 @@ def test_login_has_bright_ambient_scene_and_true_glass(tmp_path):
     assert "localStorage.getItem('dh_theme')!=='light'" not in page
 
 
+def test_topbar_status_dot_and_clock_are_not_hidden_by_css(tmp_path):
+    """Il pallino di stato e l'orologio restano visibili; su mobile resta il pallino."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/").text
+    assert 'id="sync-pill"' in page
+    assert 'id="sync-clock"' in page
+    assert 'id="vertical-badge" class="status-indicator"' in page
+    assert "dot.style.display = 'inline-block';" in page
+    assert "fleet.setAttribute('data-tooltip', tooltip);" in page
+    # Il contenitore centrale non deve piu' essere nascosto da nessuna regola.
+    assert re.search(r"\.topbar-center\s*\{[^}]*display\s*:\s*flex", page)
+    assert not re.search(r"\.topbar-center\s*\{[^}]*display\s*:\s*none", page)
+    # La regola base dell'orologio lo mostra e il pallino ha il suo indicatore.
+    clock_rule = re.search(r"\.sync-clock\s*\{([^}]*)\}", page)
+    assert clock_rule is not None
+    assert "display:inline-flex" in clock_rule.group(1)
+    assert "display:none" not in clock_rule.group(1)
+    assert ".topbar .status-indicator::after" in page
+    # Orologio e pallino nella pillola compatta; i separatori e il ruolo no.
+    assert ".topbar-center .sync-date," in page
+    assert ".topbar-center .sync-clock { display:none; }" in page
+    assert ".topbar-center .has-tooltip:hover::after" in page
+    # Sotto 1180px resta solo il pallino, senza overflow.
+    narrow = page.split("@media (max-width:1180px)", 1)[1].split("@media", 1)[0]
+    assert ".topbar-center { flex:0 0 auto; }" in narrow
+    assert ".topbar-center .sync-clock { display:none; }" in narrow
+    assert "padding:5px" in narrow
+
+
 def test_dashboard_has_light_and_dark_liquid_glass(tmp_path):
     """Dashboard: tema giorno luminoso e tema notte con gli stessi token."""
     client, _ = make_client(tmp_path)
