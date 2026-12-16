@@ -1680,11 +1680,26 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .mt-search input:focus { background:transparent; border:0; box-shadow:none; outline:none; }
   .mt-search input::placeholder { color:var(--muted); }
-  .mt-filters { display:flex; align-items:center; gap:5px; flex:0 0 auto; }
+  .mt-filters {
+    display:flex; align-items:center; gap:5px; flex:0 0 auto;
+    min-width:0; max-width:100%;
+  }
   .map-telemetry .mt-chip {
+    display:inline-flex; align-items:center; gap:6px; flex:0 0 auto;
     padding:5px 10px; border-radius:999px; font-size:10.5px; font-weight:700;
     background:var(--control); color:var(--text);
     border:1px solid var(--glass-line); box-shadow:none; white-space:nowrap;
+  }
+  .mt-chip-count {
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:18px; padding:1px 5px; border-radius:999px;
+    font-size:9.5px; font-weight:800; line-height:1.25;
+    background:var(--accent-soft); color:var(--accent);
+    border:1px solid var(--accent-line);
+  }
+  .map-telemetry .mt-chip.active .mt-chip-count {
+    background:rgba(255,255,255,.22); color:var(--accent-ink);
+    border-color:rgba(255,255,255,.35);
   }
   .map-telemetry .mt-chip:hover {
     background:var(--surface-hover); color:var(--text);
@@ -3914,7 +3929,144 @@ LOGIN_REDESIGN_CSS = """
 # Il materiale chiude ogni foglio: le sezioni dichiarano i propri fondi dopo
 # BASE_CSS, quindi va accodato a ciascuna costante gia' composta.
 BASE_CSS += LIQUID_GLASS_CSS
-DASHBOARD_CSS += LIQUID_GLASS_CSS + DASHBOARD_REDESIGN_CSS
+MISSIONS_CSS = """
+  /* Dati operativi nella scheda mezzo e timeline missioni. */
+  .vehicle-ops {
+    display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:8px; margin-top:8px;
+  }
+  .vehicle-ops div {
+    min-width:0; padding:8px 10px; border-radius:14px;
+    background:var(--surface); border:1px solid var(--glass-line);
+  }
+  .vehicle-ops span {
+    display:block; font-size:8.5px; text-transform:uppercase;
+    letter-spacing:.08em; color:var(--muted);
+  }
+  .vehicle-ops strong {
+    display:block; margin-top:3px; font-size:11.5px; color:var(--text);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .vehicle-mission {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    min-width:0; margin-top:8px; padding:8px 10px; border-radius:14px;
+    background:var(--surface); border:1px solid var(--glass-line);
+  }
+  .vehicle-mission[hidden] { display:none; }
+  .vehicle-mission span {
+    min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-size:11px; color:var(--text);
+  }
+  .vehicle-mission-link {
+    flex:0 0 auto; min-height:28px; padding:4px 9px; border-radius:999px;
+    font-size:10px; font-weight:700; background:var(--control);
+    color:var(--accent); border:1px solid var(--accent-line); box-shadow:none;
+  }
+  .mission-form-grid {
+    display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr);
+    gap:8px 12px; align-items:center; margin-top:12px;
+  }
+  .mission-form-grid input, .mission-form-grid select {
+    width:100%; min-width:0;
+  }
+  .mission-stops {
+    display:flex; flex-direction:column; gap:8px; margin-top:10px;
+  }
+  .mission-stop-row {
+    display:grid;
+    grid-template-columns:minmax(0, 1.4fr) minmax(0, 1.2fr) 90px 90px minmax(0, 1fr) auto;
+    gap:6px; align-items:center; min-width:0; padding:8px;
+    border-radius:14px; background:var(--surface);
+    border:1px solid var(--glass-line);
+  }
+  .mission-stop-row input, .mission-stop-row select {
+    width:100%; min-width:0;
+  }
+  .missions-list {
+    display:flex; flex-direction:column; gap:12px; margin-top:10px;
+    min-width:0;
+  }
+  .mission-card {
+    min-width:0; padding:12px; border-radius:16px;
+    background:var(--surface); border:1px solid var(--glass-line);
+  }
+  .mission-card-head {
+    display:flex; justify-content:space-between; gap:10px;
+    align-items:flex-start; flex-wrap:wrap;
+  }
+  .mission-card-head strong { font-size:13px; color:var(--text); }
+  .mission-card-meta { font-size:10.5px; color:var(--muted); margin-top:3px; }
+  .mission-timeline {
+    list-style:none; margin:10px 0 0; padding:0;
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .mission-stop {
+    display:grid; grid-template-columns:14px minmax(0, 1fr) auto;
+    gap:8px; align-items:start; min-width:0;
+  }
+  .mission-stop-dot {
+    width:10px; height:10px; margin-top:4px; border-radius:50%;
+    background:var(--muted);
+  }
+  .mission-stop-dot.completed { background:var(--ok); }
+  .mission-stop-dot.in_progress { background:var(--warn); }
+  .mission-stop-dot.scheduled { background:var(--muted); }
+  .mission-stop-body { min-width:0; }
+  .mission-stop-body strong {
+    display:block; font-size:11.5px; color:var(--text);
+  }
+  .mission-stop-body small {
+    display:block; margin-top:2px; font-size:10px; color:var(--muted);
+  }
+  .mission-stop-actions {
+    display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end;
+  }
+  .mission-stop-actions button {
+    min-height:26px; padding:3px 7px; border-radius:999px;
+    font-size:9.5px; font-weight:700; background:var(--control);
+    color:var(--text); border:1px solid var(--glass-line); box-shadow:none;
+  }
+  .mission-stop-actions button.active {
+    background:var(--accent); color:var(--accent-ink);
+    border-color:var(--accent-line);
+  }
+  .mission-badge {
+    display:inline-flex; align-items:center; padding:3px 8px;
+    border-radius:999px; font-size:9.5px; font-weight:800;
+    text-transform:uppercase; letter-spacing:.04em;
+    background:var(--accent-soft); color:var(--accent);
+    border:1px solid var(--accent-line);
+  }
+  .mission-badge.completed {
+    background:rgba(15,122,78,.12); color:var(--ok);
+    border-color:rgba(15,122,78,.3);
+  }
+  .mission-badge.in_progress {
+    background:rgba(178,80,0,.12); color:var(--warn);
+    border-color:rgba(178,80,0,.3);
+  }
+  .mission-badge.scheduled, .mission-badge.cancelled {
+    background:rgba(120,120,128,.12); color:var(--muted);
+    border-color:rgba(120,120,128,.25);
+  }
+  @media (max-width:640px) {
+    .vehicle-ops { gap:6px; margin-top:8px; }
+    .vehicle-ops div { padding:6px 7px; }
+    .vehicle-ops strong { font-size:10.5px; }
+    .vehicle-mission { margin-top:6px; padding:6px 8px; }
+    .mission-form-grid { grid-template-columns:1fr; }
+    .mission-stop-row { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
+    .mission-stop-row .mission-stop-name,
+    .mission-stop-row .mission-stop-geofence { grid-column:1 / -1; }
+    .mission-stop-row .mission-stop-remove {
+      grid-column:1 / -1; justify-self:start;
+    }
+    .mission-stop { grid-template-columns:12px minmax(0, 1fr); }
+    .mission-stop-actions { grid-column:2; justify-content:flex-start; }
+  }
+"""
+
+DASHBOARD_CSS += LIQUID_GLASS_CSS + DASHBOARD_REDESIGN_CSS + MISSIONS_CSS
 LOGIN_CSS += LIQUID_GLASS_CSS + LOGIN_REDESIGN_CSS
 REPORT_CSS += LIQUID_GLASS_CSS
 VERIFY_CSS += LIQUID_GLASS_CSS

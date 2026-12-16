@@ -133,12 +133,16 @@ def test_map_telemetry_bar(tmp_path):
     assert 'id="map-search"' in bar
     assert 'aria-label="Cerca mezzo"' in bar
     assert 'id="map-device-count"' in bar
-    # Quattro filtri rapidi, tutti con stato accessibile.
+    # Quattro filtri rapidi, tutti con stato accessibile e contatore live.
     for key in ("all", "moving", "stopped", "alarm"):
         marker = 'data-filter="' + key + '"'
         assert marker in bar
         assert 'aria-pressed=' in bar.split(marker)[1].split(">")[0]
+        assert 'data-filter-count="' + key + '"' in bar
     assert bar.count('data-filter=') == 4
+    assert "function mapFilterCounts()" in html
+    assert "function renderMapFilterCounts()" in html
+    assert "function deviceMatchesMapFilter(device, key)" in html
     # Su schermo stretto Dettagli apre la scheda del mezzo.
     assert 'id="mt-details"' in bar
     assert 'aria-controls="vehicle-card"' in bar
@@ -161,7 +165,7 @@ def test_dashboard_is_rendered(tmp_path):
     assert "Flotta Test SRL" in response.text
     for tab in ("tab-dashboard", "tab-map", "tab-fleet", "tab-census", "tab-esg",
                 "tab-maintenance", "tab-dossier", "tab-soc", "tab-video",
-                "tab-logistics", "tab-compliance", "tab-branding"):
+                "tab-logistics", "tab-missions", "tab-compliance", "tab-branding"):
         assert tab in response.text
     assert "__COMPANY__" not in response.text
     assert "__PENDING_TABS__" not in response.text

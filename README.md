@@ -137,14 +137,14 @@ API** dell'ultima richiesta (in millisecondi) e **porta TCP** configurata,
 oltre allo stato della rete del browser. Le stesse informazioni restano
 nell'etichetta accessibile per gli screen reader.
 
-### Moduli opzionali per cliente (sei moduli)
+### Moduli opzionali per cliente (sette moduli)
 
-Tachigrafo, Report ESG, Centro SOC, Video, Rifornimenti e Sicurezza sono
-moduli a parte: ogni cliente parte con i sei moduli **spenti** e li riceve
-solo quando l'amministratore della piattaforma li attiva. La manutenzione
+Tachigrafo, Report ESG, Centro SOC, Video, Rifornimenti, Sicurezza e Missioni
+sono moduli a parte: ogni cliente parte con i sette moduli **spenti** e li
+riceve solo quando l'amministratore della piattaforma li attiva. La manutenzione
 ordinaria resta nel pacchetto base inclusivo. Le chiavi ammesse sono
-`tachigrafo`, `esg`, `soc`, `video`, `rifornimenti` e `sicurezza`; non serve
-nessuna variabile d'ambiente nuova.
+`tachigrafo`, `esg`, `soc`, `video`, `rifornimenti`, `sicurezza` e `missioni`;
+non serve nessuna variabile d'ambiente nuova.
 
 - `GET /my/modules` restituisce i moduli del cliente dell'utente, il profilo
   (`vertical`, `package` con le etichette leggibili) e le richieste ancora
@@ -174,8 +174,9 @@ nessuna variabile d'ambiente nuova.
   Soluzioni del cliente mostra il riepilogo "Mezzi posseduti".
 - **Pre-selezione guidata**: nella scheda cliente, scelto il verticale il
   pannello admin pre-spunta i moduli consigliati (per esempio tachigrafo e
-  rifornimenti per Trasporti pesanti, video e sicurezza per Bus e passeggeri);
-  ogni spunta resta modificabile prima di salvare.
+  rifornimenti per Trasporti pesanti, video e sicurezza per Bus e passeggeri,
+  missioni e rifornimenti per Furgoni e consegne); ogni spunta resta
+  modificabile prima di salvare.
 - `GET /admin/module-requests` elenca le richieste di tutti i clienti, con
   filtro `status=pending` e `limit`; `POST /admin/module-requests/{id}/decision`
   con `{"status": "approved"}` o `{"status": "rejected"}` chiude la richiesta,
@@ -195,6 +196,31 @@ nessuna variabile d'ambiente nuova.
   toccare `tenants`, `users`, `vehicles`, `positions` e `alerts`. I moduli
   aggiunti dopo (video, rifornimenti, sicurezza) risultano spenti finche' non
   vengono configurati.
+
+### Missioni, contatori mappa e scheda mezzo
+
+- **Contatori live sui filtri mappa**: i chip Tutti, In movimento, Fermi e
+  Allarmi mostrano il conteggio calcolato con la stessa logica di
+  `matchesMapFilter`; si aggiornano con dispositivi e allarmi. Su mobile i
+  chip restano `flex:0 0 auto` dentro `.mt-filters` con scorrimento interno e
+  nessun overflow orizzontale della pagina.
+- **Dati operativi nella scheda mezzo**: sotto `.vehicle-grid` compaiono ETA,
+  distanza residua e carburante/carico (da `can_fuel_pct` / `can_fuel_liters`).
+  ETA e distanza sono calcolate solo lato server quando esiste una missione
+  attiva con una prossima tappa e coordinate valide; senza dati o missione
+  restano `—`. Non c'e' routing stradale, navigazione turn-by-turn o voce.
+- **Missioni e timeline tappe**: tabelle `missions` e `mission_stops` (mezzo,
+  tappa, geofence o coordinate, orario previsto, arrivo/partenza, stato). Lo
+  stato di ogni tappa (completata / in corso / programmata) nasce dagli
+  attraversamenti geofence e dallo storico allarmi; un override manuale
+  prevale e si puo' azzerare. La scheda opzionale `tab-missions` e' separata da
+  `tab-logistics` e si attiva con il modulo `missioni` (consigliato per
+  Furgoni e consegne). Nella scheda mezzo compare solo la riga sintetica
+  `Tappa 2/5 · nome · 14:30` con link diretto a Missioni.
+- **API**: `GET /missions`, `POST /missions`, `PATCH /missions/{id}`,
+  `PATCH /missions/{id}/stops/{stop_id}` (anche `status_override`) e
+  `DELETE /missions/{id}`. Le rotte sono protette dal modulo `missioni`
+  (l'amministratore passa sempre).
 
 ## Verifica offline degli snapshot
 
@@ -289,6 +315,11 @@ risponde `"auth": "open"`): serve a installare o provare in locale.
 | GET | `/geofences` | zone del cliente (o globali per l'amministratore), con geometria e fasce orarie |
 | POST | `/geofences` | crea cerchio, poligono o linea di confine; `geometry`, `schedule`, `timezone` |
 | DELETE | `/geofences/{id}` | elimina una zona |
+| GET | `/missions` | missioni del cliente con timeline tappe e stato derivato (modulo `missioni`) |
+| POST | `/missions` | crea una missione con mezzo, nome e tappe (geofence o coordinate) |
+| PATCH | `/missions/{id}` | aggiorna nome, stato, partenza prevista o note |
+| PATCH | `/missions/{id}/stops/{stop_id}` | aggiorna una tappa o imposta `status_override` |
+| DELETE | `/missions/{id}` | elimina missione e tappe collegate |
 | GET | `/positions/{imei}/history?date=` | percorso del giorno semplificato per il player |
 | GET | `/positions/{imei}/history/export?date=&format=gpx\|kml` | scarica il tracciato grezzo del giorno in GPX o KML |
 | GET | `/alert-rules` | soglie di velocita' e furto effettive |
@@ -524,9 +555,9 @@ canale di rilascio. `Verifica aggiornamenti` legge il manifest configurato in
 
 ```json
 {
-  "version": "1.6.0",
-  "notes": "Revisione grafica: login Liquid Glass su sfondo ambientale, dashboard giorno/notte con card KPI colorate, micro-grafici e barre di stato.",
-  "url": "https://github.com/mastrangiolicristian-source/DeviceHub/releases/download/v1.6.0/devicehub-release.zip",
+  "version": "1.7.0",
+  "notes": "Contatori live sui filtri mappa, dati operativi nella scheda mezzo, missioni con timeline tappe e workflow di rilascio automatico.",
+  "url": "https://github.com/mastrangiolicristian-source/DeviceHub/releases/download/v1.7.0/devicehub-release.zip",
   "sha256": "<64 caratteri esadecimali>",
   "published_at": "2026-12-16"
 }
@@ -538,6 +569,13 @@ ne' file di sistema) sia `manifest.json` con versione, URL, SHA-256 e note di
 rilascio. L'URL predefinito punta all'asset della Release GitHub della
 versione corrente (`releases/download/v<versione>/devicehub-release.zip`) e si
 puo' cambiare con `RELEASE_PACKAGE_URL`.
+
+Il workflow `.github/workflows/release.yml` parte quando viene pubblicata una
+Release GitHub (o manualmente con `workflow_dispatch`): esegue i test completi,
+verifica che il tag corrisponda a `devicehub/version.py`, genera il pacchetto
+con `RELEASE_PACKAGE_URL` puntato alla Release e carica automaticamente
+`devicehub-release.zip`, `devicehub-release.zip.sha256` e `manifest.json`
+tra gli asset della Release.
 
 `Aggiorna piattaforma` scarica il pacchetto, rifiuta checksum non corrispondenti
 e percorsi non sicuri e compila in memoria i file Python del pacchetto: un file
@@ -603,8 +641,9 @@ python3 scripts/load_test.py --port 5027 --devices 300 --records 1 --interval 1 
   `Tentativo non riuscito`) resta nel tooltip e nell'etichetta accessibile,
   per una topbar minimale. Orario e stato si aggiornano ogni secondo senza
   chiamate aggiuntive al server.
-- Manca: fascicolo documentale, video, logistica, tachigrafo, chat autisti,
-  routing per tablet. Lo stile di guida (frenate/accelerazioni, punteggio,
+- Manca: fascicolo documentale, video, logistica/rifornimenti, tachigrafo,
+  chat autisti, routing per tablet. Le missioni con timeline tappe sono nella
+  scheda opzionale Missioni. Lo stile di guida (frenate/accelerazioni, punteggio,
   badge iButton) e' attivo. Le schede dichiarano il requisito
   invece di mostrare zeri. La verifica funzione per funzione e' in
   [docs/copertura-funzioni.md](docs/copertura-funzioni.md).

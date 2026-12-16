@@ -43,6 +43,26 @@ _WEEKDAYS_IT = (
 def _utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+
+def _iso_from_ms(ts_ms: int) -> str:
+    """Istante UTC in formato ISO, allineato a ``_utcnow``."""
+    return datetime.fromtimestamp(int(ts_ms) / 1000, timezone.utc).isoformat(
+        timespec="seconds"
+    )
+
+
+def _iso_to_ms(value: str | None) -> int | None:
+    """Millisecondi da una data ISO; None se assente o non valida."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() * 1000)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
     imei        TEXT PRIMARY KEY,
@@ -277,6 +297,47 @@ CREATE TABLE IF NOT EXISTS geofence_states (
     updated_at  TEXT NOT NULL,
     PRIMARY KEY (imei, geofence_id)
 );
+
+-- Missioni di consegna/logistica: testata e tappe ordinate. Lo stato delle
+-- tappe nasce dagli attraversamenti geofence e dallo storico allarmi; un
+-- override manuale puo' fissarlo senza perdere i timestamp automatici.
+CREATE TABLE IF NOT EXISTS missions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_key    TEXT NOT NULL DEFAULT '',
+    imei          TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'active',
+    planned_start TEXT,
+    notes         TEXT,
+    created_at    TEXT NOT NULL,
+    created_by    TEXT,
+    updated_at    TEXT,
+    updated_by    TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_missions_imei ON missions (imei, id DESC);
+CREATE INDEX IF NOT EXISTS idx_missions_tenant ON missions (tenant_key, id DESC);
+
+CREATE TABLE IF NOT EXISTS mission_stops (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id      INTEGER NOT NULL,
+    seq             INTEGER NOT NULL,
+    name            TEXT NOT NULL,
+    geofence_id     INTEGER,
+    latitude        REAL,
+    longitude       REAL,
+    radius_m        INTEGER NOT NULL DEFAULT 150,
+    planned_at      TEXT,
+    arrived_at      TEXT,
+    departed_at     TEXT,
+    status_override TEXT,
+    note            TEXT,
+    created_at      TEXT NOT NULL,
+    UNIQUE (mission_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mission_stops_mission
+    ON mission_stops (mission_id, seq);
 
 -- Regole di notifica per cliente: velocita' e furto (movimento a motore spento).
 CREATE TABLE IF NOT EXISTS alert_rules (
@@ -1377,6 +1438,472 @@ class TelemetryStore:
             )
         return cursor.rowcount > 0
 
+    # --- missioni e timeline tappe ---------------------------------------
+
+    MISSION_STATUSES = ("active", "completed", "cancelled")
+    MISSION_STOP_STATUSES = ("scheduled", "in_progress", "completed")
+
+    def _apply_mission_geofence_event(
+        self, imei: str, geofence_id: int, inside: bool, ts_ms: int
+    ) -> None:
+        """Registra arrivo/partenza sulle tappe della missione attiva.
+
+        Gli attraversamenti geofence sono la fonte automatica dello stato;
+        l'override manuale resta separato e prevale in lettura.
+        """
+        stamp = _iso_from_ms(ts_ms)
+        with self._session() as conn:
+            rows = conn.execute(
+                "SELECT s.id FROM mission_stops s"
+                " JOIN missions m ON m.id = s.mission_id"
+                " WHERE m.imei = ? AND m.status = 'active'"
+                " AND s.geofence_id = ?",
+                (imei, geofence_id),
+            ).fetchall()
+            for row in rows:
+                if inside:
+                    conn.execute(
+                        "UPDATE mission_stops SET arrived_at ="
+                        " COALESCE(arrived_at, ?) WHERE id = ?",
+                        (stamp, row["id"]),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE mission_stops SET arrived_at ="
+                        " COALESCE(arrived_at, ?), departed_at ="
+                        " COALESCE(departed_at, ?) WHERE id = ?",
+                        (stamp, stamp, row["id"]),
+                    )
+
+    @staticmethod
+    def _mission_events(
+        conn: sqlite3.Connection,
+        imei: str,
+        geofence_name: str,
+        planned_at: str | None,
+    ) -> tuple[str | None, str | None]:
+        """Ultimi ingresso/uscita per la zona, letti dallo storico allarmi."""
+        rows = conn.execute(
+            "SELECT kind, ts_ms FROM alerts WHERE imei = ?"
+            " AND kind IN ('GEOFENCE_ENTER', 'GEOFENCE_EXIT')"
+            " AND detail IN (?, ?) ORDER BY ts_ms ASC, id ASC",
+            (
+                imei,
+                f"Ingresso in {geofence_name}",
+                f"Uscita da {geofence_name}",
+            ),
+        ).fetchall()
+        since = _iso_to_ms(planned_at)
+        arrived_ms: int | None = None
+        departed_ms: int | None = None
+        for row in rows:
+            ts_ms = row["ts_ms"]
+            if ts_ms is None:
+                continue
+            if since is not None and int(ts_ms) < since:
+                continue
+            if row["kind"] == "GEOFENCE_ENTER":
+                arrived_ms = int(ts_ms)
+            else:
+                departed_ms = int(ts_ms)
+        arrived = _iso_from_ms(arrived_ms) if arrived_ms is not None else None
+        departed = None
+        if departed_ms is not None and (
+            arrived_ms is None or departed_ms >= arrived_ms
+        ):
+            departed = _iso_from_ms(departed_ms)
+        return arrived, departed
+
+    def _mission_from_row(
+        self, conn: sqlite3.Connection, row: sqlite3.Row
+    ) -> dict:
+        mission = dict(row)
+        mission_id = int(mission["id"])
+        imei = mission["imei"]
+        stops = [
+            dict(stop)
+            for stop in conn.execute(
+                "SELECT * FROM mission_stops WHERE mission_id = ?"
+                " ORDER BY seq, id",
+                (mission_id,),
+            ).fetchall()
+        ]
+        zones = {
+            int(zone["id"]): dict(zone)
+            for zone in conn.execute(
+                "SELECT g.id, g.name, g.latitude, g.longitude, g.radius_m"
+                " FROM geofences g WHERE g.id IN ("
+                " SELECT geofence_id FROM mission_stops"
+                " WHERE mission_id = ? AND geofence_id IS NOT NULL)",
+                (mission_id,),
+            ).fetchall()
+        }
+        states = {
+            int(state["geofence_id"]): dict(state)
+            for state in conn.execute(
+                "SELECT geofence_id, inside, updated_at FROM geofence_states"
+                " WHERE imei = ?",
+                (imei,),
+            ).fetchall()
+        }
+        position = conn.execute(
+            "SELECT latitude, longitude, ts_ms FROM positions"
+            " WHERE imei = ? ORDER BY ts_ms DESC LIMIT 1",
+            (imei,),
+        ).fetchone()
+        status = mission.get("status") or "active"
+        for stop in stops:
+            geofence_id = stop.get("geofence_id")
+            zone = zones.get(int(geofence_id)) if geofence_id is not None else None
+            if zone:
+                stop["geofence_name"] = zone["name"]
+                if stop.get("latitude") is None:
+                    stop["latitude"] = zone["latitude"]
+                if stop.get("longitude") is None:
+                    stop["longitude"] = zone["longitude"]
+                if not stop.get("radius_m"):
+                    stop["radius_m"] = zone["radius_m"]
+            else:
+                stop["geofence_name"] = None
+            inside = False
+            if geofence_id is not None and int(geofence_id) in states:
+                inside = bool(states[int(geofence_id)]["inside"])
+            elif (
+                stop.get("latitude") is not None
+                and stop.get("longitude") is not None
+                and position is not None
+                and position["latitude"] is not None
+                and position["longitude"] is not None
+            ):
+                distance = _haversine_m(
+                    float(position["latitude"]),
+                    float(position["longitude"]),
+                    float(stop["latitude"]),
+                    float(stop["longitude"]),
+                )
+                inside = distance <= float(stop.get("radius_m") or 150)
+            arrived = stop.get("arrived_at")
+            departed = stop.get("departed_at")
+            if stop.get("geofence_name") and (not arrived or not departed):
+                auto_arrived, auto_departed = self._mission_events(
+                    conn, imei, stop["geofence_name"], stop.get("planned_at")
+                )
+                arrived = arrived or auto_arrived
+                departed = departed or auto_departed
+            if inside and not arrived and geofence_id is not None:
+                arrived = (states.get(int(geofence_id)) or {}).get("updated_at")
+            override = stop.get("status_override")
+            if override not in self.MISSION_STOP_STATUSES:
+                override = None
+            if override:
+                stop_status = override
+            elif status == "completed":
+                stop_status = "completed"
+            elif departed:
+                stop_status = "completed"
+            elif arrived and not inside:
+                stop_status = "completed"
+            elif arrived or inside:
+                stop_status = "in_progress"
+            else:
+                stop_status = "scheduled"
+            stop["arrived_at"] = arrived
+            stop["departed_at"] = departed
+            stop["status_override"] = override
+            stop["status"] = stop_status
+            stop["status_source"] = "override" if override else "auto"
+            stop["inside"] = inside
+        # La prima tappa ancora aperta di una missione attiva e' quella in corso
+        # anche mentre il mezzo e' in viaggio verso il geofence.
+        if status == "active":
+            for stop in stops:
+                if stop["status_override"]:
+                    continue
+                if stop["status"] == "scheduled":
+                    stop["status"] = "in_progress"
+                    break
+        total = len(stops)
+        completed = sum(1 for stop in stops if stop["status"] == "completed")
+        current = next(
+            (stop for stop in stops if stop["status"] != "completed"), None
+        )
+        mission["stops"] = stops
+        mission["total_stops"] = total
+        mission["completed_stops"] = completed
+        mission["current_seq"] = current["seq"] if current else None
+        mission["vehicle_label"] = (
+            mission.get("plate") or mission.get("model") or imei
+        )
+        return mission
+
+    def missions(
+        self, tenant_key: str = "", imei: str | None = None
+    ) -> list[dict]:
+        query = (
+            "SELECT m.*, d.plate, d.model FROM missions m"
+            " LEFT JOIN devices d ON d.imei = m.imei"
+            " WHERE m.tenant_key = ?"
+        )
+        params: list = [tenant_key]
+        if imei:
+            query += " AND m.imei = ?"
+            params.append(imei)
+        query += " ORDER BY m.id DESC"
+        with self._session() as conn:
+            rows = conn.execute(query, tuple(params)).fetchall()
+            return [self._mission_from_row(conn, row) for row in rows]
+
+    def mission(self, mission_id: int, tenant_key: str = "") -> dict | None:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT m.*, d.plate, d.model FROM missions m"
+                " LEFT JOIN devices d ON d.imei = m.imei"
+                " WHERE m.id = ? AND m.tenant_key = ?",
+                (mission_id, tenant_key),
+            ).fetchone()
+            if row is None:
+                return None
+            return self._mission_from_row(conn, row)
+
+    def create_mission(
+        self,
+        tenant_key: str,
+        imei: str,
+        name: str,
+        stops: list[dict],
+        planned_start: str | None = None,
+        notes: str | None = None,
+        created_by: str | None = None,
+        status: str = "active",
+    ) -> int:
+        if status not in self.MISSION_STATUSES:
+            status = "active"
+        now = _utcnow()
+        with self._session() as conn:
+            cursor = conn.execute(
+                "INSERT INTO missions (tenant_key, imei, name, status,"
+                " planned_start, notes, created_at, created_by, updated_at,"
+                " updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    tenant_key,
+                    imei,
+                    name,
+                    status,
+                    planned_start or None,
+                    notes or None,
+                    now,
+                    created_by,
+                    now,
+                    created_by,
+                ),
+            )
+            mission_id = int(cursor.lastrowid)
+            for seq, stop in enumerate(stops, start=1):
+                conn.execute(
+                    "INSERT INTO mission_stops (mission_id, seq, name,"
+                    " geofence_id, latitude, longitude, radius_m, planned_at,"
+                    " note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        mission_id,
+                        seq,
+                        stop["name"],
+                        stop.get("geofence_id"),
+                        stop.get("latitude"),
+                        stop.get("longitude"),
+                        int(stop.get("radius_m") or 150),
+                        stop.get("planned_at") or None,
+                        stop.get("note") or None,
+                        now,
+                    ),
+                )
+            return mission_id
+
+    def update_mission(
+        self,
+        mission_id: int,
+        tenant_key: str,
+        name: str | None = None,
+        status: str | None = None,
+        planned_start: str | None = None,
+        notes: str | None = None,
+        updated_by: str | None = None,
+        touch_start: bool = False,
+        touch_notes: bool = False,
+    ) -> bool:
+        updates: list[str] = []
+        params: list = []
+        if name is not None:
+            updates.append("name = ?")
+            params.append(name)
+        if status is not None:
+            if status not in self.MISSION_STATUSES:
+                raise ValueError("stato missione non valido")
+            updates.append("status = ?")
+            params.append(status)
+        if touch_start:
+            updates.append("planned_start = ?")
+            params.append(planned_start or None)
+        if touch_notes:
+            updates.append("notes = ?")
+            params.append(notes or None)
+        updates.extend(["updated_at = ?", "updated_by = ?"])
+        params.extend([_utcnow(), updated_by])
+        params.extend([mission_id, tenant_key])
+        with self._session() as conn:
+            cursor = conn.execute(
+                f"UPDATE missions SET {', '.join(updates)}"
+                " WHERE id = ? AND tenant_key = ?",
+                tuple(params),
+            )
+        return cursor.rowcount > 0
+
+    def update_mission_stop(
+        self,
+        mission_id: int,
+        stop_id: int,
+        tenant_key: str,
+        changes: dict,
+        updated_by: str | None = None,
+    ) -> bool:
+        with self._session() as conn:
+            owned = conn.execute(
+                "SELECT m.id FROM missions m JOIN mission_stops s"
+                " ON s.mission_id = m.id WHERE m.id = ? AND s.id = ?"
+                " AND m.tenant_key = ?",
+                (mission_id, stop_id, tenant_key),
+            ).fetchone()
+            if owned is None:
+                return False
+            updates: list[str] = []
+            params: list = []
+            if "name" in changes and changes["name"] is not None:
+                updates.append("name = ?")
+                params.append(str(changes["name"]).strip()[:120])
+            if "planned_at" in changes:
+                updates.append("planned_at = ?")
+                params.append(changes["planned_at"] or None)
+            if "arrived_at" in changes:
+                updates.append("arrived_at = ?")
+                params.append(changes["arrived_at"] or None)
+            if "departed_at" in changes:
+                updates.append("departed_at = ?")
+                params.append(changes["departed_at"] or None)
+            if "note" in changes:
+                updates.append("note = ?")
+                params.append(changes["note"] or None)
+            if "status_override" in changes:
+                override = changes["status_override"]
+                if override in (None, "", "auto"):
+                    override = None
+                elif override not in self.MISSION_STOP_STATUSES:
+                    raise ValueError("stato tappa non valido")
+                updates.append("status_override = ?")
+                params.append(override)
+            if updates:
+                params.append(stop_id)
+                conn.execute(
+                    f"UPDATE mission_stops SET {', '.join(updates)}"
+                    " WHERE id = ?",
+                    tuple(params),
+                )
+            conn.execute(
+                "UPDATE missions SET updated_at = ?, updated_by = ?"
+                " WHERE id = ?",
+                (_utcnow(), updated_by, mission_id),
+            )
+        return True
+
+    def delete_mission(self, mission_id: int, tenant_key: str) -> bool:
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT id FROM missions WHERE id = ? AND tenant_key = ?",
+                (mission_id, tenant_key),
+            ).fetchone()
+            if row is None:
+                return False
+            conn.execute(
+                "DELETE FROM mission_stops WHERE mission_id = ?", (mission_id,)
+            )
+            conn.execute("DELETE FROM missions WHERE id = ?", (mission_id,))
+        return True
+
+    def next_mission_stop(
+        self,
+        imei: str,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        speed: float | None = None,
+    ) -> dict | None:
+        """Prossima tappa attiva del mezzo, con distanza e ETA indicative.
+
+        Distanza ed ETA sono calcolate solo se esistono coordinate del mezzo e
+        della tappa; senza velocita' utile l'ETA resta assente. Non c'e' alcun
+        routing stradale: e' una stima informativa in linea d'aria.
+        """
+        with self._session() as conn:
+            row = conn.execute(
+                "SELECT m.*, d.plate, d.model FROM missions m"
+                " LEFT JOIN devices d ON d.imei = m.imei"
+                " WHERE m.imei = ? AND m.status = 'active'"
+                " ORDER BY m.id DESC LIMIT 1",
+                (imei,),
+            ).fetchone()
+            if row is None:
+                return None
+            mission = self._mission_from_row(conn, row)
+        stops = mission.get("stops") or []
+        next_stop = next(
+            (stop for stop in stops if stop["status"] == "in_progress"), None
+        ) or next(
+            (stop for stop in stops if stop["status"] == "scheduled"), None
+        )
+        if next_stop is None:
+            return None
+        geo_lat = next_stop.get("latitude")
+        geo_lon = next_stop.get("longitude")
+        distance_km = None
+        eta_minutes = None
+        if (
+            latitude is not None
+            and longitude is not None
+            and geo_lat is not None
+            and geo_lon is not None
+            and latitude != ""
+            and longitude != ""
+        ):
+            try:
+                distance_m = _haversine_m(
+                    float(latitude),
+                    float(longitude),
+                    float(geo_lat),
+                    float(geo_lon),
+                )
+                distance_km = round(distance_m / 1000.0, 1)
+                if speed is not None and float(speed) > 1:
+                    eta_minutes = max(
+                        1, int(math.ceil(distance_km / float(speed) * 60.0))
+                    )
+            except (TypeError, ValueError):
+                distance_km = None
+                eta_minutes = None
+        return {
+            "mission_id": mission["id"],
+            "mission_name": mission["name"],
+            "mission_status": mission["status"],
+            "stop_id": next_stop["id"],
+            "stop_name": next_stop["name"],
+            "seq": next_stop["seq"],
+            "total": mission["total_stops"],
+            "status": next_stop["status"],
+            "planned_at": next_stop.get("planned_at"),
+            "geofence_id": next_stop.get("geofence_id"),
+            "geofence_name": next_stop.get("geofence_name"),
+            "latitude": geo_lat,
+            "longitude": geo_lon,
+            "distance_remaining_km": distance_km,
+            "eta_minutes": eta_minutes,
+        }
+
     def alert_rules(self, tenant_key: str) -> dict[str, dict]:
         """Regole effettive: prima i valori globali, poi quelli del cliente."""
         rules: dict[str, dict] = {
@@ -1661,6 +2188,10 @@ class TelemetryStore:
                 dedupe=False,
             ):
                 created.append(kind)
+                if kind in ("GEOFENCE_ENTER", "GEOFENCE_EXIT"):
+                    self._apply_mission_geofence_event(
+                        imei, zone["id"], kind == "GEOFENCE_ENTER", int(ts_ms)
+                    )
 
         return created
 
@@ -3034,6 +3565,7 @@ class TelemetryStore:
         "maintenance",
         "safety_checks",
         "notification_outbox",
+        "mission_stops",
     )
 
     def delete_device(self, imei: str) -> dict:
@@ -3046,12 +3578,25 @@ class TelemetryStore:
                 return {"removed": 0, "tables": {}}
             removed = 0
             tables: dict[str, int] = {}
+            # Le tappe non hanno imei: si eliminano tramite la missione.
+            cursor = conn.execute(
+                "DELETE FROM mission_stops WHERE mission_id IN"
+                " (SELECT id FROM missions WHERE imei = ?)",
+                (imei,),
+            )
+            tables["mission_stops"] = cursor.rowcount
+            removed += cursor.rowcount
             for table in self.DEVICE_CHILD_TABLES:
+                if table == "mission_stops":
+                    continue
                 cursor = conn.execute(
                     f"DELETE FROM {table} WHERE imei = ?", (imei,)
                 )
                 tables[table] = cursor.rowcount
                 removed += cursor.rowcount
+            cursor = conn.execute("DELETE FROM missions WHERE imei = ?", (imei,))
+            tables["missions"] = cursor.rowcount
+            removed += cursor.rowcount
             conn.execute("DELETE FROM devices WHERE imei = ?", (imei,))
         return {"removed": removed + 1, "tables": tables}
 
@@ -3073,6 +3618,7 @@ OPTIONAL_MODULES = (
     "video",
     "rifornimenti",
     "sicurezza",
+    "missioni",
 )
 
 # Nome storico usato dal resto del codice e dai database gia' esistenti.
@@ -3085,6 +3631,7 @@ MODULE_LABELS = {
     "video": "Video",
     "rifornimenti": "Rifornimenti",
     "sicurezza": "Sicurezza",
+    "missioni": "Missioni e consegne",
 }
 
 # Verticale e pacchetto del contratto cliente. Sono campi separati dalla
@@ -3126,7 +3673,7 @@ VEHICLE_TYPE_LABELS = dict(VEHICLE_TYPES)
 VERTICAL_MODULE_SUGGESTIONS = {
     "trasporto_pesante": ["tachigrafo", "rifornimenti"],
     "bus_passeggeri": ["video", "sicurezza"],
-    "furgoni_consegne": ["rifornimenti", "sicurezza"],
+    "furgoni_consegne": ["missioni", "rifornimenti", "sicurezza"],
     "mezzi_opera": ["sicurezza", "rifornimenti"],
     "auto_aziendali": ["soc", "sicurezza"],
     "altro": [],

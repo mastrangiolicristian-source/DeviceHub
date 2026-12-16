@@ -1103,6 +1103,21 @@ def create_app(
                 if last
                 else None
             )
+            # Prossima tappa attiva: distanza ed ETA sono calcolate solo qui,
+            # lato server, e restano vuote senza missione o coordinate.
+            next_stop = store.next_mission_stop(
+                device["imei"],
+                device.get("latitude"),
+                device.get("longitude"),
+                device.get("speed"),
+            )
+            device["next_stop"] = next_stop
+            device["eta_minutes"] = (
+                next_stop.get("eta_minutes") if next_stop else None
+            )
+            device["distance_remaining_km"] = (
+                next_stop.get("distance_remaining_km") if next_stop else None
+            )
         return {"count": len(devices), "devices": devices}
 
     @app.post("/devices/{imei}/activate")
@@ -2277,6 +2292,225 @@ def create_app(
         )
         return {"status": "success", "id": geofence_id}
 
+    # --- missioni e timeline tappe ---------------------------------------
+
+    def mission_zone_map(user: dict) -> dict[int, dict]:
+        zones = {zone["id"]: zone for zone in store.geofences(tenant_key(user))}
+        for zone in store.geofences(""):
+            zones.setdefault(zone["id"], zone)
+        return zones
+
+    @app.get("/missions", dependencies=[Depends(module_guard("missioni"))])
+    def list_missions(
+        imei: str | None = Query(default=None),
+        user: dict = Depends(current_user),
+    ) -> dict:
+        rows = store.missions(tenant_key(user), imei=imei)
+        return {"count": len(rows), "missions": rows}
+
+    @app.post(
+        "/missions",
+        status_code=201,
+        dependencies=[Depends(module_guard("missioni"))],
+    )
+    def create_mission(
+        payload: dict, user: dict = Depends(current_user)
+    ) -> dict:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        imei = str(payload.get("imei") or "").strip()
+        if not imei:
+            raise HTTPException(status_code=400, detail="mezzo obbligatorio")
+        require_device(user, imei)
+        name = str(payload.get("name") or "").strip()[:120]
+        if not name:
+            raise HTTPException(status_code=400, detail="nome missione obbligatorio")
+        raw_stops = payload.get("stops")
+        if not isinstance(raw_stops, list) or not raw_stops:
+            raise HTTPException(status_code=400, detail="serve almeno una tappa")
+        zones = mission_zone_map(user)
+        stops: list[dict] = []
+        for index, raw in enumerate(raw_stops, start=1):
+            if not isinstance(raw, dict):
+                raise HTTPException(status_code=400, detail="tappa non valida")
+            stop_name = str(raw.get("name") or "").strip()[:120]
+            if not stop_name:
+                raise HTTPException(
+                    status_code=400, detail=f"nome tappa {index} obbligatorio"
+                )
+            geofence_id = raw.get("geofence_id")
+            zone = None
+            if geofence_id not in (None, ""):
+                try:
+                    geofence_id = int(geofence_id)
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(
+                        status_code=400, detail=f"geofence tappa {index} non valido"
+                    ) from exc
+                zone = zones.get(geofence_id)
+                if zone is None:
+                    raise HTTPException(
+                        status_code=400, detail=f"geofence tappa {index} inesistente"
+                    )
+            else:
+                geofence_id = None
+            latitude = raw.get("latitude")
+            longitude = raw.get("longitude")
+            if zone is not None:
+                latitude = zone["latitude"]
+                longitude = zone["longitude"]
+                radius_m = int(zone.get("radius_m") or 150)
+            else:
+                try:
+                    latitude = float(latitude)
+                    longitude = float(longitude)
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"coordinate tappa {index} non valide",
+                    ) from exc
+                if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"coordinate tappa {index} fuori intervallo",
+                    )
+                try:
+                    radius_m = int(raw.get("radius_m") or 150)
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(
+                        status_code=400, detail=f"raggio tappa {index} non valido"
+                    ) from exc
+                if not 10 <= radius_m <= 50000:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"raggio tappa {index} tra 10 e 50000 metri",
+                    )
+            stops.append(
+                {
+                    "name": stop_name,
+                    "geofence_id": geofence_id,
+                    "latitude": latitude,
+                    "longitude": longitude,
+                    "radius_m": radius_m,
+                    "planned_at": str(raw.get("planned_at") or "").strip()
+                    or None,
+                    "note": str(raw.get("note") or "").strip()[:280] or None,
+                }
+            )
+        mission_id = store.create_mission(
+            tenant_key(user),
+            imei,
+            name,
+            stops,
+            planned_start=str(payload.get("planned_start") or "").strip()
+            or None,
+            notes=str(payload.get("notes") or "").strip()[:500] or None,
+            created_by=user["username"],
+        )
+        store.record_admin_action(
+            user["username"], "mission_create", str(mission_id), imei
+        )
+        return {
+            "status": "success",
+            "id": mission_id,
+            "mission": store.mission(mission_id, tenant_key(user)),
+        }
+
+    @app.patch(
+        "/missions/{mission_id}",
+        dependencies=[Depends(module_guard("missioni"))],
+    )
+    def update_mission(
+        mission_id: int,
+        payload: dict,
+        user: dict = Depends(current_user),
+    ) -> dict:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        name = None
+        if "name" in payload:
+            name = str(payload.get("name") or "").strip()[:120]
+            if not name:
+                raise HTTPException(status_code=400, detail="nome missione obbligatorio")
+        status = None
+        if "status" in payload:
+            status = str(payload.get("status") or "").strip().lower()
+            if status not in store.MISSION_STATUSES:
+                raise HTTPException(status_code=400, detail="stato missione non valido")
+        try:
+            updated = store.update_mission(
+                mission_id,
+                tenant_key(user),
+                name=name,
+                status=status,
+                planned_start=str(payload.get("planned_start") or "").strip()
+                or None,
+                notes=str(payload.get("notes") or "").strip()[:500] or None,
+                updated_by=user["username"],
+                touch_start="planned_start" in payload,
+                touch_notes="notes" in payload,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not updated:
+            raise HTTPException(status_code=404, detail="missione inesistente")
+        return {
+            "status": "success",
+            "mission": store.mission(mission_id, tenant_key(user)),
+        }
+
+    @app.patch(
+        "/missions/{mission_id}/stops/{stop_id}",
+        dependencies=[Depends(module_guard("missioni"))],
+    )
+    def update_mission_stop(
+        mission_id: int,
+        stop_id: int,
+        payload: dict,
+        user: dict = Depends(current_user),
+    ) -> dict:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        changes: dict = {}
+        for key in ("name", "planned_at", "arrived_at", "departed_at", "note"):
+            if key in payload:
+                value = payload.get(key)
+                changes[key] = str(value).strip() if value not in (None, "") else None
+        if "status_override" in payload:
+            changes["status_override"] = payload.get("status_override")
+        try:
+            updated = store.update_mission_stop(
+                mission_id,
+                stop_id,
+                tenant_key(user),
+                changes,
+                updated_by=user["username"],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not updated:
+            raise HTTPException(status_code=404, detail="tappa inesistente")
+        return {
+            "status": "success",
+            "mission": store.mission(mission_id, tenant_key(user)),
+        }
+
+    @app.delete(
+        "/missions/{mission_id}",
+        dependencies=[Depends(module_guard("missioni"))],
+    )
+    def delete_mission(
+        mission_id: int, user: dict = Depends(current_user)
+    ) -> dict:
+        if user["role"] not in ("admin", "manager"):
+            raise HTTPException(status_code=403, detail="Permesso insufficiente")
+        if not store.delete_mission(mission_id, tenant_key(user)):
+            raise HTTPException(status_code=404, detail="missione inesistente")
+        store.record_admin_action(
+            user["username"], "mission_delete", str(mission_id), ""
+        )
+        return {"status": "success", "id": mission_id}
+
     @app.get("/alert-rules")
     def read_alert_rules(user: dict = Depends(current_user)) -> dict:
         rules = store.alert_rules(tenant_key(user))
@@ -2699,6 +2933,7 @@ def create_app(
         }
         return {
             "tenant": tenant or None,
+            "role": user["role"],
             "module_keys": list(MODULE_KEYS),
             "labels": dict(MODULE_LABELS),
             "modules": store.tenant_modules(tenant),

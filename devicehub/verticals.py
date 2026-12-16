@@ -44,7 +44,12 @@ _CORE = [
     ),
     f("fuel", "Carburante", PARTIAL, "Con sensore carburante o lettura CAN."),
     f("drivers", "Autisti", LIVE),
-    f("missions", "Missioni", PARTIAL, "Basate su geofence e storico."),
+    f(
+        "missions",
+        "Missioni",
+        LIVE,
+        "Timeline tappe con stato da geofence e override manuale; ETA indicativa senza routing.",
+    ),
     f("costs", "Costi e manutenzione", LIVE),
     f(
         "alarm",

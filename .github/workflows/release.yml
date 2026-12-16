@@ -1,0 +1,94 @@
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag della Release da ricostruire (es. v1.7.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Installa dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Test completi
+        run: PYTHONPATH=. python -m pytest -q
+
+      - name: Verifica tag e versione
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag || github.ref_name }}
+        run: |
+          TAG="${RELEASE_TAG#v}"
+          VERSION="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' devicehub/version.py | head -n 1)"
+          if [ -z "$VERSION" ]; then
+            echo "Versione non trovata in devicehub/version.py" >&2
+            exit 1
+          fi
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "Il tag $RELEASE_TAG non corrisponde a devicehub/version.py ($VERSION)" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Genera pacchetto di rilascio
+        env:
+          RELEASE_PACKAGE_URL: https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}/devicehub-release.zip
+          RELEASE_NOTES: ${{ github.event.release.body || 'Release automatica DeviceHub' }}
+          RELEASE_PUBLISHED_AT: ${{ github.event.release.published_at }}
+        run: |
+          if [ -n "$RELEASE_PUBLISHED_AT" ]; then
+            export RELEASE_PUBLISHED_AT="${RELEASE_PUBLISHED_AT:0:10}"
+          fi
+          ./scripts/build-release.sh
+
+      - name: Pubblica gli asset sulla Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_NOTES: ${{ github.event.release.body || 'Release automatica DeviceHub' }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/devicehub-release.zip \
+              dist/devicehub-release.zip.sha256 \
+              dist/manifest.json \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/devicehub-release.zip \
+              dist/devicehub-release.zip.sha256 \
+              dist/manifest.json \
+              --title "DeviceHub $TAG" \
+              --notes "$RELEASE_NOTES"
+          fi

@@ -22,7 +22,7 @@ funziona, il resto no; **No** = non implementato.
 | 10 | Analisi tachigrafiche | No | Scheda segnaposto | Lettura file conducente, analisi, lettere di richiamo |
 | 11 | Gestione scadenze manutentive | Fatto (web) | Interventi con scadenza a data o km, ricorrenza (km/mesi), stato, storico, allarme `MAINTENANCE_DUE` e riepilogo email | Nessuna pianificazione per singolo componente (es. gomme anteriori) |
 | 12 | Stile di guida e chat autisti | Parziale | Scheda Guida con frenate/accelerazioni dalle posizioni, punteggio per autista e anagrafica badge iButton (`GET/POST /drivers`, `GET /driving`) | Manca il canale chat con l'autista; il curving richiede accelerometro laterale |
-| 13 | Tablet autisti e percorsi | No | Scheda Logistica segnaposto | Calcolo percorsi per sagoma, app autista, invio su telefono/tablet |
+| 13 | Tablet autisti e percorsi | Parziale | Scheda opzionale Missioni con timeline tappe, stato da geofence/storico e override manuale; ETA e distanza indicative lato server senza routing | Calcolo percorsi per sagoma, app autista, invio su telefono/tablet |
 | 14 | Centrale operativa 24/7 | No (servizio) | Allarmi e presa in carico nel software | È un servizio organizzativo: turni, reperibilità, contratto |
 | 15 | Video control room | No | Scheda segnaposto | Stream telecamere e registrazione |
 | 16 | Fascicolo documentale | No | Scheda segnaposto | Storage file per tenant, scadenze documenti |

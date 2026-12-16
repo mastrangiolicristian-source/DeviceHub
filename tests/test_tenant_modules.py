@@ -35,6 +35,7 @@ OFF = {
     "video": False,
     "rifornimenti": False,
     "sicurezza": False,
+    "missioni": False,
 }
 
 ALL_MODULES = [
@@ -44,6 +45,7 @@ ALL_MODULES = [
     "video",
     "rifornimenti",
     "sicurezza",
+    "missioni",
 ]
 
 

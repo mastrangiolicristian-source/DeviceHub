@@ -88,6 +88,7 @@ PAGE = """<!DOCTYPE html>
     <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico">🗂️</span>Fascicolo</button>
     <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico">🎥</span>Video</button>
     <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico">⛽</span>Logistica</button>
+    <button data-tab="tab-missions" id="side-missions" style="display:none" onclick="showTab('tab-missions', this)"><span class="ico">🧭</span>Missioni</button>
     <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico">📄</span>Tachigrafo</button>
   </div>
 </aside>
@@ -316,6 +317,15 @@ PAGE = """<!DOCTYPE html>
           <div><span>Batteria</span><strong id="vd-battery">—</strong></div>
           <div><span>Ultimo segnale</span><strong id="vd-signal">—</strong></div>
         </div>
+        <div class="vehicle-ops" aria-label="Dati operativi del mezzo">
+          <div><span>ETA</span><strong id="vd-eta">—</strong></div>
+          <div><span>Distanza residua</span><strong id="vd-distance">—</strong></div>
+          <div><span>Carburante / carico</span><strong id="vd-fuel">—</strong></div>
+        </div>
+        <div class="vehicle-mission" id="vd-mission" hidden>
+          <span id="vd-mission-text">—</span>
+          <button type="button" class="vehicle-mission-link" onclick="openMissionsTab()">Missioni</button>
+        </div>
         <div class="vehicle-address">
           <span>Indirizzo attuale</span>
           <strong id="vd-address">—</strong>
@@ -369,13 +379,13 @@ PAGE = """<!DOCTYPE html>
         </label>
         <div class="mt-filters" role="group" aria-label="Filtri rapidi flotta">
           <button type="button" class="mt-chip active" data-filter="all"
-                  aria-pressed="true" onclick="setMapFilter('all')">Tutti</button>
+                  aria-pressed="true" onclick="setMapFilter('all')">Tutti <span class="mt-chip-count" data-filter-count="all">0</span></button>
           <button type="button" class="mt-chip" data-filter="moving"
-                  aria-pressed="false" onclick="setMapFilter('moving')">In movimento</button>
+                  aria-pressed="false" onclick="setMapFilter('moving')">In movimento <span class="mt-chip-count" data-filter-count="moving">0</span></button>
           <button type="button" class="mt-chip" data-filter="stopped"
-                  aria-pressed="false" onclick="setMapFilter('stopped')">Fermi</button>
+                  aria-pressed="false" onclick="setMapFilter('stopped')">Fermi <span class="mt-chip-count" data-filter-count="stopped">0</span></button>
           <button type="button" class="mt-chip" data-filter="alarm"
-                  aria-pressed="false" onclick="setMapFilter('alarm')">Allarmi</button>
+                  aria-pressed="false" onclick="setMapFilter('alarm')">Allarmi <span class="mt-chip-count" data-filter-count="alarm">0</span></button>
         </div>
       </div>
       <div class="map-glass map-controls">
@@ -739,6 +749,7 @@ PAGE = """<!DOCTYPE html>
           <label class="sub"><input type="checkbox" id="req-video"> video</label>
           <label class="sub"><input type="checkbox" id="req-rifornimenti"> rifornimenti</label>
           <label class="sub"><input type="checkbox" id="req-sicurezza"> sicurezza</label>
+          <label class="sub"><input type="checkbox" id="req-missioni"> missioni e consegne</label>
           <input id="req-notes" placeholder="nota per l'amministratore (facoltativa)" style="width:260px">
           <button class="ok" onclick="requestModules()">Invia richiesta</button>
         </div>
@@ -1172,6 +1183,7 @@ PAGE = """<!DOCTYPE html>
           <label class="sub"><input type="checkbox" id="module-video" data-module="video"> video</label>
           <label class="sub"><input type="checkbox" id="module-rifornimenti" data-module="rifornimenti"> rifornimenti</label>
           <label class="sub"><input type="checkbox" id="module-sicurezza" data-module="sicurezza"> sicurezza</label>
+          <label class="sub"><input type="checkbox" id="module-missioni" data-module="missioni"> missioni e consegne</label>
           <button class="ok" onclick="saveTenantModules()">Salva cliente</button>
         </div>
         <div class="row" style="margin-top:8px" id="vehicle-checks">
@@ -1226,6 +1238,48 @@ PAGE = """<!DOCTYPE html>
     </div>
   </section>
 
+  <section id="tab-missions" class="tab" data-view="operative">
+    <div class="tab-inner">
+      <div class="panel" id="missions-module-off" style="display:none">
+        <h2>Missioni e consegne</h2>
+        <div class="pending-note">Modulo Missioni non attivo per questo cliente. Chiedi l'attivazione dalla scheda Soluzioni.</div>
+        <button type="button" onclick="openModulesRequest()">Vai a Soluzioni</button>
+      </div>
+      <div id="missions-content">
+        <div class="panel">
+          <div class="row" style="justify-content:space-between">
+            <h2 style="margin:0">Missioni e tappe</h2>
+            <button type="button" onclick="loadMissions()">Aggiorna</button>
+          </div>
+          <div class="sub" style="margin-top:6px">
+            Timeline delle tappe con stato da attraversamenti geofence e storico;
+            l'override manuale prevale. ETA e distanza restano informative, senza routing stradale.
+          </div>
+          <div class="mission-form-grid">
+            <label class="sub" for="mission-imei">Mezzo</label>
+            <select id="mission-imei"></select>
+            <label class="sub" for="mission-name">Nome missione</label>
+            <input id="mission-name" placeholder="Consegne del giorno">
+            <label class="sub" for="mission-start">Partenza prevista</label>
+            <input id="mission-start" type="datetime-local">
+            <label class="sub" for="mission-notes">Note</label>
+            <input id="mission-notes" placeholder="facoltative">
+          </div>
+          <div id="mission-stops" class="mission-stops"></div>
+          <div class="row" style="margin-top:8px">
+            <button type="button" onclick="addMissionStopRow()">Aggiungi tappa</button>
+            <button type="button" class="ok" onclick="createMission()">Crea missione</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Timeline missioni</h2>
+          <div id="missions-list" class="missions-list"></div>
+          <div class="empty" id="missions-empty" style="display:none">Nessuna missione registrata.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   __PENDING_TABS__
 
   <div class="panel">
@@ -1247,6 +1301,7 @@ PAGE = """<!DOCTYPE html>
   <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico">🚨</span>SOC</button>
   <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico">🎥</span>Video</button>
   <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico">⛽</span>Logistica</button>
+  <button data-tab="tab-missions" id="dock-missions" style="display:none" onclick="showTab('tab-missions', this)"><span class="ico">🧭</span>Missioni</button>
   <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico">📄</span>Tachigrafo</button>
   <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico">🎨</span>Branding</button>
   <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico">🚦</span>Guida</button>
@@ -1326,7 +1381,8 @@ const PLAYBACK_PREFS_KEY = 'dh_playback_prefs';
 const RESTORABLE_TABS = [
   'tab-dashboard', 'tab-map', 'tab-fleet', 'tab-census', 'tab-soc', 'tab-esg',
   'tab-maintenance', 'tab-dossier', 'tab-video', 'tab-logistics',
-  'tab-compliance', 'tab-branding', 'tab-guida', 'tab-soluzioni', 'tab-safety'
+  'tab-missions', 'tab-compliance', 'tab-branding', 'tab-guida',
+  'tab-soluzioni', 'tab-safety'
 ];
 
 // Preferenze locali: ogni accesso e' protetto, cosi' la navigazione privata
@@ -1766,6 +1822,7 @@ function showTab(id, button) {
   if (id === 'tab-safety') { loadSafety(); }
   if (id === 'tab-guida') { loadDriving(); }
   if (id === 'tab-soluzioni') { loadSolution(); loadMyModules(); }
+  if (id === 'tab-missions') { loadMissions(); }
   if (id === 'tab-esg') { loadEsg(); loadSnapshots(); loadKeys(); }
   if (id === 'tab-branding') { loadBranding(); loadNotificationSettings(); }
   if (id === 'tab-system') { loadUpdates(); }
@@ -1959,6 +2016,7 @@ function renderAll() {
   renderCensus();
   renderMapMarkers();
   renderMapPanels();
+  renderMapFilterCounts();
   renderCharts();
 }
 
@@ -2613,6 +2671,43 @@ function renderVehicleCard() {
     signal = String(device.last_seen).replace('T', ' ').slice(0, 16);
   }
   document.getElementById('vd-signal').textContent = signal;
+  const nextStop = device.next_stop || null;
+  const eta = document.getElementById('vd-eta');
+  if (eta) {
+    eta.textContent = nextStop && device.eta_minutes !== null &&
+      device.eta_minutes !== undefined ? device.eta_minutes + ' min' : '—';
+  }
+  const distance = document.getElementById('vd-distance');
+  if (distance) {
+    distance.textContent = nextStop && device.distance_remaining_km !== null &&
+      device.distance_remaining_km !== undefined
+      ? Number(device.distance_remaining_km).toFixed(1).replace('.', ',') + ' km'
+      : '—';
+  }
+  const fuel = document.getElementById('vd-fuel');
+  if (fuel) {
+    let fuelText = '—';
+    if (device.can_fuel_pct !== null && device.can_fuel_pct !== undefined && device.can_fuel_pct !== '') {
+      fuelText = Math.round(Number(device.can_fuel_pct)) + '%';
+    } else if (device.can_fuel_liters !== null && device.can_fuel_liters !== undefined && device.can_fuel_liters !== '') {
+      fuelText = Number(device.can_fuel_liters).toFixed(1).replace('.', ',') + ' L';
+    }
+    fuel.textContent = fuelText;
+    fuel.title = device.can_fuel_liters !== null && device.can_fuel_liters !== undefined
+      ? Number(device.can_fuel_liters).toFixed(1).replace('.', ',') + ' L' : '';
+  }
+  const missionRow = document.getElementById('vd-mission');
+  const missionText = document.getElementById('vd-mission-text');
+  if (missionRow && missionText) {
+    if (nextStop) {
+      missionText.textContent = 'Tappa ' + nextStop.seq + '/' + nextStop.total +
+        ' · ' + nextStop.stop_name + ' · ' + formatMissionTime(nextStop.planned_at);
+      missionRow.hidden = false;
+    } else {
+      missionText.textContent = '—';
+      missionRow.hidden = true;
+    }
+  }
   const manage = document.getElementById('vd-manage');
   if (manage) manage.hidden = !canManageFleet();
   updateFollowButton(device);
@@ -2637,11 +2732,34 @@ function deleteSelectedDevice() {
   if (selectedImei) deleteDevice(selectedImei);
 }
 
-function matchesMapFilter(device) {
-  if (mapFilter === 'moving') return device.connected && (device.speed || 0) > 1;
-  if (mapFilter === 'stopped') return device.connected && (device.speed || 0) <= 1;
-  if (mapFilter === 'alarm') return mapAlertImeis.has(String(device.imei));
+function deviceMatchesMapFilter(device, key) {
+  if (key === 'moving') return device.connected && (device.speed || 0) > 1;
+  if (key === 'stopped') return device.connected && (device.speed || 0) <= 1;
+  if (key === 'alarm') return mapAlertImeis.has(String(device.imei));
   return true;
+}
+
+function matchesMapFilter(device) {
+  return deviceMatchesMapFilter(device, mapFilter);
+}
+
+function mapFilterCounts() {
+  const counts = { all: devices.length, moving: 0, stopped: 0, alarm: 0 };
+  devices.forEach(function (device) {
+    ['moving', 'stopped', 'alarm'].forEach(function (key) {
+      if (deviceMatchesMapFilter(device, key)) counts[key] += 1;
+    });
+  });
+  return counts;
+}
+
+function renderMapFilterCounts() {
+  const counts = mapFilterCounts();
+  document.querySelectorAll('.mt-filters .mt-chip').forEach(function (chip) {
+    const key = chip.getAttribute('data-filter');
+    const node = chip.querySelector('.mt-chip-count');
+    if (node) node.textContent = counts[key] || 0;
+  });
 }
 
 function setMapFilter(key) {
@@ -2735,6 +2853,7 @@ function renderDeviceSidebar() {
   if (count) count.textContent = filtered.length + ' / ' + devices.length;
   const sub = document.getElementById('map-side-sub');
   if (sub) sub.textContent = devices.filter(function (d) { return d.connected; }).length + ' online';
+  renderMapFilterCounts();
 }
 
 function renderMapPanels() {
@@ -2755,6 +2874,7 @@ async function loadMapAlerts() {
     updateEmergencyHud(data.alerts || []);
     renderMapMarkers();
     renderMapPanels();
+    renderMapFilterCounts();
   } catch (error) { /* gli stati restano quelli della telemetria */ }
 }
 
@@ -6046,9 +6166,296 @@ function updateFleetStatusDot() {
 window.addEventListener('online', function () { updateFleetStatusDot(); });
 window.addEventListener('offline', function () { updateFleetStatusDot(); });
 
+let missions = [];
+let missionTabEnabled = false;
+
+function setMissionTabEnabled(enabled) {
+  missionTabEnabled = !!enabled;
+  ['side-missions', 'dock-missions'].forEach(function (id) {
+    const button = document.getElementById(id);
+    if (button) button.style.display = missionTabEnabled ? '' : 'none';
+  });
+}
+
+function openMissionsTab() {
+  const button = document.querySelector('.dock [data-tab="tab-missions"]') ||
+    document.querySelector('.side-nav [data-tab="tab-missions"]');
+  showTab('tab-missions', button);
+}
+
+function missionStatusLabel(status) {
+  return {
+    completed: 'Completata', in_progress: 'In corso', scheduled: 'Programmata',
+    active: 'Attiva', cancelled: 'Annullata'
+  }[status] || status || '—';
+}
+
+function formatMissionTime(value) {
+  if (!value) return '—';
+  const raw = String(value).replace('T', ' ');
+  const match = raw.match(/(\\d{2}:\\d{2})/);
+  return match ? match[1] : raw;
+}
+
+function fillMissionDevices() {
+  const select = document.getElementById('mission-imei');
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '';
+  devices.forEach(function (device) {
+    const option = document.createElement('option');
+    option.value = device.imei;
+    option.textContent = vehicleLabel(device) + ' · ' + device.imei;
+    select.appendChild(option);
+  });
+  if (current && devices.some(function (d) { return d.imei === current; })) {
+    select.value = current;
+  }
+}
+
+function missionGeofenceSelect() {
+  const select = el('select', {
+    class: 'mission-stop-geofence', 'aria-label': 'Geofence della tappa'
+  });
+  select.appendChild(el('option', { value: '', text: 'Coordinate manuali' }));
+  geofences.forEach(function (zone) {
+    select.appendChild(el('option', { value: String(zone.id), text: zone.name }));
+  });
+  return select;
+}
+
+function addMissionStopRow(stop) {
+  const box = document.getElementById('mission-stops');
+  if (!box) return;
+  const row = el('div', { class: 'mission-stop-row' });
+  const name = el('input', {
+    class: 'mission-stop-name', placeholder: 'Nome tappa', 'aria-label': 'Nome tappa'
+  });
+  const geofence = missionGeofenceSelect();
+  const lat = el('input', {
+    class: 'mission-stop-lat', placeholder: 'Latitudine',
+    'aria-label': 'Latitudine tappa', inputmode: 'decimal'
+  });
+  const lon = el('input', {
+    class: 'mission-stop-lon', placeholder: 'Longitudine',
+    'aria-label': 'Longitudine tappa', inputmode: 'decimal'
+  });
+  const planned = el('input', {
+    class: 'mission-stop-planned', type: 'datetime-local',
+    'aria-label': 'Orario previsto tappa'
+  });
+  const remove = el('button', {
+    type: 'button', class: 'mission-stop-remove danger', text: 'Rimuovi'
+  });
+  remove.addEventListener('click', function () { row.remove(); });
+  geofence.addEventListener('change', function () {
+    const manual = !geofence.value;
+    lat.disabled = !manual;
+    lon.disabled = !manual;
+  });
+  if (stop) {
+    name.value = stop.name || '';
+    if (stop.geofence_id) geofence.value = String(stop.geofence_id);
+    if (stop.latitude !== null && stop.latitude !== undefined) lat.value = stop.latitude;
+    if (stop.longitude !== null && stop.longitude !== undefined) lon.value = stop.longitude;
+    if (stop.planned_at) planned.value = String(stop.planned_at).slice(0, 16);
+  }
+  const manual = !geofence.value;
+  lat.disabled = !manual;
+  lon.disabled = !manual;
+  row.appendChild(name);
+  row.appendChild(geofence);
+  row.appendChild(lat);
+  row.appendChild(lon);
+  row.appendChild(planned);
+  row.appendChild(remove);
+  box.appendChild(row);
+}
+
+async function createMission() {
+  const imei = document.getElementById('mission-imei').value;
+  const name = document.getElementById('mission-name').value.trim();
+  if (!imei) { toast('Scegli un mezzo', 'bad'); return; }
+  if (!name) { toast('Nome missione mancante', 'bad'); return; }
+  const rows = Array.from(document.querySelectorAll('#mission-stops .mission-stop-row'));
+  if (!rows.length) { toast('Aggiungi almeno una tappa', 'bad'); return; }
+  const stops = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const stopName = row.querySelector('.mission-stop-name').value.trim();
+    if (!stopName) { toast('Nome tappa mancante', 'bad'); return; }
+    const geofenceId = row.querySelector('.mission-stop-geofence').value;
+    const stop = { name: stopName };
+    if (geofenceId) {
+      stop.geofence_id = Number(geofenceId);
+    } else {
+      const lat = Number(row.querySelector('.mission-stop-lat').value);
+      const lon = Number(row.querySelector('.mission-stop-lon').value);
+      if (!isFinite(lat) || !isFinite(lon)) {
+        toast('Coordinate tappa non valide', 'bad'); return;
+      }
+      stop.latitude = lat;
+      stop.longitude = lon;
+    }
+    const planned = row.querySelector('.mission-stop-planned').value;
+    if (planned) stop.planned_at = planned;
+    stops.push(stop);
+  }
+  try {
+    await api('/missions', {
+      method: 'POST',
+      body: JSON.stringify({
+        imei: imei, name: name, stops: stops,
+        planned_start: document.getElementById('mission-start').value || null,
+        notes: document.getElementById('mission-notes').value.trim() || null
+      })
+    });
+    toast('Missione creata', 'okv');
+    document.getElementById('mission-name').value = '';
+    document.getElementById('mission-start').value = '';
+    document.getElementById('mission-notes').value = '';
+    document.getElementById('mission-stops').innerHTML = '';
+    addMissionStopRow();
+    loadMissions();
+    refresh();
+  } catch (error) {
+    toast('Missione: ' + error.message, 'bad');
+  }
+}
+
+function renderMissions() {
+  const list = document.getElementById('missions-list');
+  const empty = document.getElementById('missions-empty');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!missions.length) {
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  missions.forEach(function (mission) {
+    const card = el('div', { class: 'mission-card' });
+    const head = el('div', { class: 'mission-card-head' });
+    const ident = el('div', {});
+    ident.appendChild(el('strong', { text: mission.name }));
+    const progress = mission.current_seq
+      ? 'Tappa ' + mission.current_seq + '/' + mission.total_stops
+      : mission.completed_stops + '/' + mission.total_stops + ' completate';
+    ident.appendChild(el('div', {
+      class: 'mission-card-meta',
+      text: (mission.vehicle_label || mission.imei) + ' · ' + progress
+    }));
+    head.appendChild(ident);
+    const actions = el('div', { class: 'row' });
+    actions.appendChild(el('span', {
+      class: 'mission-badge ' + mission.status,
+      text: missionStatusLabel(mission.status)
+    }));
+    const del = el('button', { type: 'button', class: 'tiny danger', text: 'Elimina' });
+    del.addEventListener('click', function () { deleteMission(mission.id); });
+    actions.appendChild(del);
+    head.appendChild(actions);
+    card.appendChild(head);
+    const timeline = el('ol', { class: 'mission-timeline' });
+    (mission.stops || []).forEach(function (stop) {
+      const item = el('li', { class: 'mission-stop' });
+      item.appendChild(el('span', { class: 'mission-stop-dot ' + stop.status }));
+      const body = el('div', { class: 'mission-stop-body' });
+      body.appendChild(el('strong', { text: stop.seq + '. ' + stop.name }));
+      const parts = [];
+      if (stop.planned_at) parts.push('prevista ' + formatMissionTime(stop.planned_at));
+      if (stop.arrived_at) parts.push('arrivo ' + formatMissionTime(stop.arrived_at));
+      if (stop.departed_at) parts.push('partenza ' + formatMissionTime(stop.departed_at));
+      if (stop.geofence_name) parts.push(stop.geofence_name);
+      body.appendChild(el('small', {
+        text: parts.length ? parts.join(' · ') : 'orario non indicato'
+      }));
+      item.appendChild(body);
+      const stopActions = el('div', { class: 'mission-stop-actions' });
+      [['completed', 'Completa'], ['in_progress', 'In corso'], ['scheduled', 'Programma']]
+        .forEach(function (pair) {
+          const btn = el('button', { type: 'button', text: pair[1] });
+          if (stop.status_override === pair[0]) btn.classList.add('active');
+          btn.addEventListener('click', function () {
+            overrideMissionStop(mission.id, stop.id, pair[0]);
+          });
+          stopActions.appendChild(btn);
+        });
+      if (stop.status_override) {
+        const auto = el('button', { type: 'button', text: 'Auto' });
+        auto.addEventListener('click', function () {
+          overrideMissionStop(mission.id, stop.id, null);
+        });
+        stopActions.appendChild(auto);
+      }
+      item.appendChild(stopActions);
+      timeline.appendChild(item);
+    });
+    card.appendChild(timeline);
+    list.appendChild(card);
+  });
+}
+
+async function overrideMissionStop(missionId, stopId, status) {
+  try {
+    await api('/missions/' + missionId + '/stops/' + stopId, {
+      method: 'PATCH', body: JSON.stringify({ status_override: status })
+    });
+    toast('Stato tappa aggiornato', 'okv');
+    loadMissions();
+    refresh();
+  } catch (error) {
+    toast('Tappa: ' + error.message, 'bad');
+  }
+}
+
+async function deleteMission(missionId) {
+  const ok = await askConfirm(
+    'Eliminare la missione?',
+    'La timeline e le tappe collegate vengono rimosse.',
+    'Elimina'
+  );
+  if (!ok) return;
+  try {
+    await api('/missions/' + missionId, { method: 'DELETE' });
+    toast('Missione eliminata', 'okv');
+    loadMissions();
+    refresh();
+  } catch (error) {
+    toast('Missione: ' + error.message, 'bad');
+  }
+}
+
+async function loadMissions() {
+  const off = document.getElementById('missions-module-off');
+  const content = document.getElementById('missions-content');
+  try {
+    const payload = await (await api('/missions')).json();
+    missions = payload.missions || [];
+    try {
+      const zones = await (await api('/geofences')).json();
+      geofences = zones.geofences || [];
+    } catch (error) { /* il form usa le coordinate manuali */ }
+    if (off) off.style.display = 'none';
+    if (content) content.style.display = '';
+    fillMissionDevices();
+    const box = document.getElementById('mission-stops');
+    if (box && !box.children.length) addMissionStopRow();
+    renderMissions();
+  } catch (error) {
+    if (error.status === 403) {
+      if (off) off.style.display = '';
+      if (content) content.style.display = 'none';
+      return;
+    }
+    toast('Missioni: ' + error.message, 'bad');
+  }
+}
+
 async function loadMyModules() {
   try {
     const payload = await (await api('/my/modules')).json();
+    setMissionTabEnabled(payload.role === 'admin' || !!(payload.modules && payload.modules.missioni));
     const labels = payload.labels || {};
     const keys = payload.module_keys || [];
     const nameOf = function (key) { return labels[key] || key; };
@@ -6120,7 +6527,7 @@ function renderMyModuleRequests(requests) {
 
 async function requestModules() {
   const modules = [];
-  ['tachigrafo', 'esg', 'soc', 'video', 'rifornimenti', 'sicurezza']
+  ['tachigrafo', 'esg', 'soc', 'video', 'rifornimenti', 'sicurezza', 'missioni']
     .forEach(function (key) {
     const box = document.getElementById('req-' + key);
     if (box && box.checked && !box.disabled) modules.push(key);
@@ -6872,6 +7279,7 @@ window.addEventListener('load', function () {
   showSkeleton();
   checkAuth().then(function () {
     loadSolution();
+    loadMyModules();
     loadBrandingHeader();
     refresh();
     restoreUserPreferences();
