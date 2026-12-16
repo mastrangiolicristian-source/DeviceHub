@@ -25,7 +25,7 @@ PAGE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-<script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
+<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
@@ -162,14 +162,64 @@ PAGE = """<!DOCTYPE html>
 <main>
   <section id="tab-dashboard" class="tab active" data-view="dashboard">
     <div class="tab-inner">
+      <div class="dash-intro">
+        <div>
+          <span class="dash-kicker">Panoramica flotta</span>
+          <h2 class="dash-title">Cruscotto operativo</h2>
+          <p class="dash-sub">Telemetria, mezzi e allarmi in tempo reale.</p>
+        </div>
+        <span class="dash-live"><span class="dash-live-dot" aria-hidden="true"></span>Aggiornamento live</span>
+      </div>
       <div class="kpis">
-        <div class="kpi glass-card"><div class="label">Mezzi</div><div class="value" id="kpi-fleet">0</div></div>
-        <div class="kpi glass-card"><div class="label">Online</div><div class="value" id="kpi-online" style="color:var(--ok)">0</div></div>
-        <div class="kpi glass-card"><div class="label">In movimento</div><div class="value" id="kpi-moving" style="color:var(--accent)">0</div></div>
-        <div class="kpi glass-card"><div class="label">Da abilitare</div><div class="value" id="kpi-pending" style="color:var(--warn)">0</div></div>
-        <div class="kpi glass-card"><div class="label">Motori in marcia</div><div class="value" id="kpi-engines" style="color:var(--ok)">0</div></div>
-        <div class="kpi glass-card"><div class="label">Blocchi attivi</div><div class="value" id="kpi-blocks" style="color:var(--accent)">0</div></div>
-        <div class="kpi glass-card"><div class="label">Allarmi aperti</div><div class="value" id="kpi-alerts" style="color:var(--bad)">0</div></div>
+        <div class="kpi glass-card" data-tone="emerald" data-kpi="fleet">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="kpi-tag" id="kpi-fleet-trend">flotta</span></div>
+          <div class="label">Mezzi</div>
+          <div class="value" id="kpi-fleet">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 25 C12 23 16 12 28 15 S44 24 58 18 78 8 94 14 110 19 120 8 L120 30 L0 30 Z"/><path class="spark-line" d="M0 25 C12 23 16 12 28 15 S44 24 58 18 78 8 94 14 110 19 120 8"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-fleet-bar"></span></div>
+        </div>
+        <div class="kpi glass-card" data-tone="teal" data-kpi="online">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a12 12 0 0 1 16 0M7 14a8 8 0 0 1 10 0M10 18a4 4 0 0 1 4 0"/><circle cx="12" cy="21" r="1"/></svg></span><span class="kpi-tag" id="kpi-online-trend">online</span></div>
+          <div class="label">Online</div>
+          <div class="value" id="kpi-online">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 24 C10 21 18 19 30 14 S50 20 64 16 82 7 98 12 112 17 120 9 L120 30 L0 30 Z"/><path class="spark-line" d="M0 24 C10 21 18 19 30 14 S50 20 64 16 82 7 98 12 112 17 120 9"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-online-bar"></span></div>
+        </div>
+        <div class="kpi glass-card" data-tone="coral" data-kpi="moving">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/></svg></span><span class="kpi-tag" id="kpi-moving-trend">in moto</span></div>
+          <div class="label">In movimento</div>
+          <div class="value" id="kpi-moving">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 27 C12 20 22 25 34 17 S52 10 66 15 86 23 100 12 114 6 120 8 L120 30 L0 30 Z"/><path class="spark-line" d="M0 27 C12 20 22 25 34 17 S52 10 66 15 86 23 100 12 114 6 120 8"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-moving-bar"></span></div>
+        </div>
+        <div class="kpi glass-card" data-tone="amber" data-kpi="pending">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="kpi-tag" id="kpi-pending-trend">da fare</span></div>
+          <div class="label">Da abilitare</div>
+          <div class="value" id="kpi-pending">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 22 C14 24 20 16 32 17 S50 25 64 18 82 9 98 13 114 19 120 12 L120 30 L0 30 Z"/><path class="spark-line" d="M0 22 C14 24 20 16 32 17 S50 25 64 18 82 9 98 13 114 19 120 12"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-pending-bar"></span></div>
+        </div>
+        <div class="kpi glass-card" data-tone="lime" data-kpi="engines">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M7 6a8 8 0 1 0 10 0"/></svg></span><span class="kpi-tag" id="kpi-engines-trend">accesi</span></div>
+          <div class="label">Motori in marcia</div>
+          <div class="value" id="kpi-engines">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 26 C12 18 24 24 38 16 S56 8 70 14 88 20 102 13 116 8 120 10 L120 30 L0 30 Z"/><path class="spark-line" d="M0 26 C12 18 24 24 38 16 S56 8 70 14 88 20 102 13 116 8 120 10"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-engines-bar"></span></div>
+        </div>
+        <div class="kpi glass-card" data-tone="rose" data-kpi="blocks">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span class="kpi-tag" id="kpi-blocks-trend">sicurezza</span></div>
+          <div class="label">Blocchi attivi</div>
+          <div class="value" id="kpi-blocks">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 23 C10 25 20 19 32 20 S48 12 60 16 76 24 92 17 108 11 120 14 L120 30 L0 30 Z"/><path class="spark-line" d="M0 23 C10 25 20 19 32 20 S48 12 60 16 76 24 92 17 108 11 120 14"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-blocks-bar"></span></div>
+        </div>
+        <div class="kpi glass-card" data-tone="crimson" data-kpi="alerts">
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1"/></svg></span><span class="kpi-tag" id="kpi-alerts-trend">ok</span></div>
+          <div class="label">Allarmi aperti</div>
+          <div class="value" id="kpi-alerts">0</div>
+          <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 25 C12 20 20 26 32 21 S48 10 62 14 78 23 94 15 108 7 120 11 L120 30 L0 30 Z"/><path class="spark-line" d="M0 25 C12 20 20 26 32 21 S48 10 62 14 78 23 94 15 108 7 120 11"/></svg>
+          <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-alerts-bar"></span></div>
+        </div>
       </div>
 
       <div class="panel" id="vertical-panel" style="display:none">
@@ -1912,6 +1962,14 @@ function renderAll() {
   renderCharts();
 }
 
+function setKpiProgress(key, value, total) {
+  const bar = document.getElementById('kpi-' + key + '-bar');
+  const trend = document.getElementById('kpi-' + key + '-trend');
+  const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(value / total * 100))) : 0;
+  if (bar) bar.style.width = pct + '%';
+  if (trend && total > 0) trend.textContent = pct + '%';
+}
+
 function renderKpis() {
   clearSkeleton();
   const online = devices.filter(function (d) { return d.connected; }).length;
@@ -1919,12 +1977,19 @@ function renderKpis() {
   const pending = devices.filter(function (d) { return d.status !== 'active'; }).length;
   const engines = devices.filter(function (d) { return Number(d.ignition) > 0; }).length;
   const blocks = devices.filter(function (d) { return d.engine_blocked; }).length;
-  document.getElementById('kpi-fleet').textContent = devices.length;
+  const total = devices.length;
+  document.getElementById('kpi-fleet').textContent = total;
   document.getElementById('kpi-online').textContent = online;
   document.getElementById('kpi-moving').textContent = moving;
   document.getElementById('kpi-pending').textContent = pending;
   document.getElementById('kpi-engines').textContent = engines;
   document.getElementById('kpi-blocks').textContent = blocks;
+  setKpiProgress('fleet', total, total);
+  setKpiProgress('online', online, total);
+  setKpiProgress('moving', moving, total);
+  setKpiProgress('pending', pending, total);
+  setKpiProgress('engines', engines, total);
+  setKpiProgress('blocks', blocks, total);
   syncSidebar();
 }
 
@@ -3138,6 +3203,10 @@ async function refresh(feedback) {
       kpiAlerts.textContent = open;
       const alertCard = kpiAlerts.closest('.kpi');
       if (alertCard) alertCard.classList.toggle('card-alert-active', open > 0);
+      const alertBar = document.getElementById('kpi-alerts-bar');
+      if (alertBar) alertBar.style.width = (open > 0 ? Math.min(100, 25 + open * 15) : 0) + '%';
+      const alertTrend = document.getElementById('kpi-alerts-trend');
+      if (alertTrend) alertTrend.textContent = open > 0 ? open + ' aperti' : 'ok';
     }
     const sideSoc = document.getElementById('side-soc-count');
     if (sideSoc) sideSoc.textContent = open;

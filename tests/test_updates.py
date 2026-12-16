@@ -45,7 +45,7 @@ def package_zip(path: Path, version: str) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(tmp_path, version="1.6.0", checksum=None):
+def build(tmp_path, version="1.7.0", checksum=None):
     install = tmp_path / "install"
     (install / "devicehub").mkdir(parents=True)
     (install / "devicehub" / "version.py").write_text('__version__ = "1.0.0"\n')
@@ -98,17 +98,17 @@ def test_check_and_apply_update(tmp_path):
     checked = client.post("/updates/check")
     assert checked.status_code == 200
     assert checked.json()["available"] is True
-    assert checked.json()["latest"] == "1.6.0"
+    assert checked.json()["latest"] == "1.7.0"
     assert "Rilascio di prova" in checked.json()["notes"]
     assert store.admin_actions()[0]["action"] == "update_check"
 
     applied = client.post("/updates/apply", json={"restart": False})
     assert applied.status_code == 200
     payload = applied.json()
-    assert payload["version"] == "1.6.0"
+    assert payload["version"] == "1.7.0"
     assert payload["restart"] is False
     assert payload["installed"] >= 3
-    assert (install / "devicehub" / "version.py").read_text() == '__version__ = "1.6.0"\n'
+    assert (install / "devicehub" / "version.py").read_text() == '__version__ = "1.7.0"\n'
     assert (install / "devicehub" / "nuovo.py").read_text() == "NUOVO = True\n"
     assert (install / ".env").read_text() == "SEGRETO=1\n"
     assert store.admin_actions()[0]["action"] == "update_apply"
@@ -136,7 +136,7 @@ def test_failed_copy_restores_previous_files(tmp_path):
         bundle.writestr("devicehub/__init__.py", "")
         bundle.writestr("devicehub/already.py", "NUOVO\n")
         bundle.writestr("devicehub/tools/x.py", "x = 1\n")
-        bundle.writestr("devicehub/version.py", '__version__ = "1.6.0"\n')
+        bundle.writestr("devicehub/version.py", '__version__ = "1.7.0"\n')
     manifest = json.loads((tmp_path / "latest.json").read_text())
     manifest["url"] = blocked.as_uri()
     manifest["sha256"] = hashlib.sha256(blocked.read_bytes()).hexdigest()
@@ -178,7 +178,7 @@ def test_invalid_python_is_refused_before_copy(tmp_path):
 
 def test_backup_pruning_uses_modification_time(tmp_path):
     root = tmp_path / "backups"
-    names = ["1.2.0-1", "1.3.0-1", "1.4.0-1", "1.5.5-1", "1.6.0-1", "1.10.0-1"]
+    names = ["1.2.0-1", "1.3.0-1", "1.4.0-1", "1.6.5-1", "1.7.0-1", "1.10.0-1"]
     for index, name in enumerate(names):
         folder = root / name
         folder.mkdir(parents=True)

@@ -524,9 +524,9 @@ canale di rilascio. `Verifica aggiornamenti` legge il manifest configurato in
 
 ```json
 {
-  "version": "1.5.0",
-  "notes": "Restyling Liquid Glass: login circolare in vetro, tema giorno e tema notte della dashboard.",
-  "url": "https://devicehub-dpy1.onrender.com/dist/devicehub-release.zip",
+  "version": "1.6.0",
+  "notes": "Revisione grafica: login Liquid Glass su sfondo ambientale, dashboard giorno/notte con card KPI colorate, micro-grafici e barre di stato.",
+  "url": "https://github.com/mastrangiolicristian-source/DeviceHub/releases/download/v1.6.0/devicehub-release.zip",
   "sha256": "<64 caratteri esadecimali>",
   "published_at": "2026-12-16"
 }
@@ -535,7 +535,9 @@ canale di rilascio. `Verifica aggiornamenti` legge il manifest configurato in
 `./scripts/build-release.sh` genera in `dist/` sia `devicehub-release.zip`
 (con la cartella `devicehub/` aggiornata e i file di supporto, senza `.env`
 ne' file di sistema) sia `manifest.json` con versione, URL, SHA-256 e note di
-rilascio. L'URL del pacchetto si puo' cambiare con `RELEASE_PACKAGE_URL`.
+rilascio. L'URL predefinito punta all'asset della Release GitHub della
+versione corrente (`releases/download/v<versione>/devicehub-release.zip`) e si
+puo' cambiare con `RELEASE_PACKAGE_URL`.
 
 `Aggiorna piattaforma` scarica il pacchetto, rifiuta checksum non corrispondenti
 e percorsi non sicuri e compila in memoria i file Python del pacchetto: un file

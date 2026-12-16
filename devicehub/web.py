@@ -22,7 +22,7 @@ PAGE = """<!DOCTYPE html>
 <title>DeviceHub - Controllo flotta</title>
 </head>
 <body>
-<script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
+<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
 <header>
   <div>
     <h1>DeviceHub &middot; Controllo flotta</h1>
@@ -315,7 +315,67 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <title>__COMPANY__ &middot; Accesso</title>
 </head>
 <body>
-<script>try{if(localStorage.getItem('dh_theme')!=='light')document.body.classList.add('dark');}catch(e){}</script>
+<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
+<div class="login-ambient" aria-hidden="true">
+  <svg class="login-scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" focusable="false">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#0B4F8A"/>
+        <stop offset=".28" stop-color="#4FA9D8"/>
+        <stop offset=".52" stop-color="#FFD08A"/>
+        <stop offset=".7" stop-color="#FF9A62"/>
+        <stop offset="1" stop-color="#B44B68"/>
+      </linearGradient>
+      <radialGradient id="sunGlow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#FFF8D6" stop-opacity=".98"/>
+        <stop offset=".42" stop-color="#FFD27D" stop-opacity=".72"/>
+        <stop offset="1" stop-color="#FF9A62" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#F7B47A" stop-opacity=".92"/>
+        <stop offset=".38" stop-color="#2D7DA4"/>
+        <stop offset="1" stop-color="#0B2338"/>
+      </linearGradient>
+      <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2B5A74"/>
+        <stop offset="1" stop-color="#102D42"/>
+      </linearGradient>
+      <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#12354A"/>
+        <stop offset="1" stop-color="#071724"/>
+      </linearGradient>
+      <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="14"/>
+      </filter>
+      <filter id="softSmall" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="7"/>
+      </filter>
+    </defs>
+    <rect width="1600" height="1000" fill="url(#sky)"/>
+    <circle cx="1110" cy="338" r="310" fill="url(#sunGlow)"/>
+    <circle cx="1110" cy="338" r="82" fill="#FFF6D8" opacity=".94" filter="url(#softSmall)"/>
+    <g filter="url(#soft)" opacity=".72">
+      <ellipse cx="330" cy="250" rx="290" ry="42" fill="#FFF3D6" opacity=".42"/>
+      <ellipse cx="720" cy="190" rx="230" ry="34" fill="#FFF3D6" opacity=".26"/>
+      <ellipse cx="1370" cy="410" rx="250" ry="42" fill="#FFD7B5" opacity=".38"/>
+    </g>
+    <path d="M0 620 C210 520 360 560 540 610 C760 670 900 600 1120 625 C1330 648 1470 590 1600 570 L1600 760 L0 760 Z" fill="url(#hillFar)" opacity=".86" filter="url(#softSmall)"/>
+    <rect x="0" y="660" width="1600" height="340" fill="url(#sea)"/>
+    <g opacity=".5" filter="url(#softSmall)">
+      <ellipse cx="1110" cy="735" rx="150" ry="12" fill="#FFE0A6"/>
+      <ellipse cx="1080" cy="790" rx="210" ry="9" fill="#FFD08A" opacity=".64"/>
+      <ellipse cx="1140" cy="840" rx="120" ry="7" fill="#FFF0CF" opacity=".46"/>
+    </g>
+    <path d="M0 760 C250 690 420 735 610 780 C830 832 1030 760 1240 790 C1400 812 1510 780 1600 750 L1600 1000 L0 1000 Z" fill="url(#hillNear)" filter="url(#softSmall)"/>
+    <g filter="url(#softSmall)" opacity=".5">
+      <circle cx="200" cy="600" r="46" fill="#FFE6BC"/>
+      <circle cx="285" cy="530" r="24" fill="#FFE6BC"/>
+      <circle cx="1390" cy="580" r="38" fill="#FFD1A4"/>
+      <circle cx="1460" cy="510" r="18" fill="#FFD1A4"/>
+      <circle cx="980" cy="690" r="30" fill="#FFE6BC" opacity=".6"/>
+    </g>
+  </svg>
+</div>
 <button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
 <form class="card glass-login-orb" id="form">
   <div class="login-orb-inner">

@@ -32,8 +32,8 @@ MANIFEST="$DIST/manifest.json"
 NAME="$(basename "$ARCHIVE")"
 VERSION="$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' devicehub/version.py | head -n 1)"
 [ -n "$VERSION" ] || { printf 'ERRORE: versione non trovata in devicehub/version.py\n' >&2; exit 1; }
-PACKAGE_URL="${RELEASE_PACKAGE_URL:-https://devicehub-dpy1.onrender.com/dist/devicehub-release.zip}"
-NOTES="${RELEASE_NOTES:-Restyling Liquid Glass: login circolare in vetro, tema giorno e tema notte della dashboard.}"
+PACKAGE_URL="${RELEASE_PACKAGE_URL:-https://github.com/mastrangiolicristian-source/DeviceHub/releases/download/v${VERSION}/devicehub-release.zip}"
+NOTES="${RELEASE_NOTES:-Revisione grafica: login Liquid Glass su sfondo ambientale, dashboard giorno/notte con card KPI colorate, micro-grafici e barre di stato.}"
 PUBLISHED_AT="${RELEASE_PUBLISHED_AT:-$(date -u +%Y-%m-%d)}"
 
 # File senza i quali il pacchetto non e' avviabile o aggiornabile.

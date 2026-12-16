@@ -246,6 +246,24 @@ def test_login_is_circular_liquid_glass(tmp_path):
     assert 'class="theme-fab"' in page
 
 
+def test_login_has_bright_ambient_scene_and_true_glass(tmp_path):
+    """Login 1.6.0: sfondo ambientale luminoso e lente bianca traslucida."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/login").text
+
+    assert 'class="login-ambient"' in page
+    assert 'class="login-scene"' in page
+    assert 'viewBox="0 0 1600 1000"' in page
+    assert "background:rgba(255, 255, 255, 0.14)" in page
+    assert "backdrop-filter:blur(22px) saturate(140%)" in page
+    assert "border:1px solid rgba(255, 255, 255, 0.35)" in page
+    assert "box-shadow:" in page
+    # Il topic predefinito e' giorno: il vetro luminoso si vede senza toggle.
+    assert "localStorage.getItem('dh_theme')==='dark'" in page
+    assert "localStorage.getItem('dh_theme')!=='light'" not in page
+
+
 def test_dashboard_has_light_and_dark_liquid_glass(tmp_path):
     """Dashboard: tema giorno luminoso e tema notte con gli stessi token."""
     client, _ = make_client(tmp_path)
@@ -258,6 +276,38 @@ def test_dashboard_has_light_and_dark_liquid_glass(tmp_path):
     assert "body.dark" in page
     assert "background-clip:padding-box, border-box" in page
     assert 'id="theme-toggle"' in page
+
+
+def test_dashboard_v16_kpi_cards_micro_charts_and_themes(tmp_path):
+    """Cruscotto 1.6.0: KPI colorate con micro-grafici, barre e temi netti."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/").text
+
+    assert 'class="dash-intro"' in page
+    assert 'class="dash-title"' in page
+    for tone in ("emerald", "teal", "coral", "amber", "lime", "rose", "crimson"):
+        assert f'data-tone="{tone}"' in page
+    assert page.count('class="kpi-spark"') == 7
+    assert page.count('class="kpi-meter"') == 7
+    assert page.count('class="spark-line"') == 7
+    assert 'class="spark-fill"' in page
+    assert "linear-gradient(135deg, var(--kpi-a) 0%, var(--kpi-b) 100%)" in page
+    assert "body.dark .kpi.glass-card[data-tone=\"emerald\"]" in page
+    # Giorno Ice Fog e notte profonda #0B0D10 / #111318.
+    assert "background-color:#F4F6F9" in page
+    assert "background-color:#0B0D10" in page
+    assert "--surface-solid:#111318" in page
+    # Sidebar persistente su desktop e dock nascosta fuori dagli schermi stretti.
+    assert "@media (min-width:1101px)" in page
+    assert "position:sticky" in page
+    assert ".dock { display:none; }" in page
+    # Le barre KPI seguono i dati reali.
+    assert "function setKpiProgress(key, value, total)" in page
+    assert "setKpiProgress('online', online, total);" in page
+    # Anche il cruscotto parte in tema giorno se non c'e' una scelta salvata.
+    assert "localStorage.getItem('dh_theme')==='dark'" in page
+    assert "localStorage.getItem('dh_theme')!=='light'" not in page
 
 
 def test_login_shows_short_commit(tmp_path, monkeypatch):
