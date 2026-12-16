@@ -76,11 +76,13 @@ TOKENS = """
 # Va inserito dentro un <script> dopo il markup: applica la preferenza salvata
 # e aggancia il ripple a tutti i pulsanti.
 THEME_JS = """
+const THEME_ICON_SUN = '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const THEME_ICON_MOON = '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.2 14.6A7.8 7.8 0 0 1 9.4 4.8a7.9 7.9 0 1 0 9.8 9.8Z" fill="currentColor"/></svg>';
 function applyTheme(dark, persist) {
   document.body.classList.toggle('dark', !!dark);
   const button = document.getElementById('theme-toggle');
   if (button) {
-    button.textContent = dark ? '☀️' : '🌙';
+    button.innerHTML = dark ? THEME_ICON_SUN : THEME_ICON_MOON;
     button.title = dark ? 'Tema chiaro' : 'Tema notturno';
     button.setAttribute('aria-label', dark ? 'Passa al tema chiaro' : 'Passa al tema notturno');
   }
@@ -622,14 +624,24 @@ BASE_CSS = TOKENS + """
   .skeleton-device .skeleton-lines { flex:1; min-width:0; display:flex;
     flex-direction:column; gap:7px; }
 
+  .theme-toggle, .theme-fab {
+    display:inline-flex; align-items:center; justify-content:center;
+    padding:0; line-height:1; text-align:center;
+  }
   .theme-toggle {
     width:36px; height:36px; padding:0; border-radius:12px;
     font-size:15px; line-height:1; flex:0 0 auto;
     background:var(--control-hover); border-color:var(--field-line);
   }
+  .topbar-right .theme-toggle { padding:0; }
   body.dark .theme-toggle {
     background:var(--control-hover); border-color:rgba(255,255,255,.2);
   }
+  .theme-icon {
+    display:block; width:18px; height:18px; flex:0 0 auto;
+    pointer-events:none;
+  }
+  .theme-fab .theme-icon { width:20px; height:20px; }
   .table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   .table-wrap table { min-width:900px; }
   .table-wrap td .row {
@@ -3793,10 +3805,6 @@ LOGIN_REDESIGN_CSS = """
       radial-gradient(96% 64% at 78% 108%, rgba(255,255,255,.12), rgba(255,255,255,0) 64%),
       linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,0) 42%);
   }
-  .card.glass-login-orb::after {
-    content:""; position:absolute; inset:9px; border-radius:50%;
-    border:1px solid rgba(255,255,255,.16); pointer-events:none; z-index:0;
-  }
   .card.glass-login-orb .login-orb-inner {
     color:#FFFFFF; text-shadow:0 1px 16px rgba(4,12,26,.34);
   }
@@ -3914,7 +3922,7 @@ LOGIN_REDESIGN_CSS = """
       background:rgba(15,23,42,.92) !important;
       backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
     }
-    .card.glass-login-orb::before, .card.glass-login-orb::after { display:none; }
+    .card.glass-login-orb::before { display:none; }
     .login-ambient { filter:saturate(.85); }
   }
   @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {

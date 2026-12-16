@@ -263,6 +263,8 @@ def test_login_has_bright_ambient_scene_and_true_glass(tmp_path):
     assert "backdrop-filter:blur(22px) saturate(140%)" in page
     assert "border:1px solid rgba(255, 255, 255, 0.35)" in page
     assert "box-shadow:" in page
+    # Cerchio tutto in uno: niente anello interno che crea un doppio bordo.
+    assert ".card.glass-login-orb::after" not in page
     # Il topic predefinito e' giorno: il vetro luminoso si vede senza toggle.
     assert "localStorage.getItem('dh_theme')==='dark'" in page
     assert "localStorage.getItem('dh_theme')!=='light'" not in page
@@ -280,6 +282,12 @@ def test_dashboard_has_light_and_dark_liquid_glass(tmp_path):
     assert "body.dark" in page
     assert "background-clip:padding-box, border-box" in page
     assert 'id="theme-toggle"' in page
+    # Icona sole/luna centrata nel pulsante circolare, in entrambi i temi.
+    assert "THEME_ICON_SUN" in page
+    assert "THEME_ICON_MOON" in page
+    assert ".theme-icon" in page
+    assert "align-items:center" in page
+    assert "justify-content:center" in page
 
 
 def test_dashboard_v16_kpi_cards_micro_charts_and_themes(tmp_path):
