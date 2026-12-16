@@ -233,6 +233,33 @@ def test_login_redirects_immediately_without_animations(tmp_path):
     assert "window.location.href = target" in page
 
 
+def test_login_is_circular_liquid_glass(tmp_path):
+    """La pagina di accesso resta un cerchio di vetro traslucido con rifrazione."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/login").text
+
+    assert 'class="card glass-login-orb"' in page
+    assert "border-radius:50%" in page
+    assert "backdrop-filter:var(--lg-blur)" in page
+    assert 'id="lg-refract"' in page
+    assert 'class="theme-fab"' in page
+
+
+def test_dashboard_has_light_and_dark_liquid_glass(tmp_path):
+    """Dashboard: tema giorno luminoso e tema notte con gli stessi token."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/").text
+
+    assert 'class="kpi glass-card"' in page
+    assert "--lg-fill:rgba(255,255,255,.78)" in page
+    assert "--lg-fill:rgba(32,35,44,.56)" in page
+    assert "body.dark" in page
+    assert "background-clip:padding-box, border-box" in page
+    assert 'id="theme-toggle"' in page
+
+
 def test_login_shows_short_commit(tmp_path, monkeypatch):
     """Anche la pagina di login mostra versione e commit breve della build."""
     full = "fb3e242cadd41c27a144a02579768470340df166"

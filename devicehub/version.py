@@ -2,7 +2,7 @@
 
 import os
 
-__version__ = "1.4.2"
+__version__ = "1.5.0"
 
 # Nomi delle variabili che portano il commit servito, in ordine di priorita'.
 # Su Render `RENDER_GIT_COMMIT` e' impostata a build time e resta leggibile a
