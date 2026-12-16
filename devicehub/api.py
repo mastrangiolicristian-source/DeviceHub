@@ -2979,7 +2979,16 @@ def create_app(
     def request_modules(
         payload: dict, user: dict = Depends(current_user)
     ) -> dict:
-        """Il cliente puo' solo chiedere: la richiesta nasce pending."""
+        """Il cliente puo' solo chiedere: la richiesta nasce pending.
+
+        I profili Manager non richiedono l'attivazione dei moduli: la
+        configurazione resta in carico all'amministratore.
+        """
+        if user["role"] == "manager":
+            raise HTTPException(
+                status_code=403,
+                detail="I profili Manager non possono richiedere l'attivazione dei moduli",
+            )
         tenant = tenant_module_key(user)
         if not tenant:
             raise HTTPException(

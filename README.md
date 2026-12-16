@@ -149,7 +149,9 @@ non serve nessuna variabile d'ambiente nuova.
 - `GET /my/modules` restituisce i moduli del cliente dell'utente, il profilo
   (`vertical`, `package` con le etichette leggibili) e le richieste ancora
   aperte; `POST /my/modules/request` registra una richiesta che nasce sempre
-  `pending`. Il cliente non puo' attivare un modulo da solo.
+  `pending`. Il cliente non puo' attivare un modulo da solo. I profili
+  Manager ricevono **403** su `POST /my/modules/request`: non creano richieste
+  e non vedono CTA di sblocco.
 - `GET /admin/tenants/{tenant}/modules` legge moduli e profilo (il `{tenant}`
   accetta il nome del cliente o il suo id) e restituisce anche gli elenchi
   `verticals` / `packages` / `vehicle_type_options` e le `suggestions` di

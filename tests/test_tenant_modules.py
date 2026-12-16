@@ -118,6 +118,7 @@ def seed(store) -> None:
     store.create_user("admin", "password-admin-1", "admin")
     tenant = store.ensure_tenant("ClienteAlpha")
     store.create_user("alfa", "password-alfa-1", "manager", tenant_id=tenant)
+    store.create_user("cliente", "password-cliente-1", "viewer", tenant_id=tenant)
     store.create_user("beta", "password-beta-1", "viewer")
 
 
@@ -133,8 +134,10 @@ def test_module_flow_through_api(tmp_path):
     seed(store)
     admin = TestClient(client.app)
     alfa = TestClient(client.app)
+    cliente = TestClient(client.app)
     login(admin, "admin", "password-admin-1")
     login(alfa, "alfa", "password-alfa-1")
+    login(cliente, "cliente", "password-cliente-1")
 
     # 1. Modulo spento: la rotta del modulo risponde 403.
     blocked = alfa.get("/esg")
@@ -147,7 +150,7 @@ def test_module_flow_through_api(tmp_path):
     assert mine["requests"] == []
 
     # 2. Il cliente puo' solo chiedere: la richiesta nasce pending.
-    requested = alfa.post(
+    requested = cliente.post(
         "/my/modules/request",
         json={"modules": ["tachigrafo", "esg", "boh"], "notes": "Da contratto"},
     )
@@ -155,7 +158,7 @@ def test_module_flow_through_api(tmp_path):
     body = requested.json()
     assert body["modules"] == ["tachigrafo", "esg"]
     assert body["status"] == "pending"
-    assert body["requested_by"] == "alfa"
+    assert body["requested_by"] == "cliente"
 
     # Il modulo resta spento finche' l'amministratore non lo attiva.
     mine = alfa.get("/my/modules").json()
@@ -275,14 +278,49 @@ def test_manager_disabled_sections_hidden_and_blocked(tmp_path):
     assert "openModulesRequest" not in page
 
 
+def test_manager_cannot_request_module_activation(tmp_path):
+    """Il Manager non puo' creare richieste di attivazione moduli."""
+    client, store = build(tmp_path)
+    seed(store)
+    admin = TestClient(client.app)
+    alfa = TestClient(client.app)
+    cliente = TestClient(client.app)
+    login(admin, "admin", "password-admin-1")
+    login(alfa, "alfa", "password-alfa-1")
+    login(cliente, "cliente", "password-cliente-1")
+
+    denied = alfa.post(
+        "/my/modules/request",
+        json={"modules": ["esg", "soc"], "notes": "Richiesta manager"},
+    )
+    assert denied.status_code == 403
+    assert "Manager" in denied.json()["detail"]
+    # Anche un corpo non valido resta 403: il ruolo viene controllato prima.
+    assert alfa.post("/my/modules/request", json={}).status_code == 403
+    assert store.module_requests(tenant="ClienteAlpha") == []
+    actions = admin.get("/audit/admin").json()["actions"]
+    assert not any(item["action"] == "module_request" for item in actions)
+
+    # I profili cliente/tenant abilitati continuano a poter richiedere.
+    allowed = cliente.post(
+        "/my/modules/request", json={"modules": ["esg"]}
+    )
+    assert allowed.status_code == 201
+    assert allowed.json()["status"] == "pending"
+    assert allowed.json()["requested_by"] == "cliente"
+    assert len(store.module_requests(tenant="ClienteAlpha")) == 1
+
+
 def test_module_admin_endpoints_are_admin_only(tmp_path):
     client, store = build(tmp_path)
     seed(store)
     admin = TestClient(client.app)
     alfa = TestClient(client.app)
+    cliente = TestClient(client.app)
     beta = TestClient(client.app)
     login(admin, "admin", "password-admin-1")
     login(alfa, "alfa", "password-alfa-1")
+    login(cliente, "cliente", "password-cliente-1")
     login(beta, "beta", "password-beta-1")
 
     assert alfa.get("/admin/tenants/ClienteAlpha/modules").status_code == 403
@@ -310,17 +348,20 @@ def test_module_admin_endpoints_are_admin_only(tmp_path):
         "/admin/tenants/ClienteAlpha/modules", json={"modules": {}}
     ).status_code == 422
 
-    assert alfa.post("/my/modules/request", json={"modules": []}).status_code == 422
-    assert alfa.post(
-        "/my/modules/request", json={"modules": ["sconosciuto"]}
-    ).status_code == 422
-    assert alfa.post("/my/modules/request", json={}).status_code == 422
-
-    # Anche una richiesta ripetuta non attiva il modulo, ma non si accoda due volte.
     assert alfa.post(
         "/my/modules/request", json={"modules": ["soc"]}
+    ).status_code == 403
+    assert cliente.post("/my/modules/request", json={"modules": []}).status_code == 422
+    assert cliente.post(
+        "/my/modules/request", json={"modules": ["sconosciuto"]}
+    ).status_code == 422
+    assert cliente.post("/my/modules/request", json={}).status_code == 422
+
+    # Anche una richiesta ripetuta non attiva il modulo, ma non si accoda due volte.
+    assert cliente.post(
+        "/my/modules/request", json={"modules": ["soc"]}
     ).status_code == 201
-    duplicate = alfa.post("/my/modules/request", json={"modules": ["soc"]})
+    duplicate = cliente.post("/my/modules/request", json={"modules": ["soc"]})
     assert duplicate.status_code == 409
     assert "attesa" in duplicate.json()["detail"]
     assert admin.get("/admin/module-requests?status=pending").json()["count"] == 1
@@ -340,10 +381,12 @@ def test_module_request_decision(tmp_path):
     seed(store)
     admin = TestClient(client.app)
     alfa = TestClient(client.app)
+    cliente = TestClient(client.app)
     login(admin, "admin", "password-admin-1")
     login(alfa, "alfa", "password-alfa-1")
+    login(cliente, "cliente", "password-cliente-1")
 
-    requested = alfa.post(
+    requested = cliente.post(
         "/my/modules/request",
         json={
             "modules": ["tachigrafo", "soc", "video", "sicurezza"],
@@ -388,7 +431,7 @@ def test_module_request_decision(tmp_path):
     assert again.status_code == 409
 
     # Un modulo attivo non si richiede piu'.
-    active = alfa.post("/my/modules/request", json={"modules": ["soc"]})
+    active = cliente.post("/my/modules/request", json={"modules": ["soc"]})
     assert active.status_code == 409
     assert "gia' attivi" in active.json()["detail"]
 
@@ -396,7 +439,7 @@ def test_module_request_decision(tmp_path):
     admin.put(
         "/admin/tenants/ClienteAlpha/modules", json={"modules": {"soc": False}}
     )
-    second = alfa.post("/my/modules/request", json={"modules": ["soc"]})
+    second = cliente.post("/my/modules/request", json={"modules": ["soc"]})
     assert second.status_code == 201
     rejected = admin.post(
         f"/admin/module-requests/{second.json()['id']}/decision",
@@ -411,7 +454,7 @@ def test_module_request_decision(tmp_path):
     )
 
     # Dopo un rifiuto il cliente puo' richiedere di nuovo lo stesso modulo.
-    assert alfa.post(
+    assert cliente.post(
         "/my/modules/request", json={"modules": ["soc"]}
     ).status_code == 201
 
@@ -428,23 +471,23 @@ def test_module_request_duplicates(tmp_path):
     client, store = build(tmp_path)
     seed(store)
     admin = TestClient(client.app)
-    alfa = TestClient(client.app)
+    cliente = TestClient(client.app)
     login(admin, "admin", "password-admin-1")
-    login(alfa, "alfa", "password-alfa-1")
+    login(cliente, "cliente", "password-cliente-1")
 
-    assert alfa.post(
+    assert cliente.post(
         "/my/modules/request", json={"modules": ["tachigrafo"]}
     ).status_code == 201
 
     # Un modulo gia' in attesa non si accoda una seconda volta.
-    overlap = alfa.post(
+    overlap = cliente.post(
         "/my/modules/request", json={"modules": ["tachigrafo", "soc"]}
     )
     assert overlap.status_code == 409
     assert "Tachigrafo" in overlap.json()["detail"]
 
     # Un modulo diverso invece si puo' chiedere.
-    assert alfa.post(
+    assert cliente.post(
         "/my/modules/request", json={"modules": ["soc"]}
     ).status_code == 201
 
@@ -457,7 +500,7 @@ def test_module_request_duplicates(tmp_path):
                 f"/admin/module-requests/{item['id']}/decision",
                 json={"status": "rejected"},
             ).status_code == 200
-    assert alfa.post(
+    assert cliente.post(
         "/my/modules/request", json={"modules": ["tachigrafo"]}
     ).status_code == 201
 
