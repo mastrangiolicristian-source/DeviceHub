@@ -26,7 +26,7 @@ PAGE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
+<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');var dhSkin=new URLSearchParams(location.search).get('skin');if(dhSkin==='default'){localStorage.removeItem('dh_skin');}else if(dhSkin==='aurora'){localStorage.setItem('dh_skin','aurora');}if(dhSkin==='aurora'||(dhSkin!=='default'&&localStorage.getItem('dh_skin')==='aurora')){document.documentElement.setAttribute('data-skin','aurora');}}catch(e){}</script>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
@@ -1339,6 +1339,7 @@ let commandResults = [];
 let commandIndex = 0;
 let commandReturnFocus = null;
 let map = null;
+let mapZoomControl = null;
 let baseLayer = null;
 let googleMap = null;
 let googleTrafficLayer = null;
@@ -2016,10 +2017,21 @@ function addBaseLayer() {
   baseLayer = L.tileLayer(url, { attribution: attribution, maxZoom: 16 }).addTo(map);
 }
 
+// Attribuzione e zoom stanno in alto a sinistra sul desktop, dove la scheda
+// mezzo non li copre; su schermo stretto restano in basso a destra, sopra la
+// barra del mezzo.
+function syncMapControlsPosition() {
+  const position = mapIsNarrow() ? 'bottomright' : 'topleft';
+  const attribution = map && map.attributionControl;
+  if (attribution && attribution.setPosition) attribution.setPosition(position);
+  if (mapZoomControl && mapZoomControl.setPosition) mapZoomControl.setPosition(position);
+}
+
 function ensureMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([42.5, 12.5], 6);
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  mapZoomControl = L.control.zoom({ position: 'bottomright' }).addTo(map);
+  syncMapControlsPosition();
   map.on('click', function (event) {
     // Tap fuori dalla scheda: su telefono la scheda aperta si ricompatta.
     if (mapIsNarrow()) setVehicleCardCollapsed(true);
@@ -7525,6 +7537,7 @@ window.addEventListener('load', function () {
   // Cambiando fascia di larghezza la scheda torna allo stato giusto:
   // aperta sul desktop, compressa su schermo stretto.
   window.addEventListener('resize', function () {
+    syncMapControlsPosition();
     const narrow = mapIsNarrow();
     if (narrow === vehicleCardNarrow) return;
     vehicleCardNarrow = narrow;
