@@ -21,6 +21,7 @@ from devicehub.theme import (
     AURORA_GRADIENTS,
     AURORA_PALETTE,
     AURORA_TONES,
+    DASHBOARD_CSS,
     _aurora_gradient,
 )
 
@@ -177,6 +178,23 @@ def test_aurora_css_scopes_kpi_vehicle_card_missions_and_mobile_grid():
     mobile = AURORA_CSS.split("@media (max-width:640px)", 1)[1]
     assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in mobile
     assert "min-height:126px" in mobile
+
+
+def test_map_attribution_and_palette_hints_are_never_cut():
+    """L'attribuzione non finisce sotto la scheda mezzo e la palette mobile
+    mostra tutte le scorciatoie, compresa «Invio apri»."""
+    assert not re.search(r"\.command-foot\s+span:nth-child\(2\)", DASHBOARD_CSS)
+    assert ".command-foot { gap:6px 10px; padding:8px 12px; font-size:9.5px; flex-wrap:wrap; }" in DASHBOARD_CSS
+    assert ".map-shell .leaflet-top.leaflet-left { top:18px; left:16px; }" in DASHBOARD_CSS
+    settings = replace(
+        Settings.from_env(),
+        db_path="/tmp/devicehub-aurora-test.db",
+        environment="demo",
+    )
+    store = TelemetryStore(settings.db_path)
+    page = TestClient(create_app(settings, store)).get("/").text
+    assert "function syncMapAttributionPosition()" in page
+    assert "control.setPosition(mapIsNarrow() ? 'bottomright' : 'topleft')" in page
 
 
 def test_aurora_css_has_no_duplicate_dark_variants():

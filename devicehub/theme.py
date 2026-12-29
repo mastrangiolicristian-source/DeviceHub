@@ -1483,7 +1483,10 @@ DASHBOARD_CSS = BASE_CSS + """
   @media (max-width:640px) {
     .command-palette { padding:64px 10px 10px; }
     .command-card { max-height:calc(100vh - 90px); border-radius:16px; }
-    .command-foot span:nth-child(2) { display:none; }
+    /* Tutte le scorciatoie restano visibili, "Invio apri" compresa: spazi
+       ridotti e a capo solo se lo schermo e' piu' stretto di 360 px. */
+    .command-foot { gap:6px 10px; padding:8px 12px; font-size:9.5px; flex-wrap:wrap; }
+    .command-foot > span { white-space:nowrap; }
   }
   @media (prefers-reduced-motion:reduce) {
     .has-tooltip::before, .has-tooltip::after { transition:none; }
@@ -1580,6 +1583,14 @@ DASHBOARD_CSS = BASE_CSS + """
   body.maps-google .map-controls { bottom:auto; }
   /* Zoom e attribuzione restano sopra la barra telemetria. */
   .map-shell .leaflet-bottom.leaflet-right { bottom:84px; }
+  /* Sul desktop la scheda mezzo occupa l'angolo in basso a destra: lo script
+     sposta qui l'attribuzione, in alto a sinistra. Testo compatto cosi' la
+     striscia non tocca i comandi della mappa (che riservano 400 px a sinistra). */
+  .map-shell .leaflet-top.leaflet-left { top:18px; left:16px; }
+  .map-shell .leaflet-top.leaflet-left .leaflet-control-attribution {
+    margin:0; border-radius:10px; font-size:10px; line-height:1.35;
+    padding:2px 7px; white-space:nowrap;
+  }
   /* Sfumature fluide sui bordi, sotto marker e pannelli: il centro della
      mappa resta pulito, altrimenti le tile chiare perdono contrasto. */
   .map-shell::after {

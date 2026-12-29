@@ -2016,10 +2016,20 @@ function addBaseLayer() {
   baseLayer = L.tileLayer(url, { attribution: attribution, maxZoom: 16 }).addTo(map);
 }
 
+// La striscia di attribuzione sta in alto a sinistra sul desktop, dove la
+// scheda mezzo non la copre; su schermo stretto resta in basso a destra,
+// sopra la barra del mezzo.
+function syncMapAttributionPosition() {
+  const control = map && map.attributionControl;
+  if (!control || !control.setPosition) return;
+  control.setPosition(mapIsNarrow() ? 'bottomright' : 'topleft');
+}
+
 function ensureMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([42.5, 12.5], 6);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
+  syncMapAttributionPosition();
   map.on('click', function (event) {
     // Tap fuori dalla scheda: su telefono la scheda aperta si ricompatta.
     if (mapIsNarrow()) setVehicleCardCollapsed(true);
@@ -7525,6 +7535,7 @@ window.addEventListener('load', function () {
   // Cambiando fascia di larghezza la scheda torna allo stato giusto:
   // aperta sul desktop, compressa su schermo stretto.
   window.addEventListener('resize', function () {
+    syncMapAttributionPosition();
     const narrow = mapIsNarrow();
     if (narrow === vehicleCardNarrow) return;
     vehicleCardNarrow = narrow;
