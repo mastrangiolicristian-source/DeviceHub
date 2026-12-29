@@ -73,29 +73,32 @@ def test_health_commit_is_unknown_without_env(tmp_path, monkeypatch):
     assert client.get("/health").json()["commit"] == "unknown"
 
 
-def test_dashboard_shows_short_commit(tmp_path, monkeypatch):
-    """La topbar mostra versione e commit breve: si vede la build a occhio."""
+def test_dashboard_hides_build_version_and_commit(tmp_path, monkeypatch):
+    """L'interfaccia operativa non mostra versione o commit tecnici."""
     full = "fb3e242cadd41c27a144a02579768470340df166"
     monkeypatch.setenv("DEVICEHUB_COMMIT", full)
     client, _ = make_client(tmp_path)
 
     page = client.get("/").text
 
-    assert 'id="brand-build"' in page
-    assert f"v{__version__}" in page
-    assert '<span class="brand-commit">fb3e242</span>' in page
-    assert f"commit {full}" in page
+    assert 'id="brand-build"' not in page
+    assert 'class="brand-commit"' not in page
+    assert "fb3e242" not in page
+    assert f"v{__version__}" not in page
+    assert "DeviceHub" in page
 
 
-def test_dashboard_shows_unknown_commit_without_env(tmp_path, monkeypatch):
-    """Senza variabile la build dice `unknown`, senza rompere la pagina."""
+def test_dashboard_hides_unknown_commit_without_env(tmp_path, monkeypatch):
+    """Senza variabile non compare `unknown` nella dashboard."""
     for name in ("DEVICEHUB_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "COMMIT_SHA"):
         monkeypatch.delenv(name, raising=False)
     client, _ = make_client(tmp_path)
 
     page = client.get("/").text
 
-    assert '<span class="brand-commit">unknown</span>' in page
+    assert "unknown</span>" not in page
+    assert 'id="brand-build"' not in page
+    assert 'class="brand-commit"' not in page
 
 
 def test_control_page_is_rendered(tmp_path):
@@ -178,10 +181,10 @@ def test_dashboard_is_rendered(tmp_path):
     assert 'class="topbar-center"' in response.text
     assert 'class="topbar-right"' in response.text
     assert 'class="brand-product">DeviceHub' in response.text
-    assert 'class="brand-badge">FLEETHUD' in response.text
-    assert 'id="brand-build"' in response.text
-    assert f'v{__version__}' in response.text
-    assert f'versione {__version__}' in response.text
+    assert 'class="brand-badge">FLEETHUD' not in response.text
+    assert 'id="brand-build"' not in response.text
+    assert f'v{__version__}' not in response.text
+    assert f'versione {__version__}' not in response.text
     assert 'id="fleet-status-text"' in response.text
     assert 'id="status-role"' in response.text
     assert 'id="vertical-badge" class="status-indicator"' in response.text

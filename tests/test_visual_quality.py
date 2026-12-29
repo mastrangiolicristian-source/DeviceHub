@@ -12,6 +12,7 @@ from devicehub.config import Settings
 from devicehub.icons import PATHS, icon
 from devicehub.landing import LANDING_CSS
 from devicehub.quality import QUALITY_CSS, QUALITY_LOGIN_CSS
+from devicehub.spatial import SPATIAL_CSS
 from devicehub.store import TelemetryStore
 
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2728\u2699]")
@@ -138,14 +139,23 @@ def test_accessible_tools_menu_and_audio_state(tmp_path):
     page = client.get("/").text
 
     assert 'id="tools-toggle"' in page and 'aria-expanded="false"' in page
+    assert 'id="tools-menu" tabindex="-1"' in page
     assert "function toggleToolsMenu(event)" in page
     assert "toggle.setAttribute('aria-expanded', 'true')" in page
-    assert "const first = menu.querySelector('input:not([disabled]), button:not([disabled])');" in page
+    # All'apertura il fuoco non finisce nel campo token: va al pannello solo
+    # se l'apertura arriva da tastiera; mouse e tocco non forzano il focus.
+    assert "if (!event || event.detail === 0) menu.focus();" in page
+    assert "menu.querySelector('input:not([disabled])" not in page
     assert "function closeToolsMenu(restoreFocus)" in page
-    assert "menu.contains(document.activeElement)" in page
-    assert "toggle.focus()" in page
+    assert "const focusInside" not in page
+    # Il focus torna al pulsante solo per Escape o chiusura esplicita.
+    assert "if (toggle && restoreFocus) toggle.focus();" in page
     assert "event.composedPath" in page
     assert "closeToolsMenu(true)" in page
+    # Clic esterno: chiusura senza ripristinare il focus.
+    outside = page.split("document.addEventListener('click', function (event) {", 1)[1].split("// Scorciatoie globali", 1)[0]
+    assert "closeToolsMenu();" in outside
+    assert "closeToolsMenu(true)" not in outside
     # Lo stato audio resta scritto per esteso e leggibile nel menu secondario.
     assert 'aria-label="Altri comandi"' in page
     assert '<span class="audio-label">Audio attivo</span>' in page
@@ -157,7 +167,12 @@ def test_accessible_tools_menu_and_audio_state(tmp_path):
     assert "html[data-skin=\"aurora\"] .topbar .tools-toggle:focus-visible," in QUALITY_CSS
     assert "html[data-skin=\"aurora\"] .topbar .tools-menu button:focus-visible," in QUALITY_CSS
     assert "html[data-skin=\"aurora\"] .topbar .tools-menu input:focus-visible" in QUALITY_CSS
+    assert "html[data-skin=\"aurora\"] .topbar .tools-menu:focus-visible {" in QUALITY_CSS
     assert "html[data-skin=\"aurora\"] .topbar .tools-menu .audio-label { display:inline; }" in QUALITY_CSS
+    # Salva solido e coerente con la palette, non un gradiente viola-magenta.
+    assert "background:#6D28D9; background-image:none; color:#FFFFFF;" in QUALITY_CSS
+    # Testi dei comandi mai tagliati nello spazio stretto del menu mobile.
+    assert "padding:8px 6px; font-size:12.5px; white-space:nowrap; overflow:visible;" in QUALITY_CSS
 
 
 def test_mobile_critical_hud_is_compact_and_dismissible(tmp_path):
@@ -169,12 +184,17 @@ def test_mobile_critical_hud_is_compact_and_dismissible(tmp_path):
     assert "function dismissEmergencyHud()" in page
     assert "html[data-skin=\"aurora\"] .emergency-hud .eh-close" in QUALITY_CSS
     assert "width:44px; height:44px; padding:0; flex:0 0 44px;" in QUALITY_CSS
-    # Su mobile l'HUD sta sopra la dock, compatto, senza coprire i comandi.
-    assert "top:auto; bottom:104px; transform:translateX(-50%);" in QUALITY_CSS
-    assert "width:calc(100vw - 16px); padding:12px 16px; border-radius:20px;" in QUALITY_CSS
+    # L'HUD sta nel flusso sotto la topbar: riserva spazio e non copre
+    # titolo, KPI, filtri o dock. Su desktop diventa una barra compatta.
+    assert "position:relative !important; top:auto !important; left:auto !important; right:auto !important;" in QUALITY_CSS
+    assert "bottom:auto !important; transform:none !important; z-index:auto;" in QUALITY_CSS
+    assert "width:min(760px, calc(100% - 32px)); margin:12px auto 0;" in QUALITY_CSS
+    assert "display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;" in QUALITY_CSS
+    assert "width:calc(100% - 20px); margin:10px auto 0; padding:10px 14px; border-radius:18px;" in QUALITY_CSS
     assert "html[data-skin=\"aurora\"] .emergency-hud .emergency-head { min-height:44px; }" in QUALITY_CSS
-    assert "flex:0 0 auto; min-height:44px; padding:8px 12px; font-size:12px;" in QUALITY_CSS
-    assert "scrollbar-width:none; -webkit-overflow-scrolling:touch;" in QUALITY_CSS
+    assert "display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px;" in QUALITY_CSS
+    assert "width:100%; min-height:44px; padding:6px 4px; font-size:10.5px;" in QUALITY_CSS
+    assert "bottom:104px" not in QUALITY_CSS
 
 
 def test_spatial_search_and_marker_keyboard_selection(tmp_path):
@@ -226,3 +246,53 @@ def test_contrast_aa_overrides_for_cta_and_login_glass(tmp_path):
     assert "background:rgba(6,12,24,.74) !important;" in QUALITY_LOGIN_CSS
     assert "background:rgba(13,20,34,.80) !important;" in login
     assert "rgba(6,12,24,.74) !important" in login
+    assert '<div class="login-eyebrow">Accesso</div>' in login
+    assert '>Login<' not in login
+
+
+def test_visual_review_cleanups_and_demo_form_state(tmp_path):
+    client, _ = make_client(tmp_path, environment="production")
+    landing = client.get("/").text
+    login = client.get("/login").text
+    dashboard = make_client(tmp_path, environment="demo")[0].get("/").text
+
+    # Niente versione, commit o "unknown" nell'interfaccia operativa.
+    assert 'id="brand-build"' not in dashboard
+    assert 'class="brand-tip' not in dashboard
+    assert 'class="brand-badge"' not in dashboard
+    assert "FLEETHUD" not in dashboard
+    assert 'class="brand-product">DeviceHub' in dashboard
+    assert '<div class="sub">DeviceHub</div>' in dashboard
+    assert "<title>" in dashboard and "- DeviceHub</title>" in dashboard
+    assert "- Fleet VisionOS" not in dashboard
+    assert "unknown</span>" not in dashboard and "v1.9.0" not in dashboard
+    # KPI senza percentuali o badge decorativi; mappa contrastata; marker 44px.
+    assert "html[data-skin=\"aurora\"] .kpi.glass-card .kpi-tag { display:none !important; }" in QUALITY_CSS
+    assert "filter:contrast(1.2) saturate(1.06) brightness(.93);" in QUALITY_CSS
+    assert "html[data-skin=\"aurora\"] .gps-marker-host .gps-marker { width:44px; height:44px; }" in QUALITY_CSS
+    assert "iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22]" in dashboard
+    # Sidebar senza marchio duplicato su desktop; un solo comando Vista classica.
+    assert "html[data-skin=\"aurora\"] body:not(.spatial-mode) .sidebar .brand { display:none; }" in QUALITY_CSS
+    assert 'id="spatial-exit"' not in dashboard
+    assert 'class="spatial-exit"' not in dashboard
+    assert "active ? (compact ? 'Classica' : 'Vista classica') : (compact ? 'Spaziale' : 'Vista spaziale')" in dashboard
+    assert "view-toggle-label { display: inline; }" in SPATIAL_CSS
+    # Mappa spaziale: export nascosto, mappa prima della rail su mobile.
+    assert "html[data-skin=\"aurora\"] body.spatial-mode #tab-map > .map-under { display:none !important; }" in QUALITY_CSS
+    assert "order: 2; width: 100%; grid-column: auto; grid-row: auto;" in dashboard
+    assert "mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);" in dashboard
+    # IMEI mascherato nelle superfici di selezione e nella scheda mezzo.
+    assert "function maskImei(value)" in dashboard
+    assert "(device.model || 'Tracker') + ' · IMEI ' + maskImei(device.imei)" in dashboard
+    assert "text: maskImei(device.imei) + ' · ' + status.label" in dashboard
+    # Modulo demo disattivato: nessun recapito può essere digitato o inviato.
+    assert "<h3>Demo in preparazione</h3>" in landing
+    assert "required disabled>" in landing
+    assert '<select id="demo-fleet" name="mezzi" required disabled>' in landing
+    assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>' in landing
+    assert "Richiedi la demo</button>" not in landing
+    assert "event.preventDefault();" in landing
+    assert "FormData" not in landing and "XMLHttpRequest" not in landing
+    assert "Nessun dato viene raccolto, inviato o salvato." in landing
+    # Login: etichetta italiana.
+    assert '<div class="login-eyebrow">Accesso</div>' in login

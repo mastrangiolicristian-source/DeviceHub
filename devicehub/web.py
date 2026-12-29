@@ -381,7 +381,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <form class="card glass-login-orb" id="form">
   <div class="login-orb-inner">
     <div class="login-orb-head">
-      <div class="login-eyebrow">Login</div>
+      <div class="login-eyebrow">Accesso</div>
       <h1>__COMPANY__</h1>
       <div class="sub">Accesso alla piattaforma flotta</div>
     </div>

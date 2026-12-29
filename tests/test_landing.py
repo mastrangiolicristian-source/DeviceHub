@@ -104,15 +104,22 @@ def test_demo_form_is_honest_and_does_not_send(tmp_path):
 
     page = client.get("/").text
 
-    assert "Invio non ancora attivo" in page
-    assert "il canale per ricevere la richiesta demo non è configurato" in page
-    assert "Nessun dato è stato inviato o salvato." in page
+    # Finché il canale demo non esiste, i campi sono disattivati: nessuno
+    # inserisce recapiti che non possono partire.
+    assert "Demo in preparazione" in page
+    assert "Il canale di richiesta demo non è ancora attivo" in page
+    assert "Nessun dato viene raccolto, inviato o salvato." in page
+    assert "il canale per ricevere la richiesta non è configurato" in page
     assert "event.preventDefault();" in page
     assert "FormData" not in page and "XMLHttpRequest" not in page
-    assert 'id="demo-name"' in page and "Nome e azienda" in page
-    assert 'id="demo-contact"' in page and "Telefono o e-mail" in page
-    assert 'id="demo-fleet"' in page and "Quanti mezzi vuoi proteggere?" in page
-    assert "Richiedi la demo</button>" in page
+    assert 'id="demo-name" name="nome" type="text"' in page and "Nome e azienda" in page
+    assert 'id="demo-contact" name="contatto" type="text"' in page and "Telefono o e-mail" in page
+    assert 'id="demo-fleet" name="mezzi" required disabled>' in page
+    assert "Quanti mezzi vuoi proteggere?" in page
+    # La struttura resta pronta per l'attivazione, ma campi e pulsante sono spenti.
+    assert page.count("required disabled>") == 3
+    assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>' in page
+    assert "Richiedi la demo</button>" not in page
 
 
 def test_production_root_with_session_still_shows_dashboard(tmp_path):
@@ -200,7 +207,13 @@ def test_spatial_view_is_optional_classic_is_default_and_reuses_actions(tmp_path
     # Controlli di ingresso e uscita.
     assert 'id="view-toggle"' in page and "Vista spaziale" in page
     assert 'id="side-view-toggle"' in page
-    assert 'id="spatial-exit"' in page and "Vista classica" in page
+    # Un solo comando di uscita: il toggle in topbar. Niente "Vista classica"
+    # duplicata nell'intestazione spaziale.
+    assert 'id="spatial-exit"' not in page
+    assert 'class="spatial-exit"' not in page
+    assert "const compact = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;" in page
+    assert "active ? (compact ? 'Classica' : 'Vista classica') : (compact ? 'Spaziale' : 'Vista spaziale')" in page
+    assert "view-toggle-label { display: inline; }" in SPATIAL_CSS
     assert "function setViewMode(mode)" in page
     assert "function toggleViewMode()" in page
     assert "function spatialOpen(tabId)" in page

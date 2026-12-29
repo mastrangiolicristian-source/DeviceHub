@@ -254,8 +254,7 @@ QUALITY_CSS = """
 
   /* Vista spaziale: stessa scala tipografica e target touch da 44 px. */
   html[data-skin="aurora"] body.spatial-mode .spatial-bar { padding:16px; gap:12px 16px; }
-  html[data-skin="aurora"] body.spatial-mode .spatial-action,
-  html[data-skin="aurora"] body.spatial-mode .spatial-exit {
+  html[data-skin="aurora"] body.spatial-mode .spatial-action {
     min-height:44px; padding:8px 16px; font-size:13px;
   }
   html[data-skin="aurora"] body.spatial-mode .spatial-kicker { font-size:11px; letter-spacing:.08em; }
@@ -314,7 +313,11 @@ QUALITY_CSS = """
   }
   @media (max-width:480px) {
     html[data-skin="aurora"] .topbar .brand-mark { display:none; }
-    html[data-skin="aurora"] .topbar .brand h1 { font-size:16px; }
+    html[data-skin="aurora"] .topbar { gap:6px; }
+    html[data-skin="aurora"] .topbar-left { gap:6px; }
+    html[data-skin="aurora"] .topbar .brand h1 { font-size:15px; }
+    html[data-skin="aurora"] .topbar .view-toggle { padding:0 9px !important; gap:5px; font-size:12px; }
+    html[data-skin="aurora"] .topbar .view-toggle .ui-ico { width:16px; height:16px; }
     /* Sugli schermi stretti il tema passa nel menu comandi: la topbar
        lascia spazio al nome dell'azienda senza troncarlo. */
     html[data-skin="aurora"] .topbar .quick-controls .theme-toggle { display:none; }
@@ -327,26 +330,104 @@ QUALITY_CSS = """
     width:44px; height:44px; padding:0; flex:0 0 44px;
     display:inline-flex; align-items:center; justify-content:center;
   }
-  @media (max-width:640px) {
-    /* HUD compatto sopra la dock: non copre topbar, priorità, dock o chiusura. */
+
+  /* ===== Ritocchi dalla revisione visiva PR #2 ===== */
+  /* KPI senza percentuali o badge decorativi. */
+  html[data-skin="aurora"] .kpi.glass-card .kpi-tag { display:none !important; }
+  /* La sidebar non ripete il marchio già presente nella topbar. */
+  html[data-skin="aurora"] .side-view-nav { display:none !important; }
+  @media (min-width:1101px) {
+    html[data-skin="aurora"] body:not(.spatial-mode) .sidebar .brand { display:none; }
+  }
+  /* Lo stato flotta ha un'etichetta sul desktop; su mobile niente pallino muto. */
+  @media (min-width:1181px) {
+    html[data-skin="aurora"] .topbar .fleet-status { gap:6px; }
+    html[data-skin="aurora"] .topbar .fleet-status-text { display:inline; color:var(--au-muted); }
+  }
+  @media (max-width:900px) {
+    html[data-skin="aurora"] .topbar .topbar-center .status-pill { display:none !important; }
+  }
+  /* Menu comandi: focus sul pannello, Salva solido, testi mai tagliati. */
+  html[data-skin="aurora"] .topbar .tools-menu:focus { outline:none; }
+  html[data-skin="aurora"] .topbar .tools-menu:focus-visible {
+    outline:2px solid var(--au-accent); outline-offset:2px;
+  }
+  html[data-skin="aurora"] .topbar .tools-menu .token-group button.ok,
+  html[data-skin="aurora"] .topbar .tools-menu .token-group button.ok:hover {
+    background:#6D28D9; background-image:none; color:#FFFFFF;
+    border:1px solid #6D28D9; box-shadow:none; filter:none;
+  }
+  html[data-skin="aurora"] .topbar .tools-menu .action-group button {
+    padding:8px 6px; font-size:12.5px; white-space:nowrap; overflow:visible;
+  }
+  /* Mappa più leggibile e marker più grandi. */
+  html[data-skin="aurora"] body:not(.dark) .leaflet-tile-pane {
+    filter:contrast(1.2) saturate(1.06) brightness(.93);
+  }
+  html[data-skin="aurora"] .gps-marker-host .gps-marker { width:44px; height:44px; }
+  html[data-skin="aurora"] .gps-marker-host .gps-marker svg.gps-arrow { width:20px; height:20px; }
+  /* HUD nel flusso sotto la topbar: riserva spazio e non copre più
+     titolo, KPI, filtri, rail o dock. Su desktop è una barra compatta. */
+  html[data-skin="aurora"] .emergency-hud {
+    position:relative !important; top:auto !important; left:auto !important; right:auto !important;
+    bottom:auto !important; transform:none !important; z-index:auto;
+    width:min(760px, calc(100% - 32px)); margin:12px auto 0;
+    padding:10px 16px; border-radius:20px;
+  }
+  @media (min-width:641px) {
     html[data-skin="aurora"] .emergency-hud {
-      top:auto; bottom:104px; transform:translateX(-50%);
-      width:calc(100vw - 16px); padding:12px 16px; border-radius:20px;
+      display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+      gap:4px 12px;
+    }
+    html[data-skin="aurora"] .emergency-hud .emergency-head { display:contents; }
+    html[data-skin="aurora"] .emergency-hud .emergency-kicker { grid-column:1; grid-row:1; }
+    html[data-skin="aurora"] .emergency-hud strong { grid-column:2; grid-row:1; margin:0; font-size:18px; line-height:1.2; }
+    html[data-skin="aurora"] .emergency-hud .eh-close { grid-column:3; grid-row:1 / span 2; align-self:center; }
+    html[data-skin="aurora"] .emergency-hud .emergency-detail { grid-column:1 / 3; grid-row:2; margin:0; }
+    html[data-skin="aurora"] .emergency-hud .emergency-actions {
+      grid-column:1 / -1; grid-row:3; margin:6px 0 0; flex-wrap:wrap; gap:8px;
+    }
+    html[data-skin="aurora"] .emergency-hud .emergency-actions button { min-height:44px; }
+  }
+  @media (max-width:640px) {
+    html[data-skin="aurora"] .emergency-hud {
+      width:calc(100% - 20px); margin:10px auto 0; padding:10px 14px; border-radius:18px;
       border-left:3px solid var(--au-bad);
     }
     html[data-skin="aurora"] .emergency-hud .emergency-head { min-height:44px; }
     html[data-skin="aurora"] .emergency-hud .emergency-kicker { font-size:11px; letter-spacing:.08em; }
     html[data-skin="aurora"] .emergency-hud strong { margin-top:0; font-size:18px; }
     html[data-skin="aurora"] .emergency-hud .emergency-detail { font-size:12px; line-height:1.35; }
+    /* Quattro azioni in una riga: testi su due righe, nessun comando tagliato. */
     html[data-skin="aurora"] .emergency-hud .emergency-actions {
-      margin-top:8px; flex-wrap:nowrap; overflow-x:auto; gap:8px;
-      scrollbar-width:none; -webkit-overflow-scrolling:touch;
+      margin-top:8px; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px;
+      overflow:visible;
     }
-    html[data-skin="aurora"] .emergency-hud .emergency-actions::-webkit-scrollbar { display:none; }
     html[data-skin="aurora"] .emergency-hud .emergency-actions button {
-      flex:0 0 auto; min-height:44px; padding:8px 12px; font-size:12px;
-      white-space:nowrap; border-radius:12px;
+      width:100%; min-height:44px; padding:6px 4px; font-size:10.5px;
+      line-height:1.15; white-space:normal; border-radius:12px;
     }
+  }
+  /* Vista spaziale: niente barra export sotto la mappa, scheda mezzo più
+     leggibile, comandi mappa secondari fuori dalla barra mobile. */
+  html[data-skin="aurora"] body.spatial-mode #tab-map > .map-under { display:none !important; }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass { width:340px; }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid span,
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops span { font-size:10.5px; }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid strong,
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops strong { font-size:13px; }
+  html[data-skin="aurora"] #vehicle-card .vehicle-address strong {
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  html[data-skin="aurora"] body.spatial-mode .spatial-orb { font-size:11.5px; line-height:1.2; }
+  html[data-skin="aurora"] body.spatial-mode .spatial-orb > span:last-child { white-space:nowrap; }
+  @media (max-width:1000px) {
+    html[data-skin="aurora"] body.spatial-mode .spatial-orb { font-size:10px; line-height:1.15; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-orb .orb { width:38px; height:38px; flex:0 0 38px; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-orb svg { width:18px; height:18px; }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass { width:auto; }
+    html[data-skin="aurora"] body.spatial-mode .map-controls #gmaps-link,
+    html[data-skin="aurora"] body.spatial-mode .map-controls #street-link { display:none !important; }
   }
 
   @media (prefers-reduced-transparency: reduce) {

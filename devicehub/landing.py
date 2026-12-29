@@ -200,6 +200,12 @@ LANDING_CSS = """
     color: var(--l-muted);
   }
   .hero-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 24px; }
+  @media (min-width: 1161px) {
+    .hero-actions { flex-wrap: nowrap; gap: 12px; }
+    .hero-actions .l-btn { padding: 12px 18px; }
+    .hero-actions .l-btn-primary { flex: 1 1 auto; }
+    .hero-actions .l-btn-secondary { flex: 0 1 auto; }
+  }
   .hero-signals {
     display: flex; flex-wrap: wrap; gap: 8px;
     margin: 24px 0 0; padding: 0; list-style: none;
@@ -641,7 +647,20 @@ LANDING_CSS = """
   }
   .demo-field input::placeholder { color: #64748B; opacity: 1; }
   .demo-field select { cursor: pointer; }
+  /* Canale demo non ancora attivo: campi e pulsante restano visibili ma
+     disattivati, cosi' nessuno inserisce recapiti che non possono partire. */
+  .demo-field input:disabled,
+  .demo-field select:disabled {
+    background: #EEF2F7; color: #475569; border-color: var(--l-line);
+    opacity: 1; cursor: not-allowed; -webkit-text-fill-color: #475569;
+  }
+  .demo-field input:disabled::placeholder { color: #64748B; opacity: .85; }
+  .demo-field select:disabled { cursor: not-allowed; }
   .demo-form .l-btn { width: 100%; margin-top: 2px; }
+  .demo-form .l-btn:disabled {
+    background: #334155; background-image: none; color: #F8FAFC;
+    border-color: #334155; box-shadow: none; cursor: not-allowed; opacity: 1;
+  }
   .demo-form-note {
     margin: 0; padding: 10px 12px; border-radius: 12px;
     background: var(--l-surface-alt); border: 1px solid var(--l-line);
@@ -1181,20 +1200,20 @@ PAGE = """<!DOCTYPE html>
         <p class="demo-privacy"><strong>Assistenza e privacy:</strong> canali, orari, ruoli, separazione dei dati e tempi di conservazione dichiarati nella proposta.</p>
       </div>
       <div class="demo-form-card">
-        <h3>Richiedi la demo</h3>
-        <p>Compila i campi per preparare la richiesta. Il canale di invio non è ancora attivo.</p>
+        <h3>Demo in preparazione</h3>
+        <p>Il canale di richiesta demo non è ancora attivo. I campi sono disattivati: nessun dato viene raccolto, inviato o salvato.</p>
         <form class="demo-form" id="demo-form" novalidate>
           <div class="demo-field">
             <label for="demo-name">Nome e azienda</label>
-            <input id="demo-name" name="nome" type="text" autocomplete="organization" placeholder="Mario Rossi · Rossi Costruzioni" required>
+            <input id="demo-name" name="nome" type="text" autocomplete="organization" placeholder="Mario Rossi · Rossi Costruzioni" required disabled>
           </div>
           <div class="demo-field">
             <label for="demo-contact">Telefono o e-mail</label>
-            <input id="demo-contact" name="contatto" type="text" autocomplete="off" placeholder="+39 333 000 0000 oppure nome@azienda.it" required>
+            <input id="demo-contact" name="contatto" type="text" autocomplete="off" placeholder="+39 333 000 0000 oppure nome@azienda.it" required disabled>
           </div>
           <div class="demo-field">
             <label for="demo-fleet">Quanti mezzi vuoi proteggere?</label>
-            <select id="demo-fleet" name="mezzi" required>
+            <select id="demo-fleet" name="mezzi" required disabled>
               <option value="" selected>Scegli una fascia</option>
               <option value="1-5">Da 1 a 5 mezzi</option>
               <option value="6-20">Da 6 a 20 mezzi</option>
@@ -1202,8 +1221,8 @@ PAGE = """<!DOCTYPE html>
               <option value="oltre-50">Oltre 50 mezzi</option>
             </select>
           </div>
-          <p class="demo-form-note">Invio non ancora attivo: il canale di richiesta demo sarà comunicato appena disponibile. Nessun dato viene inviato o salvato.</p>
-          <button class="l-btn l-btn-primary" type="submit">Richiedi la demo</button>
+          <p class="demo-form-note">Demo in preparazione: i campi e il pulsante restano disattivati finché il canale di richiesta non sarà disponibile. Nessun dato viene raccolto, inviato o salvato.</p>
+          <button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>
           <p id="demo-status" role="status" aria-live="polite"></p>
         </form>
       </div>
@@ -1246,7 +1265,7 @@ PAGE = """<!DOCTYPE html>
     event.preventDefault();
     const status = document.getElementById('demo-status');
     if (status) {
-      status.textContent = 'Invio non ancora attivo: il canale per ricevere la richiesta demo non è configurato. Nessun dato è stato inviato o salvato.';
+      status.textContent = 'Demo in preparazione: il canale per ricevere la richiesta non è configurato. Nessun dato è stato raccolto, inviato o salvato.';
     }
   });
 })();

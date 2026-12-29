@@ -23,7 +23,7 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__COMPANY__ - Fleet VisionOS</title>
+<title>__COMPANY__ - DeviceHub</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -36,7 +36,7 @@ PAGE = """<!DOCTYPE html>
     <div class="brand-mark"></div>
     <div>
       <h1>__COMPANY__</h1>
-      <div class="sub">FleetHUD &middot; visionOS</div>
+      <div class="sub">DeviceHub</div>
     </div>
     <button class="side-close" onclick="toggleSidebar(false)" aria-label="Chiudi navigazione">&times;</button>
   </div>
@@ -103,15 +103,13 @@ PAGE = """<!DOCTYPE html>
 
 <div class="workspace">
 <header class="topbar">
-  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__ &middot; commit __COMMIT__">
+  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione"><span class="ico" aria-hidden="true">@@ICON:menu@@</span></button>
     <div class="brand">
       <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
         <span class="brand-product">DeviceHub</span>
-        <span class="brand-build" id="brand-build" title="Build __VERSION__ &middot; commit __COMMIT__">v__VERSION__ <span class="brand-commit">__SHORT_COMMIT__</span></span>
-        <span class="brand-tip has-tooltip" tabindex="0" data-tooltip="FLEETHUD &middot; DeviceHub __VERSION__ (__SHORT_COMMIT__)&#10;Ingestione TCP __TCP_PORT__ &middot; API __API_PORT__"><span class="brand-badge">FLEETHUD</span></span>
       </div>
     </div>
     <span id="who" class="sr-only">&nbsp;</span>
@@ -137,7 +135,7 @@ PAGE = """<!DOCTYPE html>
       <button class="theme-toggle glass-button" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">@@ICON:moon-theme@@</button>
     </div>
     <button class="tools-toggle glass-button" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu"><span class="ico" aria-hidden="true">@@ICON:more@@</span></button>
-    <div class="tools-menu" id="tools-menu">
+    <div class="tools-menu" id="tools-menu" tabindex="-1">
       <div class="token-group">
         <label class="sr-only" for="token">Token API</label>
         <input id="token" type="password" placeholder="token API" autocomplete="off">
@@ -1516,18 +1514,20 @@ function toggleToolsMenu(event) {
   }
   menu.classList.add('open');
   toggle.setAttribute('aria-expanded', 'true');
-  const first = menu.querySelector('input:not([disabled]), button:not([disabled])');
-  if (first) first.focus();
+  // Da tastiera il focus va al pannello comandi, mai subito al campo token.
+  // Da mouse o tocco il focus resta dov'era; il token si raggiunge con Tab.
+  if (!event || event.detail === 0) menu.focus();
 }
 
 function closeToolsMenu(restoreFocus) {
   const menu = document.getElementById('tools-menu');
   const toggle = document.getElementById('tools-toggle');
   if (!menu || !menu.classList.contains('open')) return;
-  const focusInside = menu.contains(document.activeElement);
   menu.classList.remove('open');
   if (toggle) toggle.setAttribute('aria-expanded', 'false');
-  if (toggle && (restoreFocus || focusInside)) toggle.focus();
+  // Il focus torna al pulsante solo per Escape o chiusura esplicita dal
+  // pulsante. Un clic esterno lascia il focus sulla destinazione scelta.
+  if (toggle && restoreFocus) toggle.focus();
 }
 
 document.addEventListener('click', function (event) {
@@ -1945,7 +1945,7 @@ function renderSideResults(term) {
   matches.forEach(function (device) {
     const button = el('button', { type: 'button' }, [
       el('span', { text: vehicleLabel(device) }),
-      el('small', { text: device.imei + (device.connected ? ' \\u00b7 online' : ' \\u00b7 offline') })
+      el('small', { text: maskImei(device.imei) + (device.connected ? ' \\u00b7 online' : ' \\u00b7 offline') })
     ]);
     button.addEventListener('click', function () { sideSearchPick(device.imei); });
     box.appendChild(button);
@@ -2114,6 +2114,12 @@ function fmt(value, digits) {
 
 function vehicleLabel(device) {
   return device.plate || device.model || device.imei;
+}
+
+function maskImei(value) {
+  const raw = String(value || '');
+  if (raw.length < 8) return raw;
+  return raw.slice(0, 4) + ' •••• ' + raw.slice(-4);
 }
 
 function activeTabId() {
@@ -2573,7 +2579,7 @@ function emergencyTrack() {
 function mapPopup(device) {
   const lat = device.latitude;
   const lon = device.longitude;
-  const head = '<b>' + vehicleLabel(device) + '</b><br>IMEI: ' + device.imei;
+  const head = '<b>' + vehicleLabel(device) + '</b><br>IMEI: ' + maskImei(device.imei);
   if (!hasCoordinates(lat, lon)) {
     return head + '<br><span class="muted">Posizione non disponibile (privacy)</span>';
   }
@@ -2608,7 +2614,7 @@ function markerHtml(device, status) {
 function markerIcon(device, status) {
   return L.divIcon({
     className: 'gps-marker-host', html: markerHtml(device, status),
-    iconSize: [38, 38], iconAnchor: [19, 19], popupAnchor: [0, -18]
+    iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22]
   });
 }
 
@@ -2848,7 +2854,7 @@ function renderVehicleCard() {
   if (!device) return;
   const status = deviceStatus(device);
   document.getElementById('vd-plate').textContent = vehicleLabel(device);
-  document.getElementById('vd-model').textContent = (device.model || 'Tracker') + ' · ' + device.imei +
+  document.getElementById('vd-model').textContent = (device.model || 'Tracker') + ' · IMEI ' + maskImei(device.imei) +
     (device.privacy_mode ? ' · privacy attiva' : '');
   const pill = document.getElementById('vd-status');
   pill.textContent = status.label;
@@ -3072,7 +3078,7 @@ function renderMapSearchResults() {
         onclick: function () { mapSearchPick(device.imei); }
       }, [
         el('strong', { text: vehicleLabel(device) }),
-        el('small', { text: device.imei + ' · ' + status.label })
+        el('small', { text: maskImei(device.imei) + ' · ' + status.label })
       ]);
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', active ? 'true' : 'false');
@@ -3147,7 +3153,7 @@ function renderDeviceSidebar() {
         title: status.label + ' · ultimo ping ' + devicePing(device) }),
       el('span', { class: 'device-main' }, [
         el('strong', { text: vehicleLabel(device) }),
-        el('small', { text: device.imei })
+        el('small', { text: maskImei(device.imei) })
       ]),
       el('span', { class: 'status-text ' + status.key, text: status.label })
     ]);
@@ -5183,7 +5189,7 @@ function applyBrandingHeader(data) {
   const name = data && data.display_name ? String(data.display_name).trim() : '';
   const title = document.getElementById('brand-title');
   if (title && name) title.textContent = name;
-  document.title = name ? name + ' - Fleet VisionOS' : DEFAULT_DOC_TITLE;
+  document.title = name ? name + ' - DeviceHub' : DEFAULT_DOC_TITLE;
   const logo = document.getElementById('brand-logo-top');
   if (!logo) return;
   const mark = logo.parentElement;

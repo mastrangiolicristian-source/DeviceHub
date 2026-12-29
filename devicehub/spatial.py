@@ -57,8 +57,7 @@ SPATIAL_CSS = """
   html[data-skin="aurora"] body.spatial-mode .spatial-bar-actions {
     display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   }
-  html[data-skin="aurora"] body.spatial-mode .spatial-action,
-  html[data-skin="aurora"] body.spatial-mode .spatial-exit {
+  html[data-skin="aurora"] body.spatial-mode .spatial-action {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 44px; padding: 9px 16px; border-radius: 999px;
     font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
@@ -66,20 +65,9 @@ SPATIAL_CSS = """
     background: var(--au-control); color: var(--au-text);
     box-shadow: none;
   }
-  html[data-skin="aurora"] body.spatial-mode .spatial-action:hover,
-  html[data-skin="aurora"] body.spatial-mode .spatial-exit:hover {
+  html[data-skin="aurora"] body.spatial-mode .spatial-action:hover {
     background: var(--au-control-hover); color: var(--au-text);
   }
-  html[data-skin="aurora"] body.spatial-mode .spatial-exit {
-    background: var(--au-text); color: var(--au-bg);
-    border-color: var(--au-text);
-    box-shadow: 0 8px 20px rgba(16,24,40,.18);
-  }
-  html[data-skin="aurora"] body.spatial-mode .spatial-exit:hover {
-    background: var(--au-text); color: var(--au-bg);
-    box-shadow: 0 10px 24px rgba(16,24,40,.24);
-  }
-  html[data-skin="aurora"] body.spatial-mode .spatial-exit svg,
   html[data-skin="aurora"] body.spatial-mode .spatial-action svg {
     width: 16px; height: 16px; display: block; flex: 0 0 auto;
   }
@@ -122,7 +110,7 @@ SPATIAL_CSS = """
   html[data-skin="aurora"] body.spatial-mode #tab-map > .map-shell {
     grid-column: 2; grid-row: 2;
     width: auto; margin: 0;
-    height: calc(100vh - 248px); min-height: 500px;
+    height: calc(100vh - 368px); min-height: 500px;
     border-radius: 30px;
     background: var(--au-surface-2);
     border: 1px solid var(--au-line);
@@ -138,7 +126,7 @@ SPATIAL_CSS = """
   html[data-skin="aurora"] body.spatial-mode #tab-map > #spatial-soc {
     grid-column: 3; grid-row: 2;
     display: flex; flex-direction: column; gap: 12px;
-    align-self: start; max-height: calc(100vh - 248px);
+    align-self: start; max-height: calc(100vh - 368px);
     overflow: auto; padding: 16px; border-radius: 26px;
     background: var(--au-surface); color: var(--au-text);
     border: 1px solid var(--au-line);
@@ -269,37 +257,48 @@ SPATIAL_CSS = """
   }
 
   @media (max-width: 1000px) {
-    .view-toggle { width: 36px; height: 36px; min-height: 36px; padding: 0 !important; }
-    .view-toggle-label { display: none; }
+    /* La topbar resta l'unico comando di uscita, con etichetta visibile. */
+    .view-toggle { width: auto; min-width: 44px; height: 44px; min-height: 44px; padding: 0 12px !important; gap: 6px; }
+    .view-toggle-label { display: inline; }
     html[data-skin="aurora"] body.spatial-mode #tab-map.active,
     html[data-skin="aurora"] body.spatial-mode #tab-map.active.spatial-no-soc {
-      display: flex; flex-direction: column; gap: 12px;
+      display: flex; flex-direction: column; gap: 10px;
       padding: 0 10px 100px;
     }
     html[data-skin="aurora"] body.spatial-mode #tab-map > .spatial-bar {
-      order: 1; width: 100%; padding: 10px 12px; border-radius: 18px;
-      gap: 8px; align-items: flex-start;
+      order: 1; width: 100%; padding: 8px 12px; border-radius: 16px;
+      gap: 8px; align-items: center; flex-wrap: nowrap;
     }
-    html[data-skin="aurora"] body.spatial-mode .spatial-bar-title strong { font-size: 15px; }
-    html[data-skin="aurora"] body.spatial-mode .spatial-bar-actions { width: 100%; }
-    html[data-skin="aurora"] body.spatial-mode .spatial-exit { flex: 1 1 auto; }
-    html[data-skin="aurora"] body.spatial-mode .spatial-action { flex: 0 0 auto; }
-    html[data-skin="aurora"] body.spatial-mode #tab-map > .spatial-rail {
-      order: 2; width: 100%; grid-column: auto; grid-row: auto;
-      position: static; flex-direction: row; align-items: stretch;
-      gap: 8px; padding: 10px; border-radius: 20px;
-      overflow-x: auto; overflow-y: hidden;
-      scrollbar-width: thin; -webkit-overflow-scrolling: touch;
-    }
-    html[data-skin="aurora"] body.spatial-mode .spatial-orb {
-      flex: 0 0 76px; min-height: 74px; padding: 6px 4px;
-      font-size: 10.5px;
-    }
+    html[data-skin="aurora"] body.spatial-mode .spatial-kicker { display: none; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-bar-title { flex: 1 1 auto; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-bar-title strong { font-size: 14px; line-height: 1.25; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-bar-actions { width: auto; margin-left: auto; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-action { flex: 0 0 auto; padding: 7px 12px; }
+    /* La mappa viene prima della rail: il contenuto principale arriva subito. */
     html[data-skin="aurora"] body.spatial-mode #tab-map > .map-shell {
-      order: 3; width: 100%; grid-column: auto; grid-row: auto;
+      order: 2; width: 100%; grid-column: auto; grid-row: auto;
       height: 440px !important; min-height: 440px;
       border-radius: 24px;
     }
+    html[data-skin="aurora"] body.spatial-mode #tab-map > .spatial-rail {
+      order: 3; width: 100%; grid-column: auto; grid-row: auto;
+      position: static; flex-direction: row; align-items: stretch;
+      gap: 8px; padding: 8px; border-radius: 18px;
+      overflow-x: auto; overflow-y: hidden;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent);
+    }
+    html[data-skin="aurora"] body.spatial-mode .spatial-rail::-webkit-scrollbar { display: none; }
+    html[data-skin="aurora"] body.spatial-mode .spatial-orb {
+      flex: 0 0 70px; min-height: 66px; padding: 4px 2px;
+      font-size: 10px; line-height: 1.15; gap: 4px; scroll-snap-align: start;
+    }
+    html[data-skin="aurora"] body.spatial-mode .spatial-orb .orb {
+      width: 38px; height: 38px; flex: 0 0 38px;
+    }
+    html[data-skin="aurora"] body.spatial-mode .spatial-orb svg { width: 18px; height: 18px; }
     html[data-skin="aurora"] body.spatial-mode #tab-map > #spatial-soc {
       order: 4; width: 100%; grid-column: auto; grid-row: auto;
       max-height: none; overflow: visible; border-radius: 22px;
@@ -326,7 +325,7 @@ SPATIAL_CSS = """
   }
   @media (max-width: 640px) {
     html[data-skin="aurora"] body.spatial-mode #tab-map > .map-shell {
-      height: 430px !important; min-height: 430px;
+      height: 400px !important; min-height: 400px;
     }
     html[data-skin="aurora"] body.spatial-mode .spatial-soc-summary strong { font-size: 24px; }
   }
@@ -362,10 +361,6 @@ SPATIAL_BAR = """
         <button type="button" class="spatial-action" onclick="spatialReplay()">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z"/></svg>
           Replay
-        </button>
-        <button type="button" class="spatial-exit" id="spatial-exit" onclick="setViewMode('classic')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-          Vista classica
         </button>
       </div>
     </div>
@@ -435,7 +430,8 @@ function syncSpatialUi() {
   const toggle = document.getElementById('view-toggle');
   if (toggle) {
     toggle.setAttribute('aria-pressed', active ? 'true' : 'false');
-    const label = active ? 'Vista classica' : 'Vista spaziale';
+    const compact = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+    const label = active ? (compact ? 'Classica' : 'Vista classica') : (compact ? 'Spaziale' : 'Vista spaziale');
     toggle.title = active ? 'Torna alla vista classica' : 'Apri la vista spaziale';
     toggle.setAttribute('aria-label', active ? 'Torna alla vista classica' : 'Apri la vista spaziale');
     const text = toggle.querySelector('.view-toggle-label');
