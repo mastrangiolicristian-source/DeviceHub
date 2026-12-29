@@ -1584,12 +1584,23 @@ DASHBOARD_CSS = BASE_CSS + """
   /* Zoom e attribuzione restano sopra la barra telemetria. */
   .map-shell .leaflet-bottom.leaflet-right { bottom:84px; }
   /* Sul desktop la scheda mezzo occupa l'angolo in basso a destra: lo script
-     sposta qui l'attribuzione, in alto a sinistra. Testo compatto cosi' la
-     striscia non tocca i comandi della mappa (che riservano 400 px a sinistra). */
+     sposta qui attribuzione e zoom, in alto a sinistra. Testo compatto cosi'
+     la striscia non tocca i comandi della mappa (che riservano 400 px a
+     sinistra); lo zoom diventa orizzontale sotto l'attribuzione e resta
+     sopra l'elenco dispositivi. */
   .map-shell .leaflet-top.leaflet-left { top:18px; left:16px; }
   .map-shell .leaflet-top.leaflet-left .leaflet-control-attribution {
     margin:0; border-radius:10px; font-size:10px; line-height:1.35;
     padding:2px 7px; white-space:nowrap;
+  }
+  .map-shell .leaflet-top.leaflet-left .leaflet-control-zoom.leaflet-bar {
+    display:flex; margin:8px 0 0 0; border-radius:12px;
+  }
+  .map-shell .leaflet-top.leaflet-left .leaflet-control-zoom a {
+    flex:0 0 34px; width:34px; height:30px; line-height:30px;
+  }
+  .map-shell .leaflet-top.leaflet-left .leaflet-control-zoom a:first-child {
+    border-bottom:0; border-right:1px solid var(--glass-line);
   }
   /* Sfumature fluide sui bordi, sotto marker e pannelli: il centro della
      mappa resta pulito, altrimenti le tile chiare perdono contrasto. */
@@ -4909,6 +4920,9 @@ _AURORA_SHELL_RULES = """
   }
   html[data-skin="aurora"] .leaflet-control-zoom.leaflet-bar a:hover {
     background:var(--au-surface-2);
+  }
+  html[data-skin="aurora"] .map-shell .leaflet-top.leaflet-left .leaflet-control-zoom a:first-child {
+    border-right-color:var(--au-line);
   }
   /* Popup e attribuzione della mappa: superficie piena, testi e link AA. */
   html[data-skin="aurora"] .leaflet-popup-content-wrapper,

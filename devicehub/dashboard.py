@@ -1339,6 +1339,7 @@ let commandResults = [];
 let commandIndex = 0;
 let commandReturnFocus = null;
 let map = null;
+let mapZoomControl = null;
 let baseLayer = null;
 let googleMap = null;
 let googleTrafficLayer = null;
@@ -2016,20 +2017,21 @@ function addBaseLayer() {
   baseLayer = L.tileLayer(url, { attribution: attribution, maxZoom: 16 }).addTo(map);
 }
 
-// La striscia di attribuzione sta in alto a sinistra sul desktop, dove la
-// scheda mezzo non la copre; su schermo stretto resta in basso a destra,
-// sopra la barra del mezzo.
-function syncMapAttributionPosition() {
-  const control = map && map.attributionControl;
-  if (!control || !control.setPosition) return;
-  control.setPosition(mapIsNarrow() ? 'bottomright' : 'topleft');
+// Attribuzione e zoom stanno in alto a sinistra sul desktop, dove la scheda
+// mezzo non li copre; su schermo stretto restano in basso a destra, sopra la
+// barra del mezzo.
+function syncMapControlsPosition() {
+  const position = mapIsNarrow() ? 'bottomright' : 'topleft';
+  const attribution = map && map.attributionControl;
+  if (attribution && attribution.setPosition) attribution.setPosition(position);
+  if (mapZoomControl && mapZoomControl.setPosition) mapZoomControl.setPosition(position);
 }
 
 function ensureMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([42.5, 12.5], 6);
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
-  syncMapAttributionPosition();
+  mapZoomControl = L.control.zoom({ position: 'bottomright' }).addTo(map);
+  syncMapControlsPosition();
   map.on('click', function (event) {
     // Tap fuori dalla scheda: su telefono la scheda aperta si ricompatta.
     if (mapIsNarrow()) setVehicleCardCollapsed(true);
@@ -7535,7 +7537,7 @@ window.addEventListener('load', function () {
   // Cambiando fascia di larghezza la scheda torna allo stato giusto:
   // aperta sul desktop, compressa su schermo stretto.
   window.addEventListener('resize', function () {
-    syncMapAttributionPosition();
+    syncMapControlsPosition();
     const narrow = mapIsNarrow();
     if (narrow === vehicleCardNarrow) return;
     vehicleCardNarrow = narrow;

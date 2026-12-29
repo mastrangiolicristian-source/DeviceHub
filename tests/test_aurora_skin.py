@@ -181,11 +181,13 @@ def test_aurora_css_scopes_kpi_vehicle_card_missions_and_mobile_grid():
 
 
 def test_map_attribution_and_palette_hints_are_never_cut():
-    """L'attribuzione non finisce sotto la scheda mezzo e la palette mobile
-    mostra tutte le scorciatoie, compresa «Invio apri»."""
+    """Attribuzione e zoom non finiscono sotto la scheda mezzo e la palette
+    mobile mostra tutte le scorciatoie, compresa «Invio apri»."""
     assert not re.search(r"\.command-foot\s+span:nth-child\(2\)", DASHBOARD_CSS)
     assert ".command-foot { gap:6px 10px; padding:8px 12px; font-size:9.5px; flex-wrap:wrap; }" in DASHBOARD_CSS
     assert ".map-shell .leaflet-top.leaflet-left { top:18px; left:16px; }" in DASHBOARD_CSS
+    assert ".map-shell .leaflet-top.leaflet-left .leaflet-control-zoom.leaflet-bar {" in DASHBOARD_CSS
+    assert "display:flex; margin:8px 0 0 0; border-radius:12px;" in DASHBOARD_CSS
     settings = replace(
         Settings.from_env(),
         db_path="/tmp/devicehub-aurora-test.db",
@@ -193,8 +195,9 @@ def test_map_attribution_and_palette_hints_are_never_cut():
     )
     store = TelemetryStore(settings.db_path)
     page = TestClient(create_app(settings, store)).get("/").text
-    assert "function syncMapAttributionPosition()" in page
-    assert "control.setPosition(mapIsNarrow() ? 'bottomright' : 'topleft')" in page
+    assert "function syncMapControlsPosition()" in page
+    assert "mapIsNarrow() ? 'bottomright' : 'topleft'" in page
+    assert "mapZoomControl.setPosition(position)" in page
 
 
 def test_aurora_css_has_no_duplicate_dark_variants():
