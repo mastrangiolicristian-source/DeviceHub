@@ -145,21 +145,30 @@ def test_aurora_css_scopes_kpi_vehicle_card_missions_and_mobile_grid():
         'html[data-skin="aurora"] #tab-missions .mission-badge',
         'html[data-skin="aurora"] #tab-missions .mission-stop-actions button.active',
         # Giro 2: shell e pannelli di tutte le schede.
-        'html[data-skin="aurora"] .topbar,',
-        'html[data-skin="aurora"] body.dark .topbar {',
-        'html[data-skin="aurora"] .sidebar,',
-        'html[data-skin="aurora"] body.dark .sidebar {',
-        'html[data-skin="aurora"] .dock,',
+        'html[data-skin="aurora"] .topbar {',
+        'html[data-skin="aurora"] .sidebar {',
+        'html[data-skin="aurora"] .dock {',
         'html[data-skin="aurora"] .panel,',
         'html[data-skin="aurora"] .glass-panel,',
-        'html[data-skin="aurora"] tbody tr:hover,',
-        'html[data-skin="aurora"] .badge.warn,',
-        'html[data-skin="aurora"] .chip.live,',
+        'html[data-skin="aurora"] tbody tr:hover {',
+        'html[data-skin="aurora"] .badge.warn {',
+        'html[data-skin="aurora"] .chip.live {',
         'html[data-skin="aurora"] .modal-card,',
-        'html[data-skin="aurora"] .side-results,',
+        'html[data-skin="aurora"] .side-results {',
         'html[data-skin="aurora"] .sidebar > * { flex:0 0 auto; }',
         'html[data-skin="aurora"] .glass-upload-wrapper {',
         'html[data-skin="aurora"] .switch input:checked + .slider',
+        # Giro 3: finestre, palette comandi, toast, popup della mappa.
+        'html[data-skin="aurora"] .modal,',
+        'html[data-skin="aurora"] .command-palette {',
+        'html[data-skin="aurora"] .command-head input {',
+        'html[data-skin="aurora"] .command-item:hover,',
+        'html[data-skin="aurora"] .toast-item.success .toast-icon {',
+        'html[data-skin="aurora"] .leaflet-popup-content-wrapper,',
+        'html[data-skin="aurora"] .leaflet-control-attribution {',
+        'html[data-skin="aurora"] body.dark .map-shell,',
+        'html[data-skin="aurora"] body.dark #map,',
+        'html[data-skin="aurora"] body.dark .leaflet-container {',
     ):
         assert selector in AURORA_CSS
     assert _aurora_gradient("fill", "120deg") in AURORA_CSS
@@ -168,6 +177,20 @@ def test_aurora_css_scopes_kpi_vehicle_card_missions_and_mobile_grid():
     mobile = AURORA_CSS.split("@media (max-width:640px)", 1)[1]
     assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in mobile
     assert "min-height:126px" in mobile
+
+
+def test_aurora_css_has_no_duplicate_dark_variants():
+    """La veste non ripete lo stesso selettore in versione chiara e scura."""
+    section = AURORA_CSS.split('/* ===== Veste "Aurora"', 1)[1]
+    assert "body:not(.dark)" not in section
+    for block in re.findall(r"([^{}]+)\{", section):
+        cleaned = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+        selectors = [re.sub(r"\s+", " ", s.strip()) for s in cleaned.split(",")]
+        selectors = [s for s in selectors if s.startswith('html[data-skin="aurora"]')]
+        for selector in selectors:
+            if selector.startswith('html[data-skin="aurora"] body.dark '):
+                plain = 'html[data-skin="aurora"] ' + selector.split("body.dark ", 1)[1]
+                assert plain not in selectors, selector
 
 
 def test_aurora_skin_activates_only_with_query_or_saved_choice():

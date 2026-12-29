@@ -4210,18 +4210,11 @@ _AURORA_RULES = """
     backdrop-filter:none; -webkit-backdrop-filter:none;
     transition:none; text-shadow:none;
   }
-  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone] {
-    background-color:var(--au-surface);
-    background-image:none;
-    border-color:var(--au-line);
-    box-shadow:var(--au-shadow);
-  }
   html[data-skin="aurora"] .kpi.glass-card[data-tone]::after {
     content:""; position:absolute; inset:0 0 auto 0; height:3px; z-index:0; pointer-events:none;
     background:linear-gradient(90deg, var(--au-kpi-a), var(--au-kpi-b));
   }
-  html[data-skin="aurora"] .kpi.glass-card[data-tone]:hover,
-  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone]:hover {
+  html[data-skin="aurora"] .kpi.glass-card[data-tone]:hover {
     background-color:var(--au-surface);
     background-image:none;
     border-color:var(--au-kpi-b);
@@ -4254,8 +4247,7 @@ _AURORA_RULES = """
   html[data-skin="aurora"] .kpi.glass-card[data-tone] .value.skeleton-value { color:transparent !important; }
   html[data-skin="aurora"] .kpi-spark { display:block; width:100%; height:34px; margin-top:auto; overflow:visible; }
   html[data-skin="aurora"] .kpi-spark .spark-fill { fill:var(--au-kpi-a); opacity:.14; stroke:none; }
-  html[data-skin="aurora"] .kpi-spark .spark-line,
-  html[data-skin="aurora"] body.dark .kpi-spark .spark-line {
+  html[data-skin="aurora"] .kpi-spark .spark-line {
     fill:none; stroke:var(--au-kpi-line); stroke-width:2.4;
     stroke-linecap:round; stroke-linejoin:round;
     vector-effect:non-scaling-stroke; filter:none;
@@ -4268,16 +4260,14 @@ _AURORA_RULES = """
     display:block; height:100%; width:0; border-radius:inherit;
     background:var(--au-grad-vivid); box-shadow:none; transition:none;
   }
-  html[data-skin="aurora"] .kpi.glass-card[data-tone="crimson"].card-alert-active,
-  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone="crimson"].card-alert-active {
+  html[data-skin="aurora"] .kpi.glass-card[data-tone="crimson"].card-alert-active {
     animation:none;
     border-color:var(--au-bad);
     box-shadow:0 0 0 1px var(--au-bad), var(--au-shadow);
   }
 
   /* KPI secondarie senza tono: stessa superficie opaca delle card principali. */
-  html[data-skin="aurora"] .kpi.glass-card:not([data-tone]),
-  html[data-skin="aurora"] body.dark .kpi.glass-card:not([data-tone]) {
+  html[data-skin="aurora"] .kpi.glass-card:not([data-tone]) {
     background-color:var(--au-surface);
     background-image:none;
     border:1px solid var(--au-line);
@@ -4294,8 +4284,7 @@ _AURORA_RULES = """
   }
 
   /* Scheda mezzo: pannello opaco, tasselli interni distinti, accento gradiente. */
-  html[data-skin="aurora"] #vehicle-card.map-glass,
-  html[data-skin="aurora"] body.dark #vehicle-card.map-glass {
+  html[data-skin="aurora"] #vehicle-card.map-glass {
     background-color:var(--au-surface);
     background-image:none;
     border:1px solid var(--au-line);
@@ -4350,21 +4339,18 @@ _AURORA_RULES = """
   html[data-skin="aurora"] #vehicle-card .vehicle-actions button:hover {
     background:var(--au-control-hover); color:var(--au-accent); transform:none;
   }
-  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.ok,
-  html[data-skin="aurora"] body.dark #vehicle-card .vehicle-actions button.ok {
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.ok {
     background:var(--au-grad-fill); color:#FFFFFF; border-color:transparent;
     font-weight:700; box-shadow:none;
   }
   html[data-skin="aurora"] #vehicle-card .vehicle-actions button.ok:hover {
     background:var(--au-grad-fill); color:#FFFFFF; filter:none; transform:none;
   }
-  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.danger,
-  html[data-skin="aurora"] body.dark #vehicle-card .vehicle-actions button.danger {
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.danger {
     background:var(--au-pill-bg); color:var(--au-bad);
     border-color:var(--au-line); box-shadow:none;
   }
-  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.danger:hover,
-  html[data-skin="aurora"] body.dark #vehicle-card .vehicle-actions button.danger:hover {
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.danger:hover {
     background:var(--au-control-hover); color:var(--au-bad);
   }
   html[data-skin="aurora"] #vehicle-card .vehicle-mission-link {
@@ -4374,8 +4360,7 @@ _AURORA_RULES = """
   html[data-skin="aurora"] #vehicle-card .vehicle-mission span { color:var(--au-text); }
 
   /* Missioni: pannelli opachi, tasselli, capsule e stati con gradiente. */
-  html[data-skin="aurora"] #tab-missions .panel,
-  html[data-skin="aurora"] body.dark #tab-missions .panel {
+  html[data-skin="aurora"] #tab-missions .panel {
     background-color:var(--au-surface);
     background-image:none;
     border:1px solid var(--au-line);
@@ -4384,8 +4369,7 @@ _AURORA_RULES = """
     backdrop-filter:none; -webkit-backdrop-filter:none;
     color:var(--au-text);
   }
-  html[data-skin="aurora"] #tab-missions .panel:hover,
-  html[data-skin="aurora"] body.dark #tab-missions .panel:hover {
+  html[data-skin="aurora"] #tab-missions .panel:hover {
     background-color:var(--au-surface);
     background-image:none;
     border-color:var(--au-line);
@@ -4467,40 +4451,27 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] button:hover {
     background:var(--au-control-hover); color:var(--au-text); transform:none;
   }
-  html[data-skin="aurora"] body.dark button {
-    border-color:var(--au-line); box-shadow:none;
-  }
-  html[data-skin="aurora"] body.dark button:hover { background:var(--au-control-hover); }
   html[data-skin="aurora"] button.ok,
-  html[data-skin="aurora"] button.ok:hover,
-  html[data-skin="aurora"] body.dark button.ok,
-  html[data-skin="aurora"] body.dark button.ok:hover {
+  html[data-skin="aurora"] button.ok:hover {
     background:var(--au-grad-fill); color:#FFFFFF; border-color:transparent;
     box-shadow:none; font-weight:700; transform:none;
   }
-  html[data-skin="aurora"] button.danger,
-  html[data-skin="aurora"] body.dark button.danger {
+  html[data-skin="aurora"] button.danger {
     background:var(--au-pill-bg); color:var(--au-bad);
     border-color:var(--au-line); box-shadow:none;
   }
-  html[data-skin="aurora"] button.danger:hover,
-  html[data-skin="aurora"] body.dark button.danger:hover {
+  html[data-skin="aurora"] button.danger:hover {
     background:var(--au-control-hover); color:var(--au-bad); transform:none;
   }
   html[data-skin="aurora"] input,
   html[data-skin="aurora"] select,
-  html[data-skin="aurora"] textarea,
-  html[data-skin="aurora"] body.dark input,
-  html[data-skin="aurora"] body.dark select,
-  html[data-skin="aurora"] body.dark textarea {
+  html[data-skin="aurora"] textarea {
     background:var(--au-field); color:var(--au-text);
     border:1px solid var(--au-field-line); box-shadow:none;
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
   html[data-skin="aurora"] input::placeholder,
-  html[data-skin="aurora"] textarea::placeholder,
-  html[data-skin="aurora"] body.dark input::placeholder,
-  html[data-skin="aurora"] body.dark textarea::placeholder {
+  html[data-skin="aurora"] textarea::placeholder {
     color:var(--au-muted); opacity:1;
   }
   html[data-skin="aurora"] input:focus,
@@ -4527,17 +4498,14 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] .gps-marker:hover { transform:none; }
 
   /* Topbar: barra piena con lo stesso bordo delle card. */
-  html[data-skin="aurora"] .topbar,
-  html[data-skin="aurora"] body:not(.dark) .topbar,
-  html[data-skin="aurora"] body.dark .topbar {
+  html[data-skin="aurora"] .topbar {
     background-color:var(--au-surface);
     background-image:none;
     border:1px solid var(--au-line);
     box-shadow:var(--au-shadow);
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  html[data-skin="aurora"] .brand-mark,
-  html[data-skin="aurora"] body.dark .brand-mark {
+  html[data-skin="aurora"] .brand-mark {
     background:var(--au-grad-fill); box-shadow:none;
   }
   html[data-skin="aurora"] .brand-mark.has-logo {
@@ -4549,13 +4517,11 @@ _AURORA_SHELL_RULES = """
     border:1px solid var(--au-accent-line);
   }
   html[data-skin="aurora"] .brand-build,
-  html[data-skin="aurora"] .brand-badge,
-  html[data-skin="aurora"] body.dark .brand-badge {
+  html[data-skin="aurora"] .brand-badge {
     border:1px solid var(--au-line); color:var(--au-muted);
   }
   html[data-skin="aurora"] .brand-commit { color:var(--au-accent); }
-  html[data-skin="aurora"] .topbar .status-pill,
-  html[data-skin="aurora"] body.dark .topbar .status-pill {
+  html[data-skin="aurora"] .topbar .status-pill {
     background:var(--au-surface-2); border:1px solid var(--au-line);
     box-shadow:none; transition:none;
   }
@@ -4564,35 +4530,28 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] .topbar .status-indicator.ok::after { background:var(--au-ok); box-shadow:none; }
   html[data-skin="aurora"] .topbar .status-indicator.warn::after { background:var(--au-warn); box-shadow:none; }
   html[data-skin="aurora"] .topbar .status-indicator.bad::after { background:var(--au-bad); box-shadow:none; }
-  html[data-skin="aurora"] .topbar button,
-  html[data-skin="aurora"] body.dark .topbar button {
+  html[data-skin="aurora"] .topbar button {
     background:var(--au-control); background-image:none; color:var(--au-text);
     border:1px solid var(--au-line); box-shadow:none;
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  html[data-skin="aurora"] .topbar button:hover,
-  html[data-skin="aurora"] body.dark .topbar button:hover {
+  html[data-skin="aurora"] .topbar button:hover {
     background:var(--au-control-hover); background-image:none;
     color:var(--au-text); transform:none;
   }
   html[data-skin="aurora"] .topbar button.ok,
-  html[data-skin="aurora"] .topbar button.ok:hover,
-  html[data-skin="aurora"] body.dark .topbar button.ok,
-  html[data-skin="aurora"] body.dark .topbar button.ok:hover {
+  html[data-skin="aurora"] .topbar button.ok:hover {
     background:var(--au-grad-fill); color:#FFFFFF;
     border-color:transparent; box-shadow:none;
   }
-  html[data-skin="aurora"] .topbar button.danger,
-  html[data-skin="aurora"] body.dark .topbar button.danger {
+  html[data-skin="aurora"] .topbar button.danger {
     background:var(--au-pill-bg); color:var(--au-bad);
     border-color:var(--au-line); box-shadow:none;
   }
-  html[data-skin="aurora"] .topbar button.danger:hover,
-  html[data-skin="aurora"] body.dark .topbar button.danger:hover {
+  html[data-skin="aurora"] .topbar button.danger:hover {
     background:var(--au-control-hover); color:var(--au-bad);
   }
-  html[data-skin="aurora"] .theme-toggle,
-  html[data-skin="aurora"] body.dark .theme-toggle {
+  html[data-skin="aurora"] .theme-toggle {
     background:var(--au-control); border-color:var(--au-line);
   }
   html[data-skin="aurora"] .tools-menu {
@@ -4601,16 +4560,13 @@ _AURORA_SHELL_RULES = """
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
   @media (max-width:1180px) {
-    html[data-skin="aurora"] .topbar .status-pill,
-    html[data-skin="aurora"] body.dark .topbar .status-pill {
+    html[data-skin="aurora"] .topbar .status-pill {
       background:transparent; border-color:transparent; box-shadow:none;
     }
   }
 
   /* Sidebar: pannello pieno, voci piatte, accento viola sulla voce attiva. */
-  html[data-skin="aurora"] .sidebar,
-  html[data-skin="aurora"] body:not(.dark) .sidebar,
-  html[data-skin="aurora"] body.dark .sidebar {
+  html[data-skin="aurora"] .sidebar {
     background-color:var(--au-surface);
     background-image:none;
     border-color:var(--au-line);
@@ -4642,7 +4598,6 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] body.dark .side-group-title { color:var(--au-muted); }
   html[data-skin="aurora"] .sidebar .side-nav button,
   html[data-skin="aurora"] .sidebar .side-status,
-  html[data-skin="aurora"] body:not(.dark) .sidebar .side-nav button,
   html[data-skin="aurora"] body.dark .side-nav button,
   html[data-skin="aurora"] body.dark .side-status {
     background:transparent; border:1px solid transparent; box-shadow:none;
@@ -4650,14 +4605,11 @@ _AURORA_SHELL_RULES = """
     backdrop-filter:none; -webkit-backdrop-filter:none; transform:none;
   }
   html[data-skin="aurora"] .sidebar .side-nav button:hover,
-  html[data-skin="aurora"] body:not(.dark) .sidebar .side-nav button:hover,
   html[data-skin="aurora"] body.dark .side-nav button:hover {
     background:var(--au-control); border-color:var(--au-line);
     color:var(--au-text); transform:none;
   }
-  html[data-skin="aurora"] .sidebar .side-nav button.active,
-  html[data-skin="aurora"] body:not(.dark) .sidebar .side-nav button.active,
-  html[data-skin="aurora"] body.dark .sidebar .side-nav button.active {
+  html[data-skin="aurora"] .sidebar .side-nav button.active {
     background:var(--au-accent-soft);
     border-color:var(--au-accent-line);
     color:var(--au-accent);
@@ -4671,8 +4623,7 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] body.dark .side-close {
     background:transparent; border:0; box-shadow:none; color:var(--au-muted);
   }
-  html[data-skin="aurora"] .side-results,
-  html[data-skin="aurora"] body.dark .side-results {
+  html[data-skin="aurora"] .side-results {
     background:var(--au-surface); border:1px solid var(--au-line);
     box-shadow:var(--au-shadow-lift);
     backdrop-filter:none; -webkit-backdrop-filter:none;
@@ -4699,24 +4650,20 @@ _AURORA_SHELL_RULES = """
   }
 
   /* Dock inferiore: stessa superficie piena della topbar. */
-  html[data-skin="aurora"] .dock,
-  html[data-skin="aurora"] body.dark .dock {
+  html[data-skin="aurora"] .dock {
     background-color:var(--au-surface); background-image:none;
     border:1px solid var(--au-line); box-shadow:var(--au-shadow-lift);
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  html[data-skin="aurora"] .dock button,
-  html[data-skin="aurora"] body.dark .dock button {
+  html[data-skin="aurora"] .dock button {
     background:transparent; border-color:transparent; box-shadow:none;
     color:var(--au-muted);
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  html[data-skin="aurora"] .dock button:hover,
-  html[data-skin="aurora"] body.dark .dock button:hover {
+  html[data-skin="aurora"] .dock button:hover {
     background:var(--au-control); color:var(--au-text); transform:none;
   }
-  html[data-skin="aurora"] .dock button.active,
-  html[data-skin="aurora"] body.dark .dock button.active {
+  html[data-skin="aurora"] .dock button.active {
     background:var(--au-accent-soft); color:var(--au-accent);
     border-color:var(--au-accent-line); box-shadow:none;
   }
@@ -4761,8 +4708,7 @@ _AURORA_SHELL_RULES = """
     border-color:var(--au-bad);
     box-shadow:0 0 0 1px var(--au-bad), var(--au-shadow);
   }
-  html[data-skin="aurora"] .kpi.card-alert-active .label,
-  html[data-skin="aurora"] body.dark .kpi.card-alert-active .label { color:var(--au-bad); }
+  html[data-skin="aurora"] .kpi.card-alert-active .label { color:var(--au-bad); }
   html[data-skin="aurora"] .dash-live {
     background:var(--au-surface); border:1px solid var(--au-line);
     box-shadow:var(--au-shadow); color:var(--au-muted);
@@ -4771,8 +4717,7 @@ _AURORA_SHELL_RULES = """
   /* Tabelle: righe leggibili, nessun velo di vetro. */
   html[data-skin="aurora"] table th { color:var(--au-muted); border-bottom-color:var(--au-line); }
   html[data-skin="aurora"] table td { border-bottom-color:var(--au-line-soft); }
-  html[data-skin="aurora"] tbody tr:hover,
-  html[data-skin="aurora"] body.dark tbody tr:hover { background:var(--au-accent-soft); }
+  html[data-skin="aurora"] tbody tr:hover { background:var(--au-accent-soft); }
   html[data-skin="aurora"] .panel table,
   html[data-skin="aurora"] .card table,
   html[data-skin="aurora"] .tab table {
@@ -4786,43 +4731,31 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] .badge,
   html[data-skin="aurora"] .badge.off,
   html[data-skin="aurora"] .badge.pending,
-  html[data-skin="aurora"] .badge.offline,
-  html[data-skin="aurora"] body.dark .badge.off,
-  html[data-skin="aurora"] body.dark .badge.pending,
-  html[data-skin="aurora"] body.dark .badge.offline {
+  html[data-skin="aurora"] .badge.offline {
     background:var(--au-pill-bg); color:var(--au-pill-text);
     border:1px solid var(--au-line); box-shadow:none;
   }
   html[data-skin="aurora"] .badge.on,
   html[data-skin="aurora"] .badge.ok,
-  html[data-skin="aurora"] .badge.active,
-  html[data-skin="aurora"] body.dark .badge.on,
-  html[data-skin="aurora"] body.dark .badge.ok,
-  html[data-skin="aurora"] body.dark .badge.active {
+  html[data-skin="aurora"] .badge.active {
     background:var(--au-surface-2); color:var(--au-ok);
     border:1px solid var(--au-line); box-shadow:none;
   }
-  html[data-skin="aurora"] .badge.warn,
-  html[data-skin="aurora"] body.dark .badge.warn {
+  html[data-skin="aurora"] .badge.warn {
     background:var(--au-surface-2); color:var(--au-warn);
     border:1px solid var(--au-line); box-shadow:none;
   }
-  html[data-skin="aurora"] .badge.bad,
-  html[data-skin="aurora"] body.dark .badge.bad {
+  html[data-skin="aurora"] .badge.bad {
     background:var(--au-surface-2); color:var(--au-bad);
     border:1px solid var(--au-line); box-shadow:none;
   }
-  html[data-skin="aurora"] .chip,
-  html[data-skin="aurora"] body.dark .chip {
+  html[data-skin="aurora"] .chip {
     background:var(--au-surface-2); border:1px solid var(--au-line);
     color:var(--au-muted);
   }
-  html[data-skin="aurora"] .chip.live,
-  html[data-skin="aurora"] body.dark .chip.live { color:var(--au-ok); border-color:var(--au-line); }
-  html[data-skin="aurora"] .chip.partial,
-  html[data-skin="aurora"] body.dark .chip.partial { color:var(--au-warn); border-color:var(--au-line); }
-  html[data-skin="aurora"] .chip.hardware,
-  html[data-skin="aurora"] body.dark .chip.hardware {
+  html[data-skin="aurora"] .chip.live { color:var(--au-ok); border-color:var(--au-line); }
+  html[data-skin="aurora"] .chip.partial { color:var(--au-warn); border-color:var(--au-line); }
+  html[data-skin="aurora"] .chip.hardware {
     color:var(--au-accent); border-color:var(--au-accent-line);
   }
   html[data-skin="aurora"] .chip.planned { opacity:1; }
@@ -4830,20 +4763,13 @@ _AURORA_SHELL_RULES = """
     background:var(--au-pill-bg); color:var(--au-pill-text);
     border:1px solid var(--au-line);
   }
-  html[data-skin="aurora"] .status-pill.moving,
-  html[data-skin="aurora"] body.dark .status-pill.moving { color:var(--au-ok); }
-  html[data-skin="aurora"] .status-pill.stopped,
-  html[data-skin="aurora"] body.dark .status-pill.stopped { color:var(--au-warn); }
-  html[data-skin="aurora"] .status-pill.alarm,
-  html[data-skin="aurora"] body.dark .status-pill.alarm { color:var(--au-bad); }
-  html[data-skin="aurora"] .status-pill.offline,
-  html[data-skin="aurora"] body.dark .status-pill.offline { color:var(--au-muted); }
-  html[data-skin="aurora"] .status-text.moving,
-  html[data-skin="aurora"] body.dark .status-text.moving { color:var(--au-ok); }
-  html[data-skin="aurora"] .status-text.stopped,
-  html[data-skin="aurora"] body.dark .status-text.stopped { color:var(--au-warn); }
-  html[data-skin="aurora"] .status-text.alarm,
-  html[data-skin="aurora"] body.dark .status-text.alarm { color:var(--au-bad); }
+  html[data-skin="aurora"] .status-pill.moving { color:var(--au-ok); }
+  html[data-skin="aurora"] .status-pill.stopped { color:var(--au-warn); }
+  html[data-skin="aurora"] .status-pill.alarm { color:var(--au-bad); }
+  html[data-skin="aurora"] .status-pill.offline { color:var(--au-muted); }
+  html[data-skin="aurora"] .status-text.moving { color:var(--au-ok); }
+  html[data-skin="aurora"] .status-text.stopped { color:var(--au-warn); }
+  html[data-skin="aurora"] .status-text.alarm { color:var(--au-bad); }
   html[data-skin="aurora"] .status-text.offline { color:var(--au-muted); }
   html[data-skin="aurora"] .glass-pill,
   html[data-skin="aurora"] .playback-speed,
@@ -4871,12 +4797,7 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] .playback-dates button.active,
   html[data-skin="aurora"] .soc-chip.active,
   html[data-skin="aurora"] .soc-filters .soc-chip.active,
-  html[data-skin="aurora"] body.dark .glass-pill > button.active,
-  html[data-skin="aurora"] body.dark .glass-pill > button[aria-pressed="true"],
-  html[data-skin="aurora"] body.dark .playback-speed button.active,
-  html[data-skin="aurora"] body.dark .playback-dates button.active,
-  html[data-skin="aurora"] body.dark .playback-dates button.active:hover,
-  html[data-skin="aurora"] body.dark .soc-filters .soc-chip.active {
+  html[data-skin="aurora"] body.dark .playback-dates button.active:hover {
     background:var(--au-accent-soft); background-image:none;
     color:var(--au-accent); border-color:var(--au-accent-line);
     box-shadow:none;
@@ -4884,14 +4805,10 @@ _AURORA_SHELL_RULES = """
 
   /* Finestre, palette comandi, avvisi e HUD: superfici piene. */
   html[data-skin="aurora"] .modal-card,
-  html[data-skin="aurora"] body.dark .modal-card,
   html[data-skin="aurora"] .command-card,
-  html[data-skin="aurora"] body.dark .command-card,
   html[data-skin="aurora"] .playback-panel,
   html[data-skin="aurora"] .toast-item,
-  html[data-skin="aurora"] body.dark .toast-item,
-  html[data-skin="aurora"] .emergency-hud,
-  html[data-skin="aurora"] body.dark .emergency-hud {
+  html[data-skin="aurora"] .emergency-hud {
     background:var(--au-surface); background-image:none;
     border:1px solid var(--au-line); color:var(--au-text);
     box-shadow:var(--au-shadow-lift);
@@ -4899,6 +4816,58 @@ _AURORA_SHELL_RULES = """
   }
   html[data-skin="aurora"] .command-kbd {
     background:var(--au-control); border:1px solid var(--au-line); color:var(--au-muted);
+  }
+  /* Veli di finestre e palette: scuri, senza sfocatura. */
+  html[data-skin="aurora"] .modal,
+  html[data-skin="aurora"] .command-palette {
+    background:rgba(11,13,18,.48);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  /* Palette comandi: campo senza bordo, righe piatte, accento su hover. */
+  html[data-skin="aurora"] .command-head { border-bottom-color:var(--au-line); }
+  html[data-skin="aurora"] .command-foot { border-top-color:var(--au-line); }
+  html[data-skin="aurora"] .command-head input {
+    background:transparent; color:var(--au-text);
+    border:0; border-radius:0; box-shadow:none; padding:2px 0;
+  }
+  html[data-skin="aurora"] .command-head input::placeholder { color:var(--au-muted); opacity:1; }
+  html[data-skin="aurora"] .command-close {
+    background:var(--au-control); color:var(--au-muted);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .command-close:hover {
+    background:var(--au-control-hover); color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] .command-item {
+    background:transparent; color:var(--au-text);
+    border:0; box-shadow:none; transform:none;
+  }
+  html[data-skin="aurora"] .command-item:hover,
+  html[data-skin="aurora"] .command-item.active {
+    background:var(--au-accent-soft);
+    box-shadow:inset 0 0 0 1px var(--au-accent-line);
+    transform:none;
+  }
+  html[data-skin="aurora"] .command-main small,
+  html[data-skin="aurora"] .command-state,
+  html[data-skin="aurora"] .command-empty,
+  html[data-skin="aurora"] .command-foot,
+  html[data-skin="aurora"] .command-count { color:var(--au-muted); }
+  html[data-skin="aurora"] .command-state.moving { color:var(--au-ok); }
+  html[data-skin="aurora"] .command-state.alarm { color:var(--au-bad); }
+  html[data-skin="aurora"] .command-hit { color:var(--au-accent); }
+  html[data-skin="aurora"] .command-foot kbd {
+    background:var(--au-control); border:1px solid var(--au-line); color:var(--au-muted);
+  }
+  /* Toast: icone piatte su tinta neutra, stato nel colore del simbolo. */
+  html[data-skin="aurora"] .toast-item .toast-icon {
+    background:var(--au-surface-2); color:var(--au-accent);
+  }
+  html[data-skin="aurora"] .toast-item.success .toast-icon {
+    background:var(--au-surface-2); color:var(--au-ok);
+  }
+  html[data-skin="aurora"] .toast-item.error .toast-icon {
+    background:var(--au-surface-2); color:var(--au-bad);
   }
   html[data-skin="aurora"] .glass-upload-wrapper {
     background-color:var(--au-surface-2); background-image:none;
@@ -4930,14 +4899,32 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] .leaflet-control-zoom.leaflet-bar a:hover {
     background:var(--au-surface-2);
   }
-  html[data-skin="aurora"] .map-glass,
-  html[data-skin="aurora"] body.dark .map-glass {
+  /* Popup e attribuzione della mappa: superficie piena, testi e link AA. */
+  html[data-skin="aurora"] .leaflet-popup-content-wrapper,
+  html[data-skin="aurora"] .leaflet-popup-tip {
+    background:var(--au-surface); color:var(--au-text);
+    border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow-lift);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .leaflet-popup-content { color:var(--au-text); }
+  html[data-skin="aurora"] .leaflet-popup-content a { color:var(--au-accent); }
+  html[data-skin="aurora"] .leaflet-container a.leaflet-popup-close-button { color:var(--au-muted); }
+  html[data-skin="aurora"] .leaflet-container a.leaflet-popup-close-button:hover { color:var(--au-text); }
+  html[data-skin="aurora"] .leaflet-control-attribution {
+    background:var(--au-surface); color:var(--au-muted);
+    border:1px solid var(--au-line);
+  }
+  html[data-skin="aurora"] .leaflet-control-attribution a { color:var(--au-accent); }
+  html[data-skin="aurora"] body.dark .map-shell,
+  html[data-skin="aurora"] body.dark #map,
+  html[data-skin="aurora"] body.dark .leaflet-container { background:var(--au-bg); }
+  html[data-skin="aurora"] .map-glass {
     background-color:var(--au-surface); background-image:none;
     border:1px solid var(--au-line); box-shadow:var(--au-shadow);
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  html[data-skin="aurora"] .map-glass:hover,
-  html[data-skin="aurora"] body.dark .map-glass:hover {
+  html[data-skin="aurora"] .map-glass:hover {
     background-color:var(--au-surface); background-image:none;
     border-color:var(--au-line); box-shadow:var(--au-shadow-lift);
   }
@@ -4949,8 +4936,7 @@ _AURORA_SHELL_RULES = """
   html[data-skin="aurora"] .device-sidebar .device-item.selected {
     background:var(--au-accent-soft); border-color:var(--au-accent-line);
   }
-  html[data-skin="aurora"] .map-controls button,
-  html[data-skin="aurora"] body.dark .map-controls button {
+  html[data-skin="aurora"] .map-controls button {
     background:var(--au-control); color:var(--au-text);
     border:1px solid var(--au-line); box-shadow:none;
   }
