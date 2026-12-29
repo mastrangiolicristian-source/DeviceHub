@@ -263,4 +263,3 @@ def render_privacy_page(config: PublicSiteConfig, *, draft: bool) -> str:
         body=body,
         draft=draft,
     )
-
