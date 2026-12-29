@@ -18,6 +18,10 @@ from devicehub.config import Settings
 from devicehub.store import TelemetryStore
 from devicehub.version import __version__
 
+# Versione di prova del canale: sempre piu' recente di quella installata,
+# cosi' il test resta valido a ogni aumento di versione della piattaforma.
+TEST_RELEASE = f"{int(__version__.split('.')[0]) + 1}.0.0"
+
 
 def test_backup_files_are_private(tmp_path):
     install = tmp_path / "install"
@@ -45,7 +49,7 @@ def package_zip(path: Path, version: str) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(tmp_path, version="1.8.0", checksum=None):
+def build(tmp_path, version=TEST_RELEASE, checksum=None):
     install = tmp_path / "install"
     (install / "devicehub").mkdir(parents=True)
     (install / "devicehub" / "version.py").write_text('__version__ = "1.0.0"\n')
@@ -98,17 +102,17 @@ def test_check_and_apply_update(tmp_path):
     checked = client.post("/updates/check")
     assert checked.status_code == 200
     assert checked.json()["available"] is True
-    assert checked.json()["latest"] == "1.8.0"
+    assert checked.json()["latest"] == TEST_RELEASE
     assert "Rilascio di prova" in checked.json()["notes"]
     assert store.admin_actions()[0]["action"] == "update_check"
 
     applied = client.post("/updates/apply", json={"restart": False})
     assert applied.status_code == 200
     payload = applied.json()
-    assert payload["version"] == "1.8.0"
+    assert payload["version"] == TEST_RELEASE
     assert payload["restart"] is False
     assert payload["installed"] >= 3
-    assert (install / "devicehub" / "version.py").read_text() == '__version__ = "1.8.0"\n'
+    assert (install / "devicehub" / "version.py").read_text() == f'__version__ = "{TEST_RELEASE}"\n'
     assert (install / "devicehub" / "nuovo.py").read_text() == "NUOVO = True\n"
     assert (install / ".env").read_text() == "SEGRETO=1\n"
     assert store.admin_actions()[0]["action"] == "update_apply"
