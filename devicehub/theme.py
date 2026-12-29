@@ -4103,7 +4103,407 @@ MISSIONS_CSS = """
   }
 """
 
-DASHBOARD_CSS += LIQUID_GLASS_CSS + DASHBOARD_REDESIGN_CSS + MISSIONS_CSS
+# ===== Veste "Aurora" (prototipo 2027, dietro data-skin="aurora") =====
+# Notte su base scura opaca e Giorno speculare su base bianca. I gradienti
+# viola/magenta/rosa stanno solo su indicatori e stati: ogni fermata usata
+# sotto testo bianco resta sopra WCAG AA (4,5:1). Palette e gradienti sono
+# dati Python, cosi' i test di contrasto leggono gli stessi valori del CSS.
+AURORA_PALETTE = {
+    "day": {
+        "bg": "#FFFFFF", "surface": "#FFFFFF", "surface_2": "#F5F7FB", "field": "#FFFFFF",
+        "text": "#101322", "muted": "#5B6472",
+        "line": "#D9DFEA", "line_soft": "#E2E7EF", "field_line": "#7D8798",
+        "accent": "#6D28D9", "accent_2": "#9333EA", "accent_ink": "#FFFFFF",
+        "accent_soft": "rgba(109,40,217,.10)", "accent_line": "rgba(109,40,217,.35)",
+        "ok": "#0F7A4E", "warn": "#9A4A00", "bad": "#B91C1C",
+        "pill_bg": "#EEF1F6", "pill_text": "#4A5361",
+        "track": "#E4E8F0", "chip_bg": "#F1F3F8", "chip_text": "#4A5361",
+        "control": "#F1F3F8", "control_hover": "#E6EAF2",
+        "shadow": "0 10px 24px rgba(16,24,40,.07)", "shadow_lift": "0 14px 30px rgba(16,24,40,.10)",
+    },
+    "night": {
+        "bg": "#0B0D12", "surface": "#151820", "surface_2": "#1C2029", "field": "#0F1218",
+        "text": "#F5F6FA", "muted": "#A6ADBD",
+        "line": "rgba(255,255,255,.10)", "line_soft": "rgba(255,255,255,.07)", "field_line": "#667089",
+        "accent": "#C084FC", "accent_2": "#D8B4FE", "accent_ink": "#1B0B2E",
+        "accent_soft": "rgba(192,132,252,.12)", "accent_line": "rgba(192,132,252,.36)",
+        "ok": "#4ADE80", "warn": "#FBBF24", "bad": "#FDA4AF",
+        "pill_bg": "#232833", "pill_text": "#C7CEDD",
+        "track": "#2A303C", "chip_bg": "#1F2430", "chip_text": "#C7CEDD",
+        "control": "#1F2430", "control_hover": "#272D3A",
+        "shadow": "0 18px 40px rgba(0,0,0,.45)", "shadow_lift": "0 22px 46px rgba(0,0,0,.55)",
+    },
+}
+# Gradienti: "fill" e "in_progress" stanno sotto testo bianco (fermate >= 4,5:1
+# con il bianco); "vivid" e' solo per barre, anelli e pallini senza testo.
+AURORA_GRADIENTS = {
+    "fill": ["#4338CA", "#7C3AED", "#A21CAF", "#C026D3"],
+    "in_progress": ["#A21CAF", "#BE185D"],
+    "vivid": ["#7C3AED", "#C026D3", "#FF4F87"],
+}
+AURORA_TONES = {
+    "emerald": {"a": "#4338CA", "b": "#7C3AED", "night_line": "#7C3AED", "day_line": "#4338CA"},
+    "teal": {"a": "#4F46E5", "b": "#7C3AED", "night_line": "#7C3AED", "day_line": "#4F46E5"},
+    "coral": {"a": "#9333EA", "b": "#C026D3", "night_line": "#C026D3", "day_line": "#9333EA"},
+    "amber": {"a": "#A21CAF", "b": "#C026D3", "night_line": "#C026D3", "day_line": "#A21CAF"},
+    "lime": {"a": "#6D28D9", "b": "#9333EA", "night_line": "#9333EA", "day_line": "#6D28D9"},
+    "rose": {"a": "#BE185D", "b": "#DB2777", "night_line": "#DB2777", "day_line": "#BE185D"},
+    "crimson": {"a": "#9F1239", "b": "#BE185D", "night_line": "#FB7185", "day_line": "#9F1239"},
+}
+_AURORA_VAR = {
+    "bg": "--au-bg", "surface": "--au-surface", "surface_2": "--au-surface-2", "field": "--au-field",
+    "text": "--au-text", "muted": "--au-muted", "line": "--au-line", "line_soft": "--au-line-soft",
+    "field_line": "--au-field-line", "accent": "--au-accent", "accent_2": "--au-accent-2",
+    "accent_ink": "--au-accent-ink", "accent_soft": "--au-accent-soft", "accent_line": "--au-accent-line",
+    "ok": "--au-ok", "warn": "--au-warn", "bad": "--au-bad",
+    "pill_bg": "--au-pill-bg", "pill_text": "--au-pill-text", "track": "--au-track",
+    "chip_bg": "--au-chip-bg", "chip_text": "--au-chip-text", "control": "--au-control",
+    "control_hover": "--au-control-hover", "shadow": "--au-shadow", "shadow_lift": "--au-shadow-lift",
+}
+
+
+def _aurora_gradient(name: str, angle: str) -> str:
+    stops = AURORA_GRADIENTS[name]
+    step = 100 / (len(stops) - 1)
+    positions = ", ".join(
+        f"{color} {round(index * step)}%" for index, color in enumerate(stops)
+    )
+    return f"linear-gradient({angle}, {positions})"
+
+
+def _aurora_vars(mode: str) -> str:
+    return "".join(
+        f"{_AURORA_VAR[key]}:{value};" for key, value in AURORA_PALETTE[mode].items()
+    )
+
+
+def _aurora_shared_tokens(mode: str) -> str:
+    """Token storici dell'app rimappati sui colori Aurora."""
+    p = AURORA_PALETTE[mode]
+    return (
+        f"--text:{p['text']};--muted:{p['muted']};--line:{p['line']};--glass-line:{p['line']};"
+        f"--surface:{p['surface']};--surface-solid:{p['surface']};"
+        f"--surface-flat:{p['surface_2']};--surface-flat-hover:{p['chip_bg']};"
+        f"--field:{p['field']};--field-line:{p['field_line']};"
+        f"--control:{p['control']};--control-hover:{p['control_hover']};"
+        f"--accent:{p['accent']};--accent-2:{p['accent_2']};--accent-ink:{p['accent_ink']};"
+        f"--accent-soft:{p['accent_soft']};--accent-line:{p['accent_line']};"
+        f"--ok:{p['ok']};--warn:{p['warn']};--bad:{p['bad']};"
+    )
+
+
+_AURORA_RULES = """
+  /* Card KPI: superficie opaca, numero grande, gradiente su icona, grafico e barra. */
+  html[data-skin="aurora"] .kpi.glass-card[data-tone] {
+    position:relative; isolation:isolate; overflow:hidden;
+    display:flex; flex-direction:column; min-height:172px;
+    padding:18px 20px 16px; border-radius:24px;
+    color:var(--au-text);
+    background-color:var(--au-surface);
+    background-image:none;
+    border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    transition:none; text-shadow:none;
+  }
+  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone] {
+    background-color:var(--au-surface);
+    background-image:none;
+    border-color:var(--au-line);
+    box-shadow:var(--au-shadow);
+  }
+  html[data-skin="aurora"] .kpi.glass-card[data-tone]::after {
+    content:""; position:absolute; inset:0 0 auto 0; height:3px; z-index:0; pointer-events:none;
+    background:linear-gradient(90deg, var(--au-kpi-a), var(--au-kpi-b));
+  }
+  html[data-skin="aurora"] .kpi.glass-card[data-tone]:hover,
+  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone]:hover {
+    background-color:var(--au-surface);
+    background-image:none;
+    border-color:var(--au-kpi-b);
+    transform:none; filter:none;
+    box-shadow:var(--au-shadow);
+  }
+  html[data-skin="aurora"] .kpi-head { margin-bottom:10px; }
+  html[data-skin="aurora"] .kpi-icon {
+    width:34px; height:34px; flex:0 0 34px; border-radius:12px;
+    display:grid; place-items:center; color:#FFFFFF;
+    background:linear-gradient(135deg, var(--au-kpi-a), var(--au-kpi-b));
+    border:1px solid rgba(255,255,255,.18);
+    box-shadow:none;
+  }
+  html[data-skin="aurora"] .kpi-icon svg { width:18px; height:18px; display:block; }
+  html[data-skin="aurora"] .kpi-tag {
+    padding:4px 9px; border-radius:999px; white-space:nowrap;
+    background:var(--au-chip-bg); border:1px solid var(--au-line);
+    color:var(--au-chip-text); font-size:9.5px; font-weight:800;
+    letter-spacing:.07em; text-transform:uppercase;
+  }
+  html[data-skin="aurora"] .kpi.glass-card[data-tone] .label {
+    color:var(--au-muted) !important; font-size:10.5px; font-weight:700;
+    letter-spacing:.08em;
+  }
+  html[data-skin="aurora"] .kpi.glass-card[data-tone] .value {
+    color:var(--au-text) !important; font-size:46px; line-height:1; font-weight:800;
+    letter-spacing:-.045em; margin:2px 0 10px; text-shadow:none;
+  }
+  html[data-skin="aurora"] .kpi.glass-card[data-tone] .value.skeleton-value { color:transparent !important; }
+  html[data-skin="aurora"] .kpi-spark { display:block; width:100%; height:34px; margin-top:auto; overflow:visible; }
+  html[data-skin="aurora"] .kpi-spark .spark-fill { fill:var(--au-kpi-a); opacity:.14; stroke:none; }
+  html[data-skin="aurora"] .kpi-spark .spark-line,
+  html[data-skin="aurora"] body.dark .kpi-spark .spark-line {
+    fill:none; stroke:var(--au-kpi-line); stroke-width:2.4;
+    stroke-linecap:round; stroke-linejoin:round;
+    vector-effect:non-scaling-stroke; filter:none;
+  }
+  html[data-skin="aurora"] .kpi-meter {
+    height:6px; margin-top:9px; border-radius:999px; overflow:hidden;
+    background:var(--au-track); box-shadow:none;
+  }
+  html[data-skin="aurora"] .kpi-meter-fill {
+    display:block; height:100%; width:0; border-radius:inherit;
+    background:var(--au-grad-vivid); box-shadow:none; transition:none;
+  }
+  html[data-skin="aurora"] .kpi.glass-card[data-tone="crimson"].card-alert-active,
+  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone="crimson"].card-alert-active {
+    animation:none;
+    border-color:var(--au-bad);
+    box-shadow:0 0 0 1px var(--au-bad), var(--au-shadow);
+  }
+
+  /* KPI secondarie senza tono: stessa superficie opaca delle card principali. */
+  html[data-skin="aurora"] .kpi.glass-card:not([data-tone]),
+  html[data-skin="aurora"] body.dark .kpi.glass-card:not([data-tone]) {
+    background-color:var(--au-surface);
+    background-image:none;
+    border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    color:var(--au-text);
+  }
+  html[data-skin="aurora"] .kpi.glass-card:not([data-tone]) .label { color:var(--au-muted); }
+  html[data-skin="aurora"] .kpi.glass-card:not([data-tone]) .value { color:var(--au-text); }
+  html[data-skin="aurora"] .kpi.glass-card:not([data-tone]):hover {
+    background-color:var(--au-surface);
+    background-image:none;
+    box-shadow:var(--au-shadow);
+  }
+
+  /* Scheda mezzo: pannello opaco, tasselli interni distinti, accento gradiente. */
+  html[data-skin="aurora"] #vehicle-card.map-glass,
+  html[data-skin="aurora"] body.dark #vehicle-card.map-glass {
+    background-color:var(--au-surface);
+    background-image:none;
+    border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    transition:none;
+  }
+  html[data-skin="aurora"] #vehicle-card.map-glass:hover {
+    background-color:var(--au-surface);
+    background-image:none;
+    border-color:var(--au-kpi-b);
+    box-shadow:var(--au-shadow-lift);
+  }
+  html[data-skin="aurora"] #vehicle-card::before {
+    content:""; position:absolute; left:0; right:0; top:0; height:3px; pointer-events:none;
+    background:var(--au-grad-vivid);
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-grid div,
+  html[data-skin="aurora"] #vehicle-card .vehicle-ops div,
+  html[data-skin="aurora"] #vehicle-card .vehicle-address,
+  html[data-skin="aurora"] #vehicle-card .vehicle-mission {
+    background:var(--au-surface-2);
+    border:1px solid var(--au-line-soft);
+    box-shadow:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-plate { color:var(--au-text); }
+  html[data-skin="aurora"] #vehicle-card .vehicle-model { color:var(--au-muted); }
+  html[data-skin="aurora"] #vehicle-card .vehicle-grid span,
+  html[data-skin="aurora"] #vehicle-card .vehicle-ops span,
+  html[data-skin="aurora"] #vehicle-card .vehicle-address > span { color:var(--au-muted); }
+  html[data-skin="aurora"] #vehicle-card .vehicle-grid strong,
+  html[data-skin="aurora"] #vehicle-card .vehicle-ops strong,
+  html[data-skin="aurora"] #vehicle-card .vehicle-address strong { color:var(--au-text); }
+  html[data-skin="aurora"] #vehicle-card .status-pill {
+    background:var(--au-pill-bg); color:var(--au-pill-text);
+    border:1px solid var(--au-line);
+  }
+  html[data-skin="aurora"] #vehicle-card .status-pill.moving { color:var(--au-ok); }
+  html[data-skin="aurora"] #vehicle-card .status-pill.stopped { color:var(--au-warn); }
+  html[data-skin="aurora"] #vehicle-card .status-pill.alarm { color:var(--au-bad); }
+  html[data-skin="aurora"] #vehicle-card .status-pill.offline { color:var(--au-muted); }
+  html[data-skin="aurora"] #vehicle-card .vehicle-collapse,
+  html[data-skin="aurora"] #vehicle-card .vehicle-close {
+    background:var(--au-control); color:var(--au-muted);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button {
+    background:var(--au-control); color:var(--au-accent);
+    border:1px solid var(--au-line); box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none; transform:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button:hover {
+    background:var(--au-control-hover); color:var(--au-accent); transform:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.ok,
+  html[data-skin="aurora"] body.dark #vehicle-card .vehicle-actions button.ok {
+    background:var(--au-grad-fill); color:#FFFFFF; border-color:transparent;
+    font-weight:700; box-shadow:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.ok:hover {
+    background:var(--au-grad-fill); color:#FFFFFF; filter:none; transform:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.danger,
+  html[data-skin="aurora"] body.dark #vehicle-card .vehicle-actions button.danger {
+    background:var(--au-pill-bg); color:var(--au-bad);
+    border-color:var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-actions button.danger:hover,
+  html[data-skin="aurora"] body.dark #vehicle-card .vehicle-actions button.danger:hover {
+    background:var(--au-control-hover); color:var(--au-bad);
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-mission-link {
+    background:var(--au-control); color:var(--au-accent);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] #vehicle-card .vehicle-mission span { color:var(--au-text); }
+
+  /* Missioni: pannelli opachi, tasselli, capsule e stati con gradiente. */
+  html[data-skin="aurora"] #tab-missions .panel,
+  html[data-skin="aurora"] body.dark #tab-missions .panel {
+    background-color:var(--au-surface);
+    background-image:none;
+    border:1px solid var(--au-line);
+    border-radius:24px;
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    color:var(--au-text);
+  }
+  html[data-skin="aurora"] #tab-missions .panel:hover,
+  html[data-skin="aurora"] body.dark #tab-missions .panel:hover {
+    background-color:var(--au-surface);
+    background-image:none;
+    border-color:var(--au-line);
+    box-shadow:var(--au-shadow);
+  }
+  html[data-skin="aurora"] #tab-missions h2 { color:var(--au-text); }
+  html[data-skin="aurora"] #tab-missions .sub { color:var(--au-muted); }
+  html[data-skin="aurora"] #tab-missions input,
+  html[data-skin="aurora"] #tab-missions select {
+    background:var(--au-field); color:var(--au-text);
+    border:1px solid var(--au-field-line); box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] #tab-missions input::placeholder { color:var(--au-muted); opacity:1; }
+  html[data-skin="aurora"] #tab-missions input:focus,
+  html[data-skin="aurora"] #tab-missions select:focus { border-color:var(--au-accent); }
+  html[data-skin="aurora"] #tab-missions .mission-card,
+  html[data-skin="aurora"] #tab-missions .mission-stop-row {
+    background:var(--au-surface-2);
+    border:1px solid var(--au-line-soft);
+    box-shadow:none;
+  }
+  html[data-skin="aurora"] #tab-missions .mission-card { border-radius:18px; padding:14px; }
+  html[data-skin="aurora"] #tab-missions .mission-card-head strong { color:var(--au-text); font-size:14px; }
+  html[data-skin="aurora"] #tab-missions .mission-card-meta { color:var(--au-muted); }
+  html[data-skin="aurora"] #tab-missions .mission-stop-body strong { color:var(--au-text); }
+  html[data-skin="aurora"] #tab-missions .mission-stop-body small { color:var(--au-muted); }
+  html[data-skin="aurora"] #tab-missions .mission-badge,
+  html[data-skin="aurora"] #tab-missions .mission-badge.completed {
+    background:var(--au-grad-fill); color:#FFFFFF; border:0;
+  }
+  html[data-skin="aurora"] #tab-missions .mission-badge.in_progress {
+    background:var(--au-grad-state); color:#FFFFFF; border:0;
+  }
+  html[data-skin="aurora"] #tab-missions .mission-badge.scheduled,
+  html[data-skin="aurora"] #tab-missions .mission-badge.cancelled {
+    background:var(--au-pill-bg); color:var(--au-pill-text);
+    border:1px solid var(--au-line);
+  }
+  html[data-skin="aurora"] #tab-missions .mission-stop-dot { background:var(--au-muted); }
+  html[data-skin="aurora"] #tab-missions .mission-stop-dot.completed {
+    background:linear-gradient(135deg, #7C3AED 0%, #C026D3 100%);
+  }
+  html[data-skin="aurora"] #tab-missions .mission-stop-dot.in_progress {
+    background:linear-gradient(135deg, #C026D3 0%, #FF4F87 100%);
+  }
+  html[data-skin="aurora"] #tab-missions .mission-stop-dot.scheduled { background:var(--au-muted); }
+  html[data-skin="aurora"] #tab-missions .mission-stop-actions button {
+    background:var(--au-control); color:var(--au-text);
+    border:1px solid var(--au-line); box-shadow:none; transform:none;
+  }
+  html[data-skin="aurora"] #tab-missions .mission-stop-actions button:hover {
+    background:var(--au-control-hover); color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] #tab-missions .mission-stop-actions button.active,
+  html[data-skin="aurora"] #tab-missions .mission-stop-actions button.active:hover {
+    background:var(--au-grad-fill); color:#FFFFFF; border-color:transparent;
+  }
+  html[data-skin="aurora"] #tab-missions button.ok,
+  html[data-skin="aurora"] #tab-missions button.ok:hover {
+    background:var(--au-grad-fill); color:#FFFFFF; border-color:transparent;
+    box-shadow:none; transform:none;
+  }
+"""
+
+# Su 390 px le sette card KPI stanno in due colonne compatte: numeri leggibili
+# e nessuno scorrimento orizzontale.
+_AURORA_RULES_MOBILE = """
+  @media (max-width:640px) {
+    html[data-skin="aurora"] #tab-dashboard > .tab-inner > .kpis {
+      grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;
+    }
+    html[data-skin="aurora"] .kpi.glass-card[data-tone] {
+      min-height:126px; padding:12px 12px 11px; border-radius:18px;
+    }
+    html[data-skin="aurora"] .kpi-head { margin-bottom:8px; gap:6px; }
+    html[data-skin="aurora"] .kpi-icon { width:28px; height:28px; flex-basis:28px; border-radius:10px; }
+    html[data-skin="aurora"] .kpi-icon svg { width:15px; height:15px; }
+    html[data-skin="aurora"] .kpi-tag { padding:3px 7px; font-size:8.5px; letter-spacing:.04em; }
+    html[data-skin="aurora"] .kpi.glass-card[data-tone] .label { font-size:9.5px; letter-spacing:.05em; }
+    html[data-skin="aurora"] .kpi.glass-card[data-tone] .value { font-size:30px; margin:2px 0 8px; }
+    html[data-skin="aurora"] .kpi-spark { height:22px; }
+    html[data-skin="aurora"] .kpi-meter { height:5px; margin-top:7px; }
+  }
+"""
+
+
+def _aurora_css() -> str:
+    day, night = AURORA_PALETTE["day"], AURORA_PALETTE["night"]
+    parts = [
+        "\n  /* ===== Veste \"Aurora\" (prototipo 2027): Notte opaca e Giorno bianco =====\n"
+        "     Attiva con data-skin=\"aurora\" su <html> (?skin=aurora). Senza attributo\n"
+        "     resta il tema attuale. Superfici piene, gradienti solo su indicatori e\n"
+        "     stati; nessuna animazione, nessuna sfocatura. */\n",
+        f"  html[data-skin=\"aurora\"] {{\n"
+        f"    --au-grad-fill:{_aurora_gradient('fill', '120deg')};\n"
+        f"    --au-grad-state:{_aurora_gradient('in_progress', '120deg')};\n"
+        f"    --au-grad-vivid:{_aurora_gradient('vivid', '90deg')};\n"
+        f"    background:{day['bg']};\n"
+        f"  }}\n",
+        f"  html[data-skin=\"aurora\"] body {{\n"
+        f"    color-scheme:light;\n    {_aurora_vars('day')}{_aurora_shared_tokens('day')}\n"
+        f"    background:{day['bg']};\n    color:{day['text']};\n  }}\n",
+        f"  html[data-skin=\"aurora\"] body.dark {{\n"
+        f"    color-scheme:dark;\n    {_aurora_vars('night')}{_aurora_shared_tokens('night')}\n"
+        f"    background:{night['bg']};\n    color:{night['text']};\n  }}\n",
+        _AURORA_RULES,
+    ]
+    for tone, colors in AURORA_TONES.items():
+        parts.append(
+            f'  html[data-skin="aurora"] .kpi.glass-card[data-tone="{tone}"] '
+            f'{{ --au-kpi-a:{colors["a"]}; --au-kpi-b:{colors["b"]}; --au-kpi-line:{colors["day_line"]}; }}\n'
+            f'  html[data-skin="aurora"] body.dark .kpi.glass-card[data-tone="{tone}"] '
+            f'{{ --au-kpi-line:{colors["night_line"]}; }}\n'
+        )
+    parts.append(_AURORA_RULES_MOBILE)
+    return "".join(parts)
+
+
+AURORA_CSS = _aurora_css()
+
+DASHBOARD_CSS += LIQUID_GLASS_CSS + DASHBOARD_REDESIGN_CSS + MISSIONS_CSS + AURORA_CSS
 LOGIN_CSS += LIQUID_GLASS_CSS + LOGIN_REDESIGN_CSS
 REPORT_CSS += LIQUID_GLASS_CSS
 VERIFY_CSS += LIQUID_GLASS_CSS

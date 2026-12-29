@@ -26,7 +26,7 @@ PAGE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
+<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');var dhSkin=new URLSearchParams(location.search).get('skin');if(dhSkin==='default'){localStorage.removeItem('dh_skin');}else if(dhSkin==='aurora'){localStorage.setItem('dh_skin','aurora');}if(dhSkin==='aurora'||(dhSkin!=='default'&&localStorage.getItem('dh_skin')==='aurora')){document.documentElement.setAttribute('data-skin','aurora');}}catch(e){}</script>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
