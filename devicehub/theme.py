@@ -4125,7 +4125,7 @@ MISSIONS_CSS = """
   }
 """
 
-# ===== Veste "Aurora" (prototipo 2027, dietro data-skin="aurora") =====
+# ===== Veste "Aurora" (prototipo 2027, tema predefinito dell'app) =====
 # Notte su base scura opaca e Giorno speculare su base bianca. I gradienti
 # viola/magenta/rosa stanno solo su indicatori e stati: ogni fermata usata
 # sotto testo bianco resta sopra WCAG AA (4,5:1). Palette e gradienti sono
@@ -4995,9 +4995,9 @@ def _aurora_css() -> str:
     day, night = AURORA_PALETTE["day"], AURORA_PALETTE["night"]
     parts = [
         "\n  /* ===== Veste \"Aurora\" (prototipo 2027): Notte opaca e Giorno bianco =====\n"
-        "     Attiva con data-skin=\"aurora\" su <html> (?skin=aurora). Senza attributo\n"
-        "     resta il tema attuale. Superfici piene, gradienti solo su indicatori e\n"
-        "     stati; nessuna animazione, nessuna sfocatura. */\n",
+        "     Tema predefinito dell'app: data-skin=\"aurora\" e' fisso su <html>."
+        "     Superfici piene, gradienti solo su indicatori e stati; nessuna\n"
+        "     animazione, nessuna sfocatura. */\n",
         f"  html[data-skin=\"aurora\"] {{\n"
         f"    --au-grad-fill:{_aurora_gradient('fill', '120deg')};\n"
         f"    --au-grad-state:{_aurora_gradient('in_progress', '120deg')};\n"

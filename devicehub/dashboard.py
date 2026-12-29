@@ -16,7 +16,7 @@ from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg, with_glass_filter
 from .version import __version__, build_commit, short_commit
 
 PAGE = """<!DOCTYPE html>
-<html lang="it">
+<html lang="it" data-skin="aurora">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,7 +26,7 @@ PAGE = """<!DOCTYPE html>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');var dhSkin=new URLSearchParams(location.search).get('skin');if(dhSkin==='default'){localStorage.removeItem('dh_skin');}else if(dhSkin==='aurora'){localStorage.setItem('dh_skin','aurora');}if(dhSkin==='aurora'||(dhSkin!=='default'&&localStorage.getItem('dh_skin')==='aurora')){document.documentElement.setAttribute('data-skin','aurora');}}catch(e){}</script>
+<script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');localStorage.removeItem('dh_skin');document.documentElement.setAttribute('data-skin','aurora');if(new URLSearchParams(location.search).has('skin')){var u=new URL(location.href);u.searchParams.delete('skin');history.replaceState(null,'',u.pathname+u.search+u.hash);}}catch(e){}</script>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">

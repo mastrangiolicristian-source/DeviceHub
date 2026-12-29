@@ -1,6 +1,7 @@
 """Veste Aurora (prototipo 2027): contrasto AA, UI statica e griglia mobile.
 
-La veste vive dietro ``data-skin="aurora"`` e non cambia il tema attuale.
+La veste e' il tema predefinito dell'app (``data-skin="aurora"``); il vecchio
+collegamento al tema classico non esiste piu'.
 I colori stanno in ``AURORA_PALETTE`` / ``AURORA_GRADIENTS`` / ``AURORA_TONES``:
 questi test calcolano il rapporto WCAG sugli stessi valori usati dal CSS.
 """
@@ -214,8 +215,8 @@ def test_aurora_css_has_no_duplicate_dark_variants():
                 assert plain not in selectors, selector
 
 
-def test_aurora_skin_activates_only_with_query_or_saved_choice():
-    """La dashboard resta sul tema attuale finche' non arriva ?skin=aurora."""
+def test_aurora_skin_is_default_and_classic_link_is_gone():
+    """La dashboard parte in Aurora; ?skin=default non riporta al tema classico."""
     settings = replace(
         Settings.from_env(),
         db_path="/tmp/devicehub-aurora-test.db",
@@ -226,8 +227,20 @@ def test_aurora_skin_activates_only_with_query_or_saved_choice():
 
     page = client.get("/").text
 
-    assert "<body>" in page  # nessun data-skin fisso nel markup
-    assert 'data-skin="aurora"' in page  # selettori CSS della veste
-    assert "localStorage.getItem('dh_skin')==='aurora'" in page
+    assert '<html lang="it" data-skin="aurora">' in page  # predefinito nel markup
     assert "document.documentElement.setAttribute('data-skin','aurora')" in page
     assert "localStorage.getItem('dh_theme')==='dark'" in page  # toggle esistente resta
+    # Nessun riferimento al tema classico o a una scelta salvata di skin:
+    # la vecchia chiave viene solo ripulita, mai letta ne' scritta.
+    assert "localStorage.getItem('dh_skin')" not in page
+    assert "setItem('dh_skin'" not in page
+    assert "removeItem('dh_skin')" in page
+    assert "skin=default" not in page
+    assert "dhSkin" not in page
+    # I vecchi link con ?skin=... vengono ripuliti e restano su Aurora.
+    assert "URLSearchParams(location.search).has('skin')" in page
+    assert "searchParams.delete('skin')" in page
+    legacy = client.get("/?skin=default").text
+    assert legacy == page
+    assert '<html lang="it" data-skin="aurora">' in legacy
+    assert "skin=default" not in legacy
