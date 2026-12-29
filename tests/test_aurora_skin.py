@@ -55,7 +55,19 @@ TEXT_PAIRS = [
     ("warn", "surface"), ("warn", "surface_2"),
     ("bad", "surface"), ("bad", "surface_2"),
     ("pill_text", "pill_bg"), ("chip_text", "chip_bg"),
+    ("ok", "pill_bg"), ("warn", "pill_bg"), ("bad", "pill_bg"),
+    ("accent", "pill_bg"), ("muted", "pill_bg"),
 ]
+
+def _blend(rgba: str, background: str) -> str:
+    """Compone un rgba() su un colore pieno e restituisce l'hex risultante."""
+    match = re.match(r"rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)", rgba)
+    assert match, rgba
+    red, green, blue, alpha = (float(part) for part in match.groups())
+    base = background.lstrip("#")
+    channels = [int(base[index:index + 2], 16) for index in (0, 2, 4)]
+    mixed = [round(alpha * fg + (1 - alpha) * bg) for fg, bg in zip((red, green, blue), channels)]
+    return "#" + "".join(f"{value:02X}" for value in mixed)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -75,6 +87,16 @@ def test_aurora_white_text_on_gradients_is_aa():
     for stop in stops:
         ratio = contrast(WHITE, stop)
         assert ratio >= AA_TEXT, f"bianco su {stop} = {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("background", ["surface", "surface_2", "pill_bg"])
+def test_aurora_accent_on_soft_tint_is_aa(mode, background):
+    """Voce attiva, capsule e chip: accento su tinta d'accento composita."""
+    palette = AURORA_PALETTE[mode]
+    tinted = _blend(palette["accent_soft"], palette[background])
+    ratio = contrast(palette["accent"], tinted)
+    assert ratio >= AA_TEXT, f"{mode}: accento su tinta {background} = {ratio:.2f}:1"
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -98,10 +120,11 @@ def test_aurora_graphics_and_field_borders_contrast(mode):
 def test_aurora_css_is_static():
     """Niente animazioni, niente sfocature, niente movimenti: gradienti fissi."""
     assert "@keyframes" not in AURORA_CSS
-    # L'unica dichiarazione di animazione ammessa e' "none": spegne il pulse
-    # del KPI allarme che arriva dal tema precedente.
+    # Le uniche dichiarazioni di animazione ammesse sono "none": spengono
+    # pulse, shimmer e ripple che arrivano dal tema precedente.
     animations = re.findall(r"\banimation(?:-[a-z-]+)?\s*:\s*([^;}]+)", AURORA_CSS)
-    assert animations == ["none"]
+    assert animations, "atteso almeno un animation:none"
+    assert set(animations) == {"none"}
     assert "infinite" not in AURORA_CSS
     assert "backdrop-filter:blur" not in AURORA_CSS
     assert "backdrop-filter:var(" not in AURORA_CSS
@@ -121,6 +144,22 @@ def test_aurora_css_scopes_kpi_vehicle_card_missions_and_mobile_grid():
         'html[data-skin="aurora"] #tab-missions .panel',
         'html[data-skin="aurora"] #tab-missions .mission-badge',
         'html[data-skin="aurora"] #tab-missions .mission-stop-actions button.active',
+        # Giro 2: shell e pannelli di tutte le schede.
+        'html[data-skin="aurora"] .topbar,',
+        'html[data-skin="aurora"] body.dark .topbar {',
+        'html[data-skin="aurora"] .sidebar,',
+        'html[data-skin="aurora"] body.dark .sidebar {',
+        'html[data-skin="aurora"] .dock,',
+        'html[data-skin="aurora"] .panel,',
+        'html[data-skin="aurora"] .glass-panel,',
+        'html[data-skin="aurora"] tbody tr:hover,',
+        'html[data-skin="aurora"] .badge.warn,',
+        'html[data-skin="aurora"] .chip.live,',
+        'html[data-skin="aurora"] .modal-card,',
+        'html[data-skin="aurora"] .side-results,',
+        'html[data-skin="aurora"] .sidebar > * { flex:0 0 auto; }',
+        'html[data-skin="aurora"] .glass-upload-wrapper {',
+        'html[data-skin="aurora"] .switch input:checked + .slider',
     ):
         assert selector in AURORA_CSS
     assert _aurora_gradient("fill", "120deg") in AURORA_CSS

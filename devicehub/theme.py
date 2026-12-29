@@ -4189,6 +4189,10 @@ def _aurora_shared_tokens(mode: str) -> str:
         f"--accent:{p['accent']};--accent-2:{p['accent_2']};--accent-ink:{p['accent_ink']};"
         f"--accent-soft:{p['accent_soft']};--accent-line:{p['accent_line']};"
         f"--ok:{p['ok']};--warn:{p['warn']};--bad:{p['bad']};"
+        "--lg-upload-fill:var(--au-surface-2);--lg-upload-fill-hover:var(--au-control);"
+        "--lg-upload-track:var(--au-track);--lg-upload-accent:var(--au-accent);"
+        "--lg-upload-progress:var(--au-grad-vivid);"
+        "--lg-upload-badge-bg:var(--au-accent);--lg-upload-badge-ink:var(--au-accent-ink);"
     )
 
 
@@ -4447,6 +4451,513 @@ _AURORA_RULES = """
   }
 """
 
+# Giro 2: shell (topbar, sidebar, dock), pannelli di tutte le schede, campi,
+# tabelle, badge, chip, modali. Solo colori, bordi e ombre statiche: il layout
+# resta quello del tema base, cosi' i breakpoint non cambiano.
+_AURORA_SHELL_RULES = """
+  /* ===== Shell e pannelli di tutte le schede ===== */
+
+  /* Comandi e campi: superfici piene, nessun sollevamento ne' riflesso. */
+  html[data-skin="aurora"] button {
+    background:var(--au-control); color:var(--au-text);
+    border:1px solid var(--au-line); box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    transition:none;
+  }
+  html[data-skin="aurora"] button:hover {
+    background:var(--au-control-hover); color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] body.dark button {
+    border-color:var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] body.dark button:hover { background:var(--au-control-hover); }
+  html[data-skin="aurora"] button.ok,
+  html[data-skin="aurora"] button.ok:hover,
+  html[data-skin="aurora"] body.dark button.ok,
+  html[data-skin="aurora"] body.dark button.ok:hover {
+    background:var(--au-grad-fill); color:#FFFFFF; border-color:transparent;
+    box-shadow:none; font-weight:700; transform:none;
+  }
+  html[data-skin="aurora"] button.danger,
+  html[data-skin="aurora"] body.dark button.danger {
+    background:var(--au-pill-bg); color:var(--au-bad);
+    border-color:var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] button.danger:hover,
+  html[data-skin="aurora"] body.dark button.danger:hover {
+    background:var(--au-control-hover); color:var(--au-bad); transform:none;
+  }
+  html[data-skin="aurora"] input,
+  html[data-skin="aurora"] select,
+  html[data-skin="aurora"] textarea,
+  html[data-skin="aurora"] body.dark input,
+  html[data-skin="aurora"] body.dark select,
+  html[data-skin="aurora"] body.dark textarea {
+    background:var(--au-field); color:var(--au-text);
+    border:1px solid var(--au-field-line); box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] input::placeholder,
+  html[data-skin="aurora"] textarea::placeholder,
+  html[data-skin="aurora"] body.dark input::placeholder,
+  html[data-skin="aurora"] body.dark textarea::placeholder {
+    color:var(--au-muted); opacity:1;
+  }
+  html[data-skin="aurora"] input:focus,
+  html[data-skin="aurora"] select:focus,
+  html[data-skin="aurora"] textarea:focus { border-color:var(--au-accent); }
+  html[data-skin="aurora"] input[type=file]::file-selector-button {
+    background:var(--au-control); color:var(--au-text);
+    border:1px solid var(--au-line); box-shadow:none; backdrop-filter:none;
+  }
+  html[data-skin="aurora"] input[type=checkbox],
+  html[data-skin="aurora"] input[type=radio] { accent-color:var(--au-accent); }
+  html[data-skin="aurora"] #command-input { box-shadow:none; }
+  html[data-skin="aurora"] .ripple { display:none; }
+  html[data-skin="aurora"] .skeleton-glass {
+    background-image:none; background-color:var(--au-track);
+    animation:none; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .kpi .value.skeleton-value {
+    background-image:none; background-color:var(--au-track); animation:none;
+  }
+  html[data-skin="aurora"] .gps-ping { animation:none; }
+  html[data-skin="aurora"] .gps-marker,
+  html[data-skin="aurora"] .gps-marker svg.gps-arrow { transition:none; }
+  html[data-skin="aurora"] .gps-marker:hover { transform:none; }
+
+  /* Topbar: barra piena con lo stesso bordo delle card. */
+  html[data-skin="aurora"] .topbar,
+  html[data-skin="aurora"] body:not(.dark) .topbar,
+  html[data-skin="aurora"] body.dark .topbar {
+    background-color:var(--au-surface);
+    background-image:none;
+    border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .brand-mark,
+  html[data-skin="aurora"] body.dark .brand-mark {
+    background:var(--au-grad-fill); box-shadow:none;
+  }
+  html[data-skin="aurora"] .brand-mark.has-logo {
+    background:#FFFFFF; border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .brand h1 { color:var(--au-text); }
+  html[data-skin="aurora"] .brand-product {
+    background:var(--au-accent-soft); color:var(--au-accent);
+    border:1px solid var(--au-accent-line);
+  }
+  html[data-skin="aurora"] .brand-build,
+  html[data-skin="aurora"] .brand-badge,
+  html[data-skin="aurora"] body.dark .brand-badge {
+    border:1px solid var(--au-line); color:var(--au-muted);
+  }
+  html[data-skin="aurora"] .brand-commit { color:var(--au-accent); }
+  html[data-skin="aurora"] .topbar .status-pill,
+  html[data-skin="aurora"] body.dark .topbar .status-pill {
+    background:var(--au-surface-2); border:1px solid var(--au-line);
+    box-shadow:none; transition:none;
+  }
+  html[data-skin="aurora"] .sync-clock { color:var(--au-text); }
+  html[data-skin="aurora"] .topbar .status-indicator::after { background:var(--au-muted); box-shadow:none; }
+  html[data-skin="aurora"] .topbar .status-indicator.ok::after { background:var(--au-ok); box-shadow:none; }
+  html[data-skin="aurora"] .topbar .status-indicator.warn::after { background:var(--au-warn); box-shadow:none; }
+  html[data-skin="aurora"] .topbar .status-indicator.bad::after { background:var(--au-bad); box-shadow:none; }
+  html[data-skin="aurora"] .topbar button,
+  html[data-skin="aurora"] body.dark .topbar button {
+    background:var(--au-control); background-image:none; color:var(--au-text);
+    border:1px solid var(--au-line); box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .topbar button:hover,
+  html[data-skin="aurora"] body.dark .topbar button:hover {
+    background:var(--au-control-hover); background-image:none;
+    color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] .topbar button.ok,
+  html[data-skin="aurora"] .topbar button.ok:hover,
+  html[data-skin="aurora"] body.dark .topbar button.ok,
+  html[data-skin="aurora"] body.dark .topbar button.ok:hover {
+    background:var(--au-grad-fill); color:#FFFFFF;
+    border-color:transparent; box-shadow:none;
+  }
+  html[data-skin="aurora"] .topbar button.danger,
+  html[data-skin="aurora"] body.dark .topbar button.danger {
+    background:var(--au-pill-bg); color:var(--au-bad);
+    border-color:var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .topbar button.danger:hover,
+  html[data-skin="aurora"] body.dark .topbar button.danger:hover {
+    background:var(--au-control-hover); color:var(--au-bad);
+  }
+  html[data-skin="aurora"] .theme-toggle,
+  html[data-skin="aurora"] body.dark .theme-toggle {
+    background:var(--au-control); border-color:var(--au-line);
+  }
+  html[data-skin="aurora"] .tools-menu {
+    background:var(--au-surface); background-image:none;
+    border:1px solid var(--au-line); box-shadow:var(--au-shadow-lift);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  @media (max-width:1180px) {
+    html[data-skin="aurora"] .topbar .status-pill,
+    html[data-skin="aurora"] body.dark .topbar .status-pill {
+      background:transparent; border-color:transparent; box-shadow:none;
+    }
+  }
+
+  /* Sidebar: pannello pieno, voci piatte, accento viola sulla voce attiva. */
+  html[data-skin="aurora"] .sidebar,
+  html[data-skin="aurora"] body:not(.dark) .sidebar,
+  html[data-skin="aurora"] body.dark .sidebar {
+    background-color:var(--au-surface);
+    background-image:none;
+    border-color:var(--au-line);
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    color:var(--au-text);
+  }
+  html[data-skin="aurora"] #side-scrim {
+    background:rgba(11,13,18,.48);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  /* Su schermo basso la sidebar scorre: i blocchi non si schiacciano e il
+     marchio con la chiusura restano interi (niente tagli in cima). */
+  html[data-skin="aurora"] .sidebar > * { flex:0 0 auto; }
+  html[data-skin="aurora"] .sidebar .side-user,
+  html[data-skin="aurora"] .sidebar .side-toggle-row,
+  html[data-skin="aurora"] body.dark .side-user,
+  html[data-skin="aurora"] body.dark .side-toggle-row {
+    background:var(--au-surface-2); border:1px solid var(--au-line-soft);
+    box-shadow:none;
+  }
+  html[data-skin="aurora"] .sidebar .side-avatar,
+  html[data-skin="aurora"] body.dark .side-avatar {
+    background:var(--au-grad-fill); color:#FFFFFF; box-shadow:none;
+  }
+  html[data-skin="aurora"] .sidebar .side-user h4 { color:var(--au-text); }
+  html[data-skin="aurora"] .sidebar .side-user p { color:var(--au-muted); }
+  html[data-skin="aurora"] .sidebar .side-group-title,
+  html[data-skin="aurora"] body.dark .side-group-title { color:var(--au-muted); }
+  html[data-skin="aurora"] .sidebar .side-nav button,
+  html[data-skin="aurora"] .sidebar .side-status,
+  html[data-skin="aurora"] body:not(.dark) .sidebar .side-nav button,
+  html[data-skin="aurora"] body.dark .side-nav button,
+  html[data-skin="aurora"] body.dark .side-status {
+    background:transparent; border:1px solid transparent; box-shadow:none;
+    color:var(--au-muted);
+    backdrop-filter:none; -webkit-backdrop-filter:none; transform:none;
+  }
+  html[data-skin="aurora"] .sidebar .side-nav button:hover,
+  html[data-skin="aurora"] body:not(.dark) .sidebar .side-nav button:hover,
+  html[data-skin="aurora"] body.dark .side-nav button:hover {
+    background:var(--au-control); border-color:var(--au-line);
+    color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] .sidebar .side-nav button.active,
+  html[data-skin="aurora"] body:not(.dark) .sidebar .side-nav button.active,
+  html[data-skin="aurora"] body.dark .sidebar .side-nav button.active {
+    background:var(--au-accent-soft);
+    border-color:var(--au-accent-line);
+    color:var(--au-accent);
+    box-shadow:inset 3px 0 0 var(--au-accent);
+  }
+  html[data-skin="aurora"] .side-nav .count { background:var(--au-pill-bg); color:var(--au-pill-text); }
+  html[data-skin="aurora"] .side-nav button.active .count {
+    background:var(--au-pill-bg); color:var(--au-accent);
+  }
+  html[data-skin="aurora"] .sidebar .side-close,
+  html[data-skin="aurora"] body.dark .side-close {
+    background:transparent; border:0; box-shadow:none; color:var(--au-muted);
+  }
+  html[data-skin="aurora"] .side-results,
+  html[data-skin="aurora"] body.dark .side-results {
+    background:var(--au-surface); border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow-lift);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .side-results button {
+    background:transparent; border:0; box-shadow:none; color:var(--au-text);
+  }
+  html[data-skin="aurora"] .side-results button:hover {
+    background:var(--au-accent-soft); color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] .side-results small,
+  html[data-skin="aurora"] .side-results .side-empty { color:var(--au-muted); }
+  html[data-skin="aurora"] .switch .slider {
+    background:var(--au-track); border:1px solid var(--au-line); transition:none;
+  }
+  html[data-skin="aurora"] .switch input:checked + .slider {
+    background:var(--au-grad-fill); border-color:transparent;
+  }
+  html[data-skin="aurora"] .switch .slider::before {
+    background:#FFFFFF; box-shadow:none; transition:none;
+  }
+  html[data-skin="aurora"] .switch input:focus-visible + .slider {
+    outline:2px solid var(--au-accent); outline-offset:2px;
+  }
+
+  /* Dock inferiore: stessa superficie piena della topbar. */
+  html[data-skin="aurora"] .dock,
+  html[data-skin="aurora"] body.dark .dock {
+    background-color:var(--au-surface); background-image:none;
+    border:1px solid var(--au-line); box-shadow:var(--au-shadow-lift);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .dock button,
+  html[data-skin="aurora"] body.dark .dock button {
+    background:transparent; border-color:transparent; box-shadow:none;
+    color:var(--au-muted);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .dock button:hover,
+  html[data-skin="aurora"] body.dark .dock button:hover {
+    background:var(--au-control); color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] .dock button.active,
+  html[data-skin="aurora"] body.dark .dock button.active {
+    background:var(--au-accent-soft); color:var(--au-accent);
+    border-color:var(--au-accent-line); box-shadow:none;
+  }
+
+  /* Pannelli e card di tutte le schede, compresi quelli del cruscotto. */
+  html[data-skin="aurora"] .panel,
+  html[data-skin="aurora"] .card,
+  html[data-skin="aurora"] .glass-panel,
+  html[data-skin="aurora"] .glass-card,
+  html[data-skin="aurora"] [data-view="dashboard"] .panel,
+  html[data-skin="aurora"] [data-view="dashboard"] .card,
+  html[data-skin="aurora"] body.dark .tab[data-view="dashboard"] .panel,
+  html[data-skin="aurora"] body.dark .tab[data-view="dashboard"] .panel:hover,
+  html[data-skin="aurora"] body.dark .tab[data-view="dashboard"] .card,
+  html[data-skin="aurora"] body.dark .tab[data-view="dashboard"] .card:hover {
+    background-color:var(--au-surface);
+    background-image:none;
+    border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    color:var(--au-text);
+  }
+  html[data-skin="aurora"] .panel:hover,
+  html[data-skin="aurora"] .card:hover,
+  html[data-skin="aurora"] .glass-panel:hover,
+  html[data-skin="aurora"] .glass-card:hover,
+  html[data-skin="aurora"] [data-view="dashboard"] .panel:hover,
+  html[data-skin="aurora"] [data-view="dashboard"] .card:hover,
+  html[data-skin="aurora"] body.dark .tab[data-view="dashboard"] .panel:hover,
+  html[data-skin="aurora"] body.dark .tab[data-view="dashboard"] .card:hover {
+    background-color:var(--au-surface); background-image:none;
+    border-color:var(--au-line); box-shadow:var(--au-shadow);
+  }
+  html[data-skin="aurora"] .panel h2,
+  html[data-skin="aurora"] .card h2,
+  html[data-skin="aurora"] .glass-panel h2,
+  html[data-skin="aurora"] .glass-card h2 { color:var(--au-text); }
+  html[data-skin="aurora"] .panel .sub,
+  html[data-skin="aurora"] .card .sub { color:var(--au-muted); }
+  html[data-skin="aurora"] .kpi.card-alert-active {
+    animation:none; background:var(--au-surface);
+    border-color:var(--au-bad);
+    box-shadow:0 0 0 1px var(--au-bad), var(--au-shadow);
+  }
+  html[data-skin="aurora"] .kpi.card-alert-active .label,
+  html[data-skin="aurora"] body.dark .kpi.card-alert-active .label { color:var(--au-bad); }
+  html[data-skin="aurora"] .dash-live {
+    background:var(--au-surface); border:1px solid var(--au-line);
+    box-shadow:var(--au-shadow); color:var(--au-muted);
+  }
+
+  /* Tabelle: righe leggibili, nessun velo di vetro. */
+  html[data-skin="aurora"] table th { color:var(--au-muted); border-bottom-color:var(--au-line); }
+  html[data-skin="aurora"] table td { border-bottom-color:var(--au-line-soft); }
+  html[data-skin="aurora"] tbody tr:hover,
+  html[data-skin="aurora"] body.dark tbody tr:hover { background:var(--au-accent-soft); }
+  html[data-skin="aurora"] .panel table,
+  html[data-skin="aurora"] .card table,
+  html[data-skin="aurora"] .tab table {
+    background-color:transparent; box-shadow:none;
+  }
+  html[data-skin="aurora"] .panel tr:first-child th,
+  html[data-skin="aurora"] .card tr:first-child th,
+  html[data-skin="aurora"] .tab tr:first-child th { box-shadow:none; }
+
+  /* Badge, chip, stati e pillole: colori di stato sopra AA, niente bagliori. */
+  html[data-skin="aurora"] .badge,
+  html[data-skin="aurora"] .badge.off,
+  html[data-skin="aurora"] .badge.pending,
+  html[data-skin="aurora"] .badge.offline,
+  html[data-skin="aurora"] body.dark .badge.off,
+  html[data-skin="aurora"] body.dark .badge.pending,
+  html[data-skin="aurora"] body.dark .badge.offline {
+    background:var(--au-pill-bg); color:var(--au-pill-text);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .badge.on,
+  html[data-skin="aurora"] .badge.ok,
+  html[data-skin="aurora"] .badge.active,
+  html[data-skin="aurora"] body.dark .badge.on,
+  html[data-skin="aurora"] body.dark .badge.ok,
+  html[data-skin="aurora"] body.dark .badge.active {
+    background:var(--au-surface-2); color:var(--au-ok);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .badge.warn,
+  html[data-skin="aurora"] body.dark .badge.warn {
+    background:var(--au-surface-2); color:var(--au-warn);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .badge.bad,
+  html[data-skin="aurora"] body.dark .badge.bad {
+    background:var(--au-surface-2); color:var(--au-bad);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .chip,
+  html[data-skin="aurora"] body.dark .chip {
+    background:var(--au-surface-2); border:1px solid var(--au-line);
+    color:var(--au-muted);
+  }
+  html[data-skin="aurora"] .chip.live,
+  html[data-skin="aurora"] body.dark .chip.live { color:var(--au-ok); border-color:var(--au-line); }
+  html[data-skin="aurora"] .chip.partial,
+  html[data-skin="aurora"] body.dark .chip.partial { color:var(--au-warn); border-color:var(--au-line); }
+  html[data-skin="aurora"] .chip.hardware,
+  html[data-skin="aurora"] body.dark .chip.hardware {
+    color:var(--au-accent); border-color:var(--au-accent-line);
+  }
+  html[data-skin="aurora"] .chip.planned { opacity:1; }
+  html[data-skin="aurora"] .status-pill {
+    background:var(--au-pill-bg); color:var(--au-pill-text);
+    border:1px solid var(--au-line);
+  }
+  html[data-skin="aurora"] .status-pill.moving,
+  html[data-skin="aurora"] body.dark .status-pill.moving { color:var(--au-ok); }
+  html[data-skin="aurora"] .status-pill.stopped,
+  html[data-skin="aurora"] body.dark .status-pill.stopped { color:var(--au-warn); }
+  html[data-skin="aurora"] .status-pill.alarm,
+  html[data-skin="aurora"] body.dark .status-pill.alarm { color:var(--au-bad); }
+  html[data-skin="aurora"] .status-pill.offline,
+  html[data-skin="aurora"] body.dark .status-pill.offline { color:var(--au-muted); }
+  html[data-skin="aurora"] .status-text.moving,
+  html[data-skin="aurora"] body.dark .status-text.moving { color:var(--au-ok); }
+  html[data-skin="aurora"] .status-text.stopped,
+  html[data-skin="aurora"] body.dark .status-text.stopped { color:var(--au-warn); }
+  html[data-skin="aurora"] .status-text.alarm,
+  html[data-skin="aurora"] body.dark .status-text.alarm { color:var(--au-bad); }
+  html[data-skin="aurora"] .status-text.offline { color:var(--au-muted); }
+  html[data-skin="aurora"] .glass-pill,
+  html[data-skin="aurora"] .playback-speed,
+  html[data-skin="aurora"] .playback-dates,
+  html[data-skin="aurora"] .soc-filters {
+    background-color:var(--au-surface-2); background-image:none;
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .glass-pill > button,
+  html[data-skin="aurora"] .playback-speed button,
+  html[data-skin="aurora"] .playback-dates button,
+  html[data-skin="aurora"] .soc-filters .soc-chip {
+    background:transparent; border-color:transparent; box-shadow:none;
+    color:var(--au-muted);
+  }
+  html[data-skin="aurora"] .glass-pill > button:hover,
+  html[data-skin="aurora"] .playback-speed button:hover,
+  html[data-skin="aurora"] .playback-dates button:hover,
+  html[data-skin="aurora"] .soc-filters .soc-chip:hover {
+    background:var(--au-control); color:var(--au-text); transform:none;
+  }
+  html[data-skin="aurora"] .glass-pill > button.active,
+  html[data-skin="aurora"] .glass-pill > button[aria-pressed="true"],
+  html[data-skin="aurora"] .playback-speed button.active,
+  html[data-skin="aurora"] .playback-dates button.active,
+  html[data-skin="aurora"] .soc-chip.active,
+  html[data-skin="aurora"] .soc-filters .soc-chip.active,
+  html[data-skin="aurora"] body.dark .glass-pill > button.active,
+  html[data-skin="aurora"] body.dark .glass-pill > button[aria-pressed="true"],
+  html[data-skin="aurora"] body.dark .playback-speed button.active,
+  html[data-skin="aurora"] body.dark .playback-dates button.active,
+  html[data-skin="aurora"] body.dark .playback-dates button.active:hover,
+  html[data-skin="aurora"] body.dark .soc-filters .soc-chip.active {
+    background:var(--au-accent-soft); background-image:none;
+    color:var(--au-accent); border-color:var(--au-accent-line);
+    box-shadow:none;
+  }
+
+  /* Finestre, palette comandi, avvisi e HUD: superfici piene. */
+  html[data-skin="aurora"] .modal-card,
+  html[data-skin="aurora"] body.dark .modal-card,
+  html[data-skin="aurora"] .command-card,
+  html[data-skin="aurora"] body.dark .command-card,
+  html[data-skin="aurora"] .playback-panel,
+  html[data-skin="aurora"] .toast-item,
+  html[data-skin="aurora"] body.dark .toast-item,
+  html[data-skin="aurora"] .emergency-hud,
+  html[data-skin="aurora"] body.dark .emergency-hud {
+    background:var(--au-surface); background-image:none;
+    border:1px solid var(--au-line); color:var(--au-text);
+    box-shadow:var(--au-shadow-lift);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .command-kbd {
+    background:var(--au-control); border:1px solid var(--au-line); color:var(--au-muted);
+  }
+  html[data-skin="aurora"] .glass-upload-wrapper {
+    background-color:var(--au-surface-2); background-image:none;
+    border:1px solid var(--au-line); box-shadow:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+    transition:none; transform:none;
+  }
+  html[data-skin="aurora"] .glass-upload-wrapper:hover {
+    background-color:var(--au-control); background-image:none;
+    box-shadow:none; transform:none;
+  }
+  html[data-skin="aurora"] .glass-upload-wrapper:active { transform:none; }
+  html[data-skin="aurora"] .glass-upload-badge {
+    background:var(--au-grad-fill); color:#FFFFFF;
+    box-shadow:none; transition:none;
+  }
+  html[data-skin="aurora"] .glass-upload-state,
+  html[data-skin="aurora"] .glass-upload-name { color:var(--au-text); }
+  html[data-skin="aurora"] .glass-progress { background-color:var(--au-track); box-shadow:none; }
+  html[data-skin="aurora"] .glass-progress-fill { box-shadow:none; transition:none; }
+  html[data-skin="aurora"] .leaflet-control-zoom.leaflet-bar {
+    background-color:var(--au-surface); background-image:none;
+    border:1px solid var(--au-line); box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .leaflet-control-zoom.leaflet-bar a {
+    background:transparent; color:var(--au-text); border-bottom-color:var(--au-line);
+  }
+  html[data-skin="aurora"] .leaflet-control-zoom.leaflet-bar a:hover {
+    background:var(--au-surface-2);
+  }
+  html[data-skin="aurora"] .map-glass,
+  html[data-skin="aurora"] body.dark .map-glass {
+    background-color:var(--au-surface); background-image:none;
+    border:1px solid var(--au-line); box-shadow:var(--au-shadow);
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  html[data-skin="aurora"] .map-glass:hover,
+  html[data-skin="aurora"] body.dark .map-glass:hover {
+    background-color:var(--au-surface); background-image:none;
+    border-color:var(--au-line); box-shadow:var(--au-shadow-lift);
+  }
+  html[data-skin="aurora"] .device-sidebar .device-item,
+  html[data-skin="aurora"] body.dark .device-item {
+    background:var(--au-surface-2); border:1px solid var(--au-line-soft);
+  }
+  html[data-skin="aurora"] .device-sidebar .device-item:hover { background:var(--au-control); }
+  html[data-skin="aurora"] .device-sidebar .device-item.selected {
+    background:var(--au-accent-soft); border-color:var(--au-accent-line);
+  }
+  html[data-skin="aurora"] .map-controls button,
+  html[data-skin="aurora"] body.dark .map-controls button {
+    background:var(--au-control); color:var(--au-text);
+    border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .map-controls button:hover { background:var(--au-control-hover); }
+  html[data-skin="aurora"] .map-controls a { color:var(--au-accent); }
+"""
+
 # Su 390 px le sette card KPI stanno in due colonne compatte: numeri leggibili
 # e nessuno scorrimento orizzontale.
 _AURORA_RULES_MOBILE = """
@@ -4489,6 +5000,7 @@ def _aurora_css() -> str:
         f"    color-scheme:dark;\n    {_aurora_vars('night')}{_aurora_shared_tokens('night')}\n"
         f"    background:{night['bg']};\n    color:{night['text']};\n  }}\n",
         _AURORA_RULES,
+        _AURORA_SHELL_RULES,
     ]
     for tone, colors in AURORA_TONES.items():
         parts.append(
