@@ -7,7 +7,10 @@ nulla: il canale di richiesta non e' configurato e la pagina lo dice.
 
 from __future__ import annotations
 
+import html
+
 from .config import Settings
+from .public_site import PublicSiteConfig
 
 LANDING_PALETTE = {
     "bg": "#F4F7FB",
@@ -640,22 +643,34 @@ LANDING_CSS = """
   .demo-form { display: grid; gap: 16px; margin-top: 20px; }
   .demo-field { display: grid; gap: 6px; }
   .demo-field label { font-size: 13.5px; font-weight: 750; color: var(--l-navy); }
-  .demo-field input, .demo-field select {
+  .demo-field input, .demo-field select, .demo-field textarea {
     width: 100%; min-height: 48px; padding: 11px 13px;
     border-radius: 12px; border: 1px solid var(--l-line-strong);
     background: #FFFFFF; color: var(--l-ink); font: inherit; font-size: 15px;
   }
-  .demo-field input::placeholder { color: #64748B; opacity: 1; }
+  .demo-field textarea { min-height: 92px; resize: vertical; }
+  .demo-field input::placeholder, .demo-field textarea::placeholder { color: #64748B; opacity: 1; }
   .demo-field select { cursor: pointer; }
   /* Canale demo non ancora attivo: campi e pulsante restano visibili ma
      disattivati, cosi' nessuno inserisce recapiti che non possono partire. */
   .demo-field input:disabled,
-  .demo-field select:disabled {
+  .demo-field select:disabled,
+  .demo-field textarea:disabled {
     background: #EEF2F7; color: #475569; border-color: var(--l-line);
     opacity: 1; cursor: not-allowed; -webkit-text-fill-color: #475569;
   }
-  .demo-field input:disabled::placeholder { color: #64748B; opacity: .85; }
-  .demo-field select:disabled { cursor: not-allowed; }
+  .demo-field input:disabled::placeholder,
+  .demo-field textarea:disabled::placeholder { color: #64748B; opacity: .85; }
+  .demo-field select:disabled, .demo-field textarea:disabled { cursor: not-allowed; }
+  .demo-optional { font-weight: 600; color: var(--l-muted); }
+  .demo-consent {
+    display: flex; align-items: flex-start; gap: 10px;
+    font-size: 13px; line-height: 1.5; color: var(--l-ink);
+  }
+  .demo-consent input { width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; flex: 0 0 20px; }
+  .demo-consent input:disabled { cursor: not-allowed; }
+  .demo-consent a { color: var(--l-blue); font-weight: 750; }
+  .demo-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }
   .demo-form .l-btn { width: 100%; margin-top: 2px; }
   .demo-form .l-btn:disabled {
     background: #334155; background-image: none; color: #F8FAFC;
@@ -672,6 +687,8 @@ LANDING_CSS = """
     background: #FFF8E6; border: 1px solid #B77A00;
     color: #5C3D00; font-size: 13px; line-height: 1.5; font-weight: 650;
   }
+  #demo-status.demo-success { background: #E7F4ED; border-color: #146C43; color: #0F5132; }
+  #demo-status.demo-error { background: #FDECEA; border-color: #B42318; color: #7E1811; }
 
   /* Footer */
   .landing-footer {
@@ -833,7 +850,7 @@ PAGE = """<!DOCTYPE html>
     </nav>
     <div class="landing-header-actions">
       <a class="landing-login-link" href="/login">Accedi</a>
-      <a class="l-btn l-btn-secondary" href="#demo">Richiedi una demo</a>
+      @@HEADER_DEMO_CTA@@
       <details class="landing-menu">
         <summary aria-label="Apri menu di navigazione">Menu</summary>
         <div class="landing-menu-panel">
@@ -842,7 +859,7 @@ PAGE = """<!DOCTYPE html>
           <a href="#pacchetti">Pacchetti</a>
           <a href="/verify">Verifica report</a>
           <a href="#faq">Domande frequenti</a>
-          <a class="l-btn l-btn-primary" href="#demo">Richiedi una demo</a>
+          @@MENU_DEMO_CTA@@
         </div>
       </details>
     </div>
@@ -857,7 +874,7 @@ PAGE = """<!DOCTYPE html>
         <h1 class="hero-title" id="hero-title">Se un mezzo si muove fuori orario, lo sai subito.</h1>
         <p class="hero-lead">DeviceHub unisce GPS, aree di cantiere (geofence), allarmi antifurto, manutenzione e report firmati verificabili. Non un altro puntino sulla mappa: una centrale operativa per proteggere mezzi, cantieri e prove.</p>
         <div class="hero-actions">
-          <a class="l-btn l-btn-primary" href="#demo">Richiedi la demo di cinque minuti</a>
+          @@HERO_DEMO_CTA@@
           <a class="l-btn l-btn-secondary" href="/verify">Verifica un report</a>
         </div>
         <ul class="hero-signals" aria-label="Segnali rapidi">
@@ -1072,21 +1089,21 @@ PAGE = """<!DOCTYPE html>
           <h3>Furto o uso fuori orario</h3>
           <p class="scenario-lead">Alle 17:42 la Pala meccanica 07 si accende. Tu lo sai.</p>
           <p class="scenario-body">Il mezzo è fuori dall’orario consentito e dentro l’area del cantiere. DeviceHub crea l’allarme, mostra posizione e storico, registra la presa in carico e consente il blocco motore solo quando è sicuro.</p>
-          <p class="scenario-demo">Prova in demo: allarme, mappa, replay, registro delle azioni e blocco protetto.</p>
+          <p class="scenario-demo">La demo mostra: allarme, mappa, replay, registro delle azioni e blocco protetto.</p>
         </article>
         <article class="scenario-card">
           <p class="scenario-num"><span>2</span>Scenario 2</p>
           <h3>Manutenzione programmata</h3>
           <p class="scenario-lead">Il tagliando non deve diventare un fermo macchina.</p>
           <p class="scenario-body">Scadenze per data o chilometri, controlli di sicurezza e non conformità restano collegati al mezzo e al cantiere. Così la manutenzione si programma prima dell’emergenza.</p>
-          <p class="scenario-demo">Prova in demo: scadenze, storico, controlli e allarme di manutenzione.</p>
+          <p class="scenario-demo">La demo mostra: scadenze, storico, controlli e allarme di manutenzione.</p>
         </article>
         <article class="scenario-card">
           <p class="scenario-num"><span>3</span>Scenario 3</p>
           <h3>Prova per cliente o assicurazione</h3>
           <p class="scenario-lead">Non uno screenshot. Una prova verificabile.</p>
           <p class="scenario-body">A fine mese DeviceHub congela i dati in un’istantanea firmata. Il report può essere condiviso con un collegamento a scadenza e verificato anche fuori dalla piattaforma.</p>
-          <p class="scenario-demo">Prova in demo: PDF, firma, verifica offline e registro delle azioni.</p>
+          <p class="scenario-demo">La demo mostra: PDF, firma, verifica offline e registro delle azioni.</p>
         </article>
       </div>
     </div>
@@ -1196,36 +1213,10 @@ PAGE = """<!DOCTYPE html>
       <div class="demo-copy">
         <p class="l-eyebrow">Demo</p>
         <h2 class="section-title" id="demo-title">Proviamolo su un mezzo, non su un depliant.</h2>
-        <p>Demo di cinque minuti: area di cantiere, accensione fuori orario, presa in carico dell’allarme, blocco protetto e report firmato. Poi decidiamo insieme pacchetto, hardware e installazione.</p>
-        <p class="demo-privacy"><strong>Assistenza e privacy:</strong> canali, orari, ruoli, separazione dei dati e tempi di conservazione dichiarati nella proposta.</p>
+        @@DEMO_INTRO@@
+        @@DEMO_PRIVACY_NOTE@@
       </div>
-      <div class="demo-form-card">
-        <h3>Demo in preparazione</h3>
-        <p>Il canale di richiesta demo non è ancora attivo. I campi sono disattivati: nessun dato viene raccolto, inviato o salvato.</p>
-        <form class="demo-form" id="demo-form" novalidate>
-          <div class="demo-field">
-            <label for="demo-name">Nome e azienda</label>
-            <input id="demo-name" name="nome" type="text" autocomplete="organization" placeholder="Mario Rossi · Rossi Costruzioni" required disabled>
-          </div>
-          <div class="demo-field">
-            <label for="demo-contact">Telefono o e-mail</label>
-            <input id="demo-contact" name="contatto" type="text" autocomplete="off" placeholder="+39 333 000 0000 oppure nome@azienda.it" required disabled>
-          </div>
-          <div class="demo-field">
-            <label for="demo-fleet">Quanti mezzi vuoi proteggere?</label>
-            <select id="demo-fleet" name="mezzi" required disabled>
-              <option value="" selected>Scegli una fascia</option>
-              <option value="1-5">Da 1 a 5 mezzi</option>
-              <option value="6-20">Da 6 a 20 mezzi</option>
-              <option value="21-50">Da 21 a 50 mezzi</option>
-              <option value="oltre-50">Oltre 50 mezzi</option>
-            </select>
-          </div>
-          <p class="demo-form-note">Demo in preparazione: i campi e il pulsante restano disattivati finché il canale di richiesta non sarà disponibile. Nessun dato viene raccolto, inviato o salvato.</p>
-          <button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>
-          <p id="demo-status" role="status" aria-live="polite"></p>
-        </form>
-      </div>
+      @@DEMO_FORM_CARD@@
     </div>
   </section>
 </main>
@@ -1247,7 +1238,7 @@ PAGE = """<!DOCTYPE html>
         <li><a href="#pacchetti">Pacchetti</a></li>
         <li><a href="/verify">Verifica report</a></li>
         <li><a href="#faq">Domande frequenti</a></li>
-        <li><a href="#demo">Richiedi una demo</a></li>
+        @@FOOTER_PUBLIC_LINKS@@
         <li><a href="/login">Accedi</a></li>
       </ul>
     </div>
@@ -1258,7 +1249,118 @@ PAGE = """<!DOCTYPE html>
   </div>
 </footer>
 <script>
-(function () {
+@@DEMO_SCRIPT@@
+</script>
+</body>
+</html>
+"""
+
+
+def _demo_cta(active: bool, *, hero: bool = False) -> str:
+    """CTA coerente: finche' il modulo e' spento non promette una richiesta."""
+    if active:
+        label = "Richiedi la demo di cinque minuti" if hero else "Richiedi una demo"
+    else:
+        label = "Demo in preparazione"
+    cls = "l-btn l-btn-primary" if hero else "l-btn l-btn-secondary"
+    return f'<a class="{cls}" href="#demo">{label}</a>'
+
+
+def _menu_demo_cta(active: bool) -> str:
+    label = "Richiedi una demo" if active else "Demo in preparazione"
+    return f'<a class="l-btn l-btn-primary" href="#demo">{label}</a>'
+
+
+def _demo_form_card(config: PublicSiteConfig, active: bool) -> str:
+    disabled = "" if active else " disabled"
+    aria_disabled = "" if active else ' aria-disabled="true"'
+    state = "active" if active else "disabled"
+    if active:
+        heading = "Richiedi una demo"
+        intro = (
+            "Compila i campi: la richiesta viene inviata solo dopo la consegna reale. "
+            "I campi contrassegnati come facoltativi possono restare vuoti."
+        )
+        note = (
+            "Nessuna copia viene salvata nel database operativo. I dati sono usati solo "
+            "per rispondere alla richiesta demo."
+        )
+        button = '<button class="l-btn l-btn-primary" type="submit">Invia richiesta demo</button>'
+        privacy_text = (
+            'Presa visione dell\'<a href="/privacy">informativa privacy</a> '
+            "(obbligatoria)."
+        )
+    else:
+        heading = "Demo in preparazione"
+        intro = (
+            "Il canale di richiesta demo non è ancora attivo. I campi sono disattivati: "
+            "nessun dato viene raccolto, inviato o salvato."
+        )
+        note = (
+            "Demo in preparazione: i campi e il pulsante restano disattivati finché il canale "
+            "di richiesta non sarà disponibile. Nessun dato viene raccolto, inviato o salvato."
+        )
+        button = (
+            '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">'
+            "Demo in preparazione</button>"
+        )
+        privacy_text = (
+            "Presa visione dell'informativa privacy: il testo definitivo sarà disponibile "
+            "prima dell'attivazione del modulo."
+        )
+    address_attr = f' data-demo-address="{html.escape(config.demo_address, quote=True)}"' if active else ""
+    return f'''<div class="demo-form-card">
+        <h3>{heading}</h3>
+        <p>{intro}</p>
+        <form class="demo-form" id="demo-form" novalidate data-demo-state="{state}"{address_attr}>
+          <div class="demo-hp" aria-hidden="true">
+            <label for="demo-website">Non compilare questo campo</label>
+            <input id="demo-website" name="website" type="text" tabindex="-1" autocomplete="off"{disabled}>
+          </div>
+          <div class="demo-field">
+            <label for="demo-name">Nome e cognome</label>
+            <input id="demo-name" name="nome" type="text" autocomplete="name" placeholder="Nome e cognome" required{disabled}>
+          </div>
+          <div class="demo-field">
+            <label for="demo-company">Azienda</label>
+            <input id="demo-company" name="azienda" type="text" autocomplete="organization" placeholder="Nome dell'azienda" required{disabled}>
+          </div>
+          <div class="demo-field">
+            <label for="demo-email">E-mail di lavoro</label>
+            <input id="demo-email" name="email" type="email" autocomplete="email" placeholder="La tua e-mail aziendale" required{disabled}>
+          </div>
+          <div class="demo-field">
+            <label for="demo-phone">Telefono <span class="demo-optional">(facoltativo)</span></label>
+            <input id="demo-phone" name="telefono" type="tel" autocomplete="tel" placeholder="Preferibilmente con prefisso"{disabled}>
+          </div>
+          <div class="demo-field">
+            <label for="demo-fleet">Numero indicativo di mezzi</label>
+            <select id="demo-fleet" name="mezzi" required{disabled}>
+              <option value="" selected>Scegli una fascia</option>
+              <option value="1-5">Da 1 a 5 mezzi</option>
+              <option value="6-20">Da 6 a 20 mezzi</option>
+              <option value="21-50">Da 21 a 50 mezzi</option>
+              <option value="oltre-50">Oltre 50 mezzi</option>
+            </select>
+          </div>
+          <div class="demo-field">
+            <label for="demo-message">Messaggio <span class="demo-optional">(facoltativo)</span></label>
+            <textarea id="demo-message" name="messaggio" rows="3" placeholder="Breve descrizione della richiesta"{disabled}></textarea>
+          </div>
+          <label class="demo-consent">
+            <input id="demo-privacy" name="privacy" type="checkbox" required{disabled}>
+            <span>{privacy_text}</span>
+          </label>
+          <p class="demo-form-note">{note}</p>
+          {button}
+          <p id="demo-status" role="status" aria-live="polite"></p>
+        </form>
+      </div>'''
+
+
+def _demo_script(active: bool) -> str:
+    if not active:
+        return """(function () {
   const form = document.getElementById('demo-form');
   if (!form) return;
   form.addEventListener('submit', function (event) {
@@ -1268,13 +1370,91 @@ PAGE = """<!DOCTYPE html>
       status.textContent = 'Demo in preparazione: il canale per ricevere la richiesta non è configurato. Nessun dato è stato raccolto, inviato o salvato.';
     }
   });
-})();
-</script>
-</body>
-</html>
-"""
+})();"""
+    return """(function () {
+  const form = document.getElementById('demo-form');
+  if (!form) return;
+  const status = document.getElementById('demo-status');
+  const submit = form.querySelector('button[type="submit"]');
+  const address = form.getAttribute('data-demo-address') || '';
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+    const payload = {
+      nome: form.elements.nome.value.trim(),
+      azienda: form.elements.azienda.value.trim(),
+      email: form.elements.email.value.trim(),
+      telefono: form.elements.telefono.value.trim(),
+      mezzi: form.elements.mezzi.value,
+      messaggio: form.elements.messaggio.value.trim(),
+      privacy: form.elements.privacy.checked,
+      website: form.elements.website.value
+    };
+    if (status) { status.className = ''; status.textContent = ''; }
+    if (submit) submit.disabled = true;
+    try {
+      const response = await fetch('/demo-richiesta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) throw new Error('invio non riuscito');
+      form.hidden = true;
+      if (status) {
+        status.className = 'demo-success';
+        status.textContent = 'Richiesta inviata: conferma ricevuta dopo la consegna. Ti risponderemo tramite il canale demo configurato.';
+      }
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      if (status) {
+        status.className = 'demo-error';
+        status.textContent = 'Invio non riuscito. Scrivici direttamente a ' + address + ' oppure riprova più tardi.';
+      }
+    }
+  });
+})();"""
 
 
-def render_landing(settings: Settings | None = None) -> str:
-    """Pagina pubblica: solo HTML statico, nessun dato o segreto del server."""
-    return PAGE.replace("</head>", "<style>" + LANDING_CSS + "</style></head>")
+def render_landing(settings: Settings | None = None, demo_active: bool = False) -> str:
+    """Pagina pubblica statica, con configurazione pubblica e modulo dormiente."""
+    public = settings.public_site if settings is not None else PublicSiteConfig()
+    active = bool(demo_active and public.demo_ready)
+    if active:
+        intro = (
+            "<p>Demo di cinque minuti: area di cantiere, accensione fuori orario, presa in carico "
+            "dell’allarme, blocco protetto e report firmato. Poi decidiamo insieme pacchetto, "
+            "hardware e installazione.</p>"
+        )
+        privacy_note = (
+            '<p class="demo-privacy"><strong>Assistenza e privacy:</strong> i canali pubblici '\
+            "sono collegati solo quando le pagine sono complete e pubblicabili.</p>"
+        )
+        footer_demo = '<li><a href="#demo">Richiedi una demo</a></li>'
+    else:
+        intro = (
+            "<p>La demo mostra area di cantiere, accensione fuori orario, presa in carico "
+            "dell’allarme, blocco protetto e report firmato. Il canale di richiesta non è ancora "
+            "attivo: il modulo si attiverà quando nome, dominio e casella demo saranno reali.</p>"
+        )
+        privacy_note = (
+            '<p class="demo-privacy"><strong>Assistenza e privacy:</strong> canali e informative '\
+            "sono pubblicati solo quando completi. Nessun recapito o segnaposto è mostrato ora.</p>"
+        )
+        footer_demo = '<li><a href="#demo">Demo in preparazione</a></li>'
+    extra_links = ""
+    if public.support_ready:
+        extra_links += '\n        <li><a href="/assistenza">Assistenza</a></li>'
+    if public.privacy_ready:
+        extra_links += '\n        <li><a href="/privacy">Privacy</a></li>'
+    page = PAGE
+    page = page.replace("@@HEADER_DEMO_CTA@@", _demo_cta(active))
+    page = page.replace("@@MENU_DEMO_CTA@@", _menu_demo_cta(active))
+    page = page.replace("@@HERO_DEMO_CTA@@", _demo_cta(active, hero=True))
+    page = page.replace("@@DEMO_INTRO@@", intro)
+    page = page.replace("@@DEMO_PRIVACY_NOTE@@", privacy_note)
+    page = page.replace("@@DEMO_FORM_CARD@@", _demo_form_card(public, active))
+    page = page.replace("@@FOOTER_PUBLIC_LINKS@@", footer_demo + extra_links)
+    page = page.replace("@@DEMO_SCRIPT@@", _demo_script(active))
+    if public.platform_name:
+        page = page.replace("DeviceHub", html.escape(public.platform_name))
+    return page.replace("</head>", "<style>" + LANDING_CSS + "</style></head>")

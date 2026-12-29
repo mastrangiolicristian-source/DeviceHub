@@ -349,8 +349,10 @@ __SPATIAL_BAR____SPATIAL_RAIL__
           <button type="button" class="vehicle-mission-link" onclick="openMissionsTab()">Missioni</button>
         </div>
         <div class="vehicle-address">
-          <span>Indirizzo attuale</span>
-          <strong id="vd-address">—</strong>
+          <span class="vd-classic-only">Indirizzo attuale</span>
+          <span class="vd-spatial-only" hidden>Zona</span>
+          <strong id="vd-address" class="vd-classic-only">—</strong>
+          <strong id="vd-zone" class="vd-spatial-only" hidden>—</strong>
         </div>
         <div class="row vehicle-actions">
           <button id="vd-follow" class="ok" onclick="toggleFollow()">Segui sulla mappa</button>
@@ -1444,6 +1446,7 @@ let mapSpeedLimitLoaded = false;
 let currentUpdate = null;
 let addressToken = 0;
 const addressCache = {};
+const zoneCache = {};
 let mapAlertImeis = new Set();
 let openAlertsCache = [];
 let openAlertsFetchedAt = 0;
@@ -2756,17 +2759,41 @@ function toggleFollow() {
   toast(followImei ? 'Mappa agganciata al veicolo' : 'Segui disattivato', followImei ? 'okv' : '');
 }
 
+function shortZoneFromAddress(data) {
+  const a = (data && data.address) || {};
+  const town = a.city || a.town || a.village || a.municipality || '';
+  const area = a.suburb || a.neighbourhood || a.quarter || a.hamlet || '';
+  const region = a.state || a.region || '';
+  let zone = '';
+  if (area && town && area.toLowerCase() !== town.toLowerCase()) zone = area + ' · ' + town;
+  else zone = town || area;
+  if (region && zone.toLowerCase().indexOf(region.toLowerCase()) < 0) {
+    zone = zone ? zone + ' · ' + region : region;
+  }
+  if (!zone && data && data.display_name) {
+    zone = data.display_name.split(',').slice(0, 2).join(',').trim();
+  }
+  return zone;
+}
+
 function loadVehicleAddress(device) {
   const box = document.getElementById('vd-address');
+  const zoneBox = document.getElementById('vd-zone');
   if (!box) return;
   if (device.latitude === null || device.latitude === undefined) {
     box.textContent = 'Posizione non disponibile';
+    if (zoneBox) zoneBox.textContent = 'Posizione non disponibile';
     return;
   }
   const fallback = Number(device.latitude).toFixed(5) + ', ' + Number(device.longitude).toFixed(5);
   box.textContent = fallback;
+  if (zoneBox) zoneBox.textContent = fallback;
   const key = Number(device.latitude).toFixed(4) + ',' + Number(device.longitude).toFixed(4);
-  if (addressCache[key]) { box.textContent = addressCache[key]; return; }
+  if (addressCache[key]) {
+    box.textContent = addressCache[key];
+    if (zoneBox) zoneBox.textContent = zoneCache[key] || fallback;
+    return;
+  }
   const token = ++addressToken;
   fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=it' +
         '&lat=' + encodeURIComponent(device.latitude) + '&lon=' + encodeURIComponent(device.longitude),
@@ -2776,7 +2803,9 @@ function loadVehicleAddress(device) {
       if (token !== addressToken || selectedImei !== device.imei) return;
       if (data && data.display_name) {
         addressCache[key] = data.display_name;
+        zoneCache[key] = shortZoneFromAddress(data);
         box.textContent = data.display_name;
+        if (zoneBox) zoneBox.textContent = zoneCache[key] || fallback;
       }
     })
     .catch(function () { /* resta il fallback con le coordinate */ });
@@ -6542,7 +6571,7 @@ function updateFleetStatusDot() {
   const labelNode = document.getElementById('fleet-status-text');
   if (labelNode) {
     labelNode.textContent = !total ? 'In attesa'
-      : (online === total ? 'Online' : (online > 0 ? 'Parziale' : 'Offline'));
+      : (online === total ? 'Online' : (online > 0 ? online + '/' + total + ' online' : 'Offline'));
   }
   const parts = [label];
   if (connectivity) parts.push(connectivity);

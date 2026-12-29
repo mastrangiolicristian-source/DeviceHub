@@ -23,7 +23,7 @@ SPATIAL_CSS = """
   }
   html[data-skin="aurora"] body.spatial-mode #tab-map.active {
     display: grid;
-    grid-template-columns: 92px minmax(0, 1fr) 340px;
+    grid-template-columns: 106px minmax(0, 1fr) 340px;
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 16px 18px;
     padding: 0 18px 18px;
@@ -31,7 +31,7 @@ SPATIAL_CSS = """
   }
   html[data-skin="aurora"] body.spatial-mode #tab-map.active.spatial-no-soc,
   html[data-skin="aurora"] body.spatial-mode.spatial-no-soc #tab-map.active {
-    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-columns: 106px minmax(0, 1fr);
   }
   html[data-skin="aurora"] body.spatial-mode #tab-map > .spatial-bar {
     grid-column: 1 / -1; grid-row: 1;
@@ -247,9 +247,13 @@ SPATIAL_CSS = """
     box-shadow: 0 30px 70px -22px rgba(16,24,40,.42), 0 12px 30px rgba(16,24,40,.16);
   }
   html[data-skin="aurora"] body.spatial-mode .map-controls {
-    border-radius: 22px;
+    border-radius: 22px; max-width: calc(100% - 32px);
+    padding: 8px 10px; gap: 8px;
     box-shadow: 0 22px 50px -24px rgba(16,24,40,.30), var(--au-shadow);
   }
+  /* La nota tecnica lunga creava una riga vuota nella barra: in spaziale
+     resta solo la riga compatta dei comandi. */
+  html[data-skin="aurora"] body.spatial-mode .map-controls #map-note { display:none; }
   /* La mappa resta centrale: la lista dispositivi classica lascia spazio ai
      marker cliccabili; la lista completa resta nella scheda Flotta e in classica. */
   html[data-skin="aurora"] body.spatial-mode .device-sidebar {
@@ -448,6 +452,13 @@ function syncSpatialUi() {
     const tabId = button.getAttribute('data-spatial-tab');
     button.hidden = tabIsHidden(tabId);
     button.setAttribute('aria-current', tabId === 'tab-map' ? 'page' : 'false');
+  });
+  // Scheda mezzo: in spaziale mostra la zona breve, in classica l'indirizzo completo.
+  document.querySelectorAll('.vehicle-address .vd-classic-only').forEach(function (node) {
+    node.hidden = active;
+  });
+  document.querySelectorAll('.vehicle-address .vd-spatial-only').forEach(function (node) {
+    node.hidden = !active;
   });
   const socAvailable = !tabIsHidden('tab-soc');
   const socWindow = document.getElementById('spatial-soc');

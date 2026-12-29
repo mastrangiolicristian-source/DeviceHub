@@ -414,9 +414,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
     <button type="submit" class="login-submit">Accedi</button>
     <div id="error" role="alert"></div>
     <div class="login-foot">
-      <a href="/verify">Verifica un report</a>
-      <span aria-hidden="true"> &middot; </span>
-      <a href="/#demo">Richiedi una demo</a>
+      @@LOGIN_FOOTER_LINKS@@
     </div>
   </div>
 </form>
@@ -492,7 +490,23 @@ PAGE = with_glass_filter(PAGE)
 LOGIN_PAGE = with_glass_filter(LOGIN_PAGE)
 
 
-def render_login(settings: Settings, bg_url: str = "") -> str:
+def _login_footer_links(settings: Settings, demo_active: bool) -> str:
+    public = settings.public_site
+    links = [
+        '<a href="/verify">Verifica un report</a>',
+        '<a href="/#demo">'
+        + ("Richiedi una demo" if demo_active and public.demo_ready else "Demo in preparazione")
+        + "</a>",
+    ]
+    if public.support_ready:
+        links.append('<a href="/assistenza">Assistenza</a>')
+    if public.privacy_ready:
+        links.append('<a href="/privacy">Privacy</a>')
+    return ('\n      <span aria-hidden="true"> &middot; </span>\n      ').join(links)
+
+
+def render_login(settings: Settings, bg_url: str = "", demo_active: bool = False) -> str:
     # La pagina pubblica di accesso non mostra versione, hash o commit.
     page = LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = page.replace("@@LOGIN_FOOTER_LINKS@@", _login_footer_links(settings, demo_active))
     return with_custom_bg(page, bg_url)

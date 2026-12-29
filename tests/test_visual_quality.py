@@ -12,7 +12,7 @@ from devicehub.config import Settings
 from devicehub.icons import PATHS, icon
 from devicehub.landing import LANDING_CSS
 from devicehub.quality import QUALITY_CSS, QUALITY_LOGIN_CSS
-from devicehub.spatial import SPATIAL_CSS
+from devicehub.spatial import SPATIAL_CSS, SPATIAL_JS
 from devicehub.store import TelemetryStore
 
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2728\u2699]")
@@ -248,6 +248,30 @@ def test_contrast_aa_overrides_for_cta_and_login_glass(tmp_path):
     assert "rgba(6,12,24,.74) !important" in login
     assert '<div class="login-eyebrow">Accesso</div>' in login
     assert '>Login<' not in login
+
+
+def test_final_visual_refinements_status_rail_toolbar_and_zone(tmp_path):
+    client, _ = make_client(tmp_path)
+    dashboard = client.get("/").text
+
+    # "Parziale" lascia spazio a un dato comprensibile: 2/3 online.
+    assert "online + '/' + total + ' online'" in dashboard
+    assert "'Parziale'" not in dashboard
+    # Rail desktop piu' larga e etichetta Manutenzione non tagliata.
+    assert "grid-template-columns: 106px minmax(0, 1fr) 340px;" in SPATIAL_CSS
+    assert "font-size:10px; line-height:1.2; letter-spacing:-.01em;" in QUALITY_CSS
+    assert "body.spatial-mode .map-controls #map-note { display:none; }" in SPATIAL_CSS
+    # Scheda mezzo: zona breve in spaziale, indirizzo completo in classica.
+    assert 'class="vehicle-address">' in dashboard
+    assert '<span class="vd-classic-only">Indirizzo attuale</span>' in dashboard
+    assert '<span class="vd-spatial-only" hidden>Zona</span>' in dashboard
+    assert '<strong id="vd-zone" class="vd-spatial-only" hidden>' in dashboard
+    assert "function shortZoneFromAddress(data)" in dashboard
+    assert "html[data-skin=\"aurora\"] body.spatial-mode #vehicle-card .vehicle-address .vd-classic-only { display:none; }" in QUALITY_CSS
+    assert "html[data-skin=\"aurora\"] body.spatial-mode #vehicle-card .vehicle-address .vd-spatial-only { display:block; }" in QUALITY_CSS
+    assert "html[data-skin=\"aurora\"] body:not(.spatial-mode) #vehicle-card .vehicle-address .vd-spatial-only { display:none; }" in QUALITY_CSS
+    assert "node.hidden = active;" in SPATIAL_JS
+    assert "node.hidden = !active;" in SPATIAL_JS
 
 
 def test_visual_review_cleanups_and_demo_form_state(tmp_path):

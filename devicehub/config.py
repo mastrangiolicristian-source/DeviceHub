@@ -10,6 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .auth import random_secret
+from .public_site import PublicSiteConfig
 
 
 def _load_dotenv() -> None:
@@ -168,6 +169,9 @@ class Settings:
     driver_io_id: int = 0
     harsh_accel_kmh_s: float = 8.0
     harsh_brake_kmh_s: float = 10.0
+    # Unico punto di configurazione pubblica per demo, assistenza e privacy.
+    # Default vuoto/spento: nessun recapito o contenuto legale inventato.
+    public_site: PublicSiteConfig = field(default_factory=PublicSiteConfig.from_env)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -387,4 +391,5 @@ class Settings:
             harsh_brake_kmh_s=float(
                 os.getenv("DEVICEHUB_HARSH_BRAKE_KMH_S", "10")
             ),
+            public_site=PublicSiteConfig.from_env(),
         )

@@ -37,6 +37,16 @@ from .codec12 import block_allowed, horn_command, relay_command
 from .config import Settings
 from .dashboard import render_dashboard
 from .landing import render_landing
+from .demo_requests import (
+    DemoDeliveryError,
+    DemoHoneypotError,
+    DemoRateLimitError,
+    DemoRateLimiter,
+    DemoUnavailableError,
+    DemoValidationError,
+    submit_demo_request,
+)
+from .public_pages import render_privacy_page, render_support_page
 from .theme import custom_bg_url
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window, previous_period, report_zone
@@ -250,6 +260,8 @@ def create_app(
         description="Ingestione GPS Teltonika, stato dispositivi, comandi, SOC.",
     )
 
+    app.state.demo_sender = None
+    app.state.demo_rate_limiter = DemoRateLimiter()
     key_path = settings.signing_key_path or str(
         Path(settings.db_path).with_name("esg-signing-key.pem")
     )
@@ -611,11 +623,14 @@ def create_app(
         aperto (demo) continua a mostrare la dashboard come prima.
         """
         user = None
+        demo_active = bool(
+            getattr(app.state, "demo_sender", None) and settings.public_site.demo_ready
+        )
         try:
             user = current_user(request)
         except HTTPException:
             if settings.environment == "production":
-                return render_landing(settings)
+                return render_landing(settings, demo_active=demo_active)
         hidden_tabs: set[str] = set()
         if user and user["role"] != "admin":
             modules = store.tenant_modules(tenant_module_key(user))
@@ -681,7 +696,73 @@ def create_app(
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request) -> str:
-        return render_login(settings, background_url(request_tenant_key(request)))
+        demo_active = bool(
+            getattr(app.state, "demo_sender", None) and settings.public_site.demo_ready
+        )
+        return render_login(
+            settings, background_url(request_tenant_key(request)), demo_active=demo_active
+        )
+
+    @app.get("/assistenza", response_class=HTMLResponse)
+    def support_page() -> HTMLResponse:
+        """Pagina Assistenza pubblicata solo se completa; altrove anteprima locale."""
+        public = settings.public_site
+        if public.support_ready:
+            return HTMLResponse(render_support_page(public, draft=False))
+        if settings.environment != "production":
+            return HTMLResponse(
+                render_support_page(public, draft=True),
+                headers={"X-Robots-Tag": "noindex, nofollow"},
+            )
+        raise HTTPException(status_code=404, detail="pagina non disponibile")
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy_page() -> HTMLResponse:
+        """Pagina Privacy pubblicata solo se completa; altrove anteprima locale."""
+        public = settings.public_site
+        if public.privacy_ready:
+            return HTMLResponse(render_privacy_page(public, draft=False))
+        if settings.environment != "production":
+            return HTMLResponse(
+                render_privacy_page(public, draft=True),
+                headers={"X-Robots-Tag": "noindex, nofollow"},
+            )
+        raise HTTPException(status_code=404, detail="pagina non disponibile")
+
+    @app.post("/demo-richiesta")
+    async def demo_request(request: Request) -> dict:
+        """Riceve una richiesta demo solo con modulo e consegna configurati.
+
+        Non salva copie nel database operativo e non scrive dati personali nei
+        log. Senza configurazione completa o senza fornitore risponde chiuso.
+        """
+        public = settings.public_site
+        sender = getattr(app.state, "demo_sender", None)
+        if not public.demo_ready:
+            raise HTTPException(status_code=404, detail="modulo demo non attivo")
+        if sender is None:
+            raise HTTPException(status_code=503, detail="canale demo non disponibile")
+        try:
+            payload = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="richiesta non valida")
+        try:
+            submit_demo_request(
+                public,
+                payload,
+                client_ip(request),
+                sender,
+                app.state.demo_rate_limiter,
+            )
+        except (DemoValidationError, DemoHoneypotError):
+            raise HTTPException(status_code=400, detail="richiesta non valida")
+        except DemoRateLimitError:
+            raise HTTPException(status_code=429, detail="troppe richieste: riprovare piu' tardi")
+        except DemoUnavailableError:
+            raise HTTPException(status_code=404, detail="modulo demo non attivo")
+        except DemoDeliveryError:
+            raise HTTPException(status_code=502, detail="invio non riuscito")
+        return {"status": "ok"}
 
     @app.get("/verify", response_class=HTMLResponse)
     def verify_page(request: Request) -> str:

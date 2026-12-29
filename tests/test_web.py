@@ -397,8 +397,10 @@ def test_login_presentation_and_links(tmp_path):
     assert 'id="remember" type="checkbox" checked' not in page
     assert 'href="/verify"' in page
     assert 'href="/#demo"' in page
-    assert "Richiedi una demo" in page
+    assert "Demo in preparazione" in page
+    assert "Richiedi una demo" not in page
     assert "privacy" not in page.lower()
+    assert "/assistenza" not in page
     assert "/auth/login" in page
 
 

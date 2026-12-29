@@ -70,7 +70,9 @@ def test_production_root_shows_public_landing(tmp_path):
     assert "Centrale operativa per mezzi d’opera e cantieri" in page
     assert "Se un mezzo si muove fuori orario, lo sai subito." in page
     assert "Non un altro puntino sulla mappa" in page
-    assert "Richiedi la demo di cinque minuti" in page
+    assert "Demo in preparazione" in page
+    assert "Richiedi la demo di cinque minuti" not in page
+    assert "Richiedi una demo" not in page
     assert "Tracker Teltonika" in page and "Privacy GDPR" in page
     assert "Anteprima con dati dimostrativi." in page
     assert "Tre prove, non cento funzioni" in page
@@ -95,8 +97,9 @@ def test_production_root_uses_landing_without_real_data_or_external_assets(tmp_p
     assert "mailto:" not in page
     assert "action=" not in page
     assert "fetch(" not in page
-    assert "<form class=\"demo-form\" id=\"demo-form\" novalidate>" in page
-    assert "phone" not in page and "whatsapp" not in page.lower()
+    assert '<form class="demo-form" id="demo-form" novalidate data-demo-state="disabled">' in page
+    assert 'href="tel:' not in page and "whatsapp" not in page.lower()
+    assert "/assistenza" not in page and "/privacy" not in page
 
 
 def test_demo_form_is_honest_and_does_not_send(tmp_path):
@@ -112,14 +115,22 @@ def test_demo_form_is_honest_and_does_not_send(tmp_path):
     assert "il canale per ricevere la richiesta non è configurato" in page
     assert "event.preventDefault();" in page
     assert "FormData" not in page and "XMLHttpRequest" not in page
-    assert 'id="demo-name" name="nome" type="text"' in page and "Nome e azienda" in page
-    assert 'id="demo-contact" name="contatto" type="text"' in page and "Telefono o e-mail" in page
+    assert 'id="demo-name" name="nome" type="text"' in page and "Nome e cognome" in page
+    assert 'id="demo-company" name="azienda" type="text"' in page and "Azienda" in page
+    assert 'id="demo-email" name="email" type="email"' in page and "E-mail di lavoro" in page
+    assert 'id="demo-phone" name="telefono" type="tel"' in page and "facoltativo" in page
     assert 'id="demo-fleet" name="mezzi" required disabled>' in page
-    assert "Quanti mezzi vuoi proteggere?" in page
+    assert "Numero indicativo di mezzi" in page
+    assert 'id="demo-message" name="messaggio" rows="3"' in page and "Messaggio" in page
+    assert 'id="demo-privacy" name="privacy" type="checkbox" required disabled>' in page
+    assert 'id="demo-website" name="website" type="text" tabindex="-1"' in page
     # La struttura resta pronta per l'attivazione, ma campi e pulsante sono spenti.
-    assert page.count("required disabled>") == 3
+    assert page.count("required disabled>") == 5
+    assert page.count(" disabled>") >= 8
+    assert _form_card(page).count('disabled') >= 9
     assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>' in page
     assert "Richiedi la demo</button>" not in page
+    assert "fetch(" not in page and "http://" not in _form_card(page) and "https://" not in _form_card(page)
 
 
 def test_production_root_with_session_still_shows_dashboard(tmp_path):
@@ -146,6 +157,10 @@ def test_demo_open_mode_keeps_dashboard_on_root(tmp_path):
     assert response.status_code == 200
     assert 'id="tab-map"' in response.text
     assert 'class="landing-body"' not in response.text
+
+
+def _form_card(page: str) -> str:
+    return page.split('<div class="demo-form-card">', 1)[1].split("</section>", 1)[0]
 
 
 def test_landing_css_is_accessible_responsive_and_static():

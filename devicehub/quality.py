@@ -419,7 +419,15 @@ QUALITY_CSS = """
   html[data-skin="aurora"] #vehicle-card .vehicle-address strong {
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
   }
-  html[data-skin="aurora"] body.spatial-mode .spatial-orb { font-size:11.5px; line-height:1.2; }
+  /* In spaziale la scheda mostra una zona breve; l'indirizzo completo resta
+     nella vista classica, senza perdere il dato operativo. */
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-address .vd-classic-only { display:none; }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-address .vd-spatial-only { display:block; }
+  html[data-skin="aurora"] body:not(.spatial-mode) #vehicle-card .vehicle-address .vd-spatial-only { display:none; }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card #vd-zone {
+    -webkit-line-clamp:1; font-size:13px;
+  }
+  html[data-skin="aurora"] body.spatial-mode .spatial-orb { font-size:10px; line-height:1.2; letter-spacing:-.01em; }
   html[data-skin="aurora"] body.spatial-mode .spatial-orb > span:last-child { white-space:nowrap; }
   @media (max-width:1000px) {
     html[data-skin="aurora"] body.spatial-mode .spatial-orb { font-size:10px; line-height:1.15; }
