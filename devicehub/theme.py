@@ -76,8 +76,8 @@ TOKENS = """
 # Va inserito dentro un <script> dopo il markup: applica la preferenza salvata
 # e aggancia il ripple a tutti i pulsanti.
 THEME_JS = """
-const THEME_ICON_SUN = '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-const THEME_ICON_MOON = '<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.2 14.6A7.8 7.8 0 0 1 9.4 4.8a7.9 7.9 0 1 0 9.8 9.8Z" fill="currentColor"/></svg>';
+const THEME_ICON_SUN = '<svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg>';
+const THEME_ICON_MOON = '<svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19.2 14.6A7.8 7.8 0 0 1 9.4 4.8a7.9 7.9 0 1 0 9.8 9.8Z"/></svg>';
 function applyTheme(dark, persist) {
   document.body.classList.toggle('dark', !!dark);
   const button = document.getElementById('theme-toggle');
@@ -2720,18 +2720,6 @@ LOGIN_CSS = BASE_CSS + """
     font-size:9.5px; font-weight:800; letter-spacing:.22em;
     text-transform:uppercase; color:var(--muted);
   }
-  /* Stessa etichetta della topbar: versione e commit breve della build in uso,
-     visibile gia' prima dell'accesso. */
-  .login-build {
-    padding:2px 8px; border-radius:999px; flex:0 0 auto;
-    border:1px solid var(--line); color:var(--muted);
-    font-size:9.5px; font-weight:700; letter-spacing:.04em;
-    text-transform:none; white-space:nowrap;
-  }
-  .login-commit {
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-    color:var(--accent);
-  }
   .card.glass-login-orb h1 {
     font-size:23px; line-height:1.2; margin:6px 0 0; font-weight:700;
     letter-spacing:-.015em;
@@ -3866,11 +3854,6 @@ LOGIN_REDESIGN_CSS = """
   .card.glass-login-orb .login-orb-inner label {
     color:rgba(255,255,255,.90) !important;
   }
-  .card.glass-login-orb .login-build {
-    background:rgba(255,255,255,.16); border-color:rgba(255,255,255,.38);
-    color:#FFFFFF; box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
-  }
-  .card.glass-login-orb .login-commit { color:#FFFFFF; }
   .card.glass-login-orb .login-orb-inner input[type="text"],
   .card.glass-login-orb .login-orb-inner input[type="password"] {
     background:rgba(255,255,255,.18) !important;

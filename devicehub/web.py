@@ -11,8 +11,9 @@ from __future__ import annotations
 import html
 
 from .config import Settings
+from .icons import icon
+from .quality import QUALITY_LOGIN_CSS
 from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg, with_glass_filter
-from .version import __version__, build_commit, short_commit
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
@@ -29,7 +30,7 @@ PAGE = """<!DOCTYPE html>
     <div class="sub">ingestione TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; __DOUTS__ uscite digitali</div>
   </div>
   <div class="row">
-    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">__THEME_ICON__</button>
     <span class="sub">token API</span>
     <input id="token" type="password" placeholder="X-Api-Key" style="width:210px">
     <button onclick="saveToken()">Salva</button>
@@ -376,16 +377,16 @@ LOGIN_PAGE = """<!DOCTYPE html>
     </g>
   </svg>
 </div>
-<button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+<button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">__THEME_ICON__</button>
 <form class="card glass-login-orb" id="form">
   <div class="login-orb-inner">
     <div class="login-orb-head">
-      <div class="login-eyebrow">Login<span class="login-build" id="login-build" title="Build __VERSION__ &middot; commit __COMMIT__">v__VERSION__ <span class="login-commit">__SHORT_COMMIT__</span></span></div>
+      <div class="login-eyebrow">Login</div>
       <h1>__COMPANY__</h1>
       <div class="sub">Accesso alla piattaforma flotta</div>
     </div>
     <div class="login-field">
-      <label for="username">Utente</label>
+      <label for="username">Nome utente</label>
       <input id="username" type="text" autocomplete="username" required>
     </div>
     <div class="login-field">
@@ -405,7 +406,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
     </div>
     <div class="login-remember">
       <label class="login-switch" for="remember">
-        <input id="remember" type="checkbox" checked>
+        <input id="remember" type="checkbox">
         <span class="login-switch-track" aria-hidden="true"><span class="login-switch-knob"></span></span>
         <span class="login-switch-text">Ricordami</span>
       </label>
@@ -413,7 +414,9 @@ LOGIN_PAGE = """<!DOCTYPE html>
     <button type="submit" class="login-submit">Accedi</button>
     <div id="error" role="alert"></div>
     <div class="login-foot">
-      <a href="/verify">Verifica uno snapshot esportato</a>
+      <a href="/verify">Verifica un report</a>
+      <span aria-hidden="true"> &middot; </span>
+      <a href="/#demo">Richiedi una demo</a>
     </div>
   </div>
 </form>
@@ -479,19 +482,17 @@ loginForm.addEventListener('submit', async function (event) {
 </html>
 """
 
+PAGE = PAGE.replace("__THEME_ICON__", icon("moon", "theme-icon"))
+LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_ICON__", icon("moon", "theme-icon"))
 PAGE = PAGE.replace("</head>", "<style>" + BASE_CSS + "</style></head>")
 PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
-LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + "</style></head>")
+LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + QUALITY_LOGIN_CSS + "</style></head>")
 LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_JS__", THEME_JS)
 PAGE = with_glass_filter(PAGE)
 LOGIN_PAGE = with_glass_filter(LOGIN_PAGE)
 
 
 def render_login(settings: Settings, bg_url: str = "") -> str:
-    page = (
-        LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
-        .replace("__VERSION__", __version__)
-        .replace("__SHORT_COMMIT__", short_commit())
-        .replace("__COMMIT__", build_commit())
-    )
+    # La pagina pubblica di accesso non mostra versione, hash o commit.
+    page = LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
     return with_custom_bg(page, bg_url)

@@ -22,8 +22,11 @@ def test_verify_page_is_public(tmp_path):
     page = client_for(tmp_path).get("/verify")
 
     assert page.status_code == 200
-    assert "Verifica di uno snapshot" in page.text
+    assert "Verifica un report" in page.text
+    assert "Verifica di uno snapshot" not in page.text
     assert "__COMPANY__" not in page.text
+    assert "Come funziona" in page.text
+    assert "Carica il file del report" in page.text
     for element in ("file", "trusted", "digest-line", "signature-line", "key-line", "verdict"):
         assert f'id="{element}"' in page.text
 
@@ -38,6 +41,8 @@ def test_login_page_links_the_verifier(tmp_path):
     page = client_for(tmp_path).get("/login").text
 
     assert 'href="/verify"' in page
+    assert "Verifica un report" in page
+    assert 'href="/#demo"' in page
 
 
 def test_verify_script_exposes_checker(tmp_path):

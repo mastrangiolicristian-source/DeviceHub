@@ -29,13 +29,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from . import updates
 from .auth import COOKIE_NAME, read_session, sign_session, verify_password
 from .codec12 import block_allowed, horn_command, relay_command
 from .config import Settings
 from .dashboard import render_dashboard
+from .landing import render_landing
 from .theme import custom_bg_url
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window, previous_period, report_zone
@@ -602,17 +603,19 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard_page(request: Request) -> Response:
-        """Dashboard operativa unificata (design VisionOS).
+        """Landing pubblica oppure dashboard operativa unificata.
 
-        In produzione non viene mai servita senza una sessione valida: il
-        browser va al login invece di mostrare la dashboard in primo avvio.
+        In produzione, senza una sessione valida, `/` mostra la landing
+        pubblica con i collegamenti ad accesso e verifica report. Con una
+        sessione valida resta la dashboard. Fuori produzione il primo avvio
+        aperto (demo) continua a mostrare la dashboard come prima.
         """
         user = None
         try:
             user = current_user(request)
         except HTTPException:
             if settings.environment == "production":
-                return RedirectResponse("/login", status_code=303)
+                return render_landing(settings)
         hidden_tabs: set[str] = set()
         if user and user["role"] != "admin":
             modules = store.tenant_modules(tenant_module_key(user))
