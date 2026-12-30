@@ -1,4 +1,4 @@
-"""Landing pubblica di DeviceHub.
+"""Landing pubblica di BEEWING · GPS TRACKING.
 
 Pagina statica e autosufficiente: nessun asset esterno, nessun dato reale.
 L'anteprima usa dati dimostrativi e lo dichiara. Il modulo demo NON invia
@@ -10,49 +10,57 @@ from __future__ import annotations
 import html
 
 from .config import Settings
-from .public_site import PublicSiteConfig
+from .public_site import PublicSiteConfig, brand_name
 
+# Palette BEEWING: base blu notte, accento giallo bombo, argento vetro,
+# verde online e rosso allarme. Il giallo porta testo blu notte per AA.
 LANDING_PALETTE = {
-    "bg": "#F4F7FB",
+    "bg": "#F8FAFC",
     "surface": "#FFFFFF",
-    "surface_alt": "#E6EDF6",
-    "ink": "#10213A",
+    "surface_alt": "#E2E8F0",
+    "ink": "#0A1F44",
     "muted": "#465A72",
-    "navy": "#0B1B33",
-    "navy_deep": "#081426",
-    "navy_ink": "#F4F7FB",
-    "navy_muted": "#C5D2E3",
-    "accent": "#C8261C",
-    "accent_hover": "#A61B12",
-    "accent_soft": "#FDECEA",
-    "ok": "#146C43",
-    "ok_soft": "#E7F4ED",
+    "navy": "#0A1F44",
+    "navy_deep": "#050B18",
+    "navy_ink": "#F8FAFC",
+    "navy_muted": "#CBD5E1",
+    "accent": "#FFC400",
+    "accent_hover": "#E6AF00",
+    "accent_soft": "#FFF6D6",
+    "accent_ink": "#0A1F44",
+    "ok": "#007A3D",
+    "ok_soft": "#E6F4EC",
+    "bad": "#C8102E",
+    "bad_soft": "#FBE9EC",
     "blue": "#1D4E89",
-    "line": "#D5DFEA",
-    "line_strong": "#75879E",
-    "silver": "#E6EDF6",
+    "line": "#CBD5E1",
+    "line_strong": "#64748B",
+    "silver": "#E2E8F0",
 }
 
 LANDING_CSS = """
   :root {
-    --l-bg: #F4F7FB;
+    --l-bg: #F8FAFC;
     --l-surface: #FFFFFF;
-    --l-surface-alt: #E6EDF6;
-    --l-ink: #10213A;
+    --l-surface-alt: #E2E8F0;
+    --l-ink: #0A1F44;
     --l-muted: #465A72;
-    --l-navy: #0B1B33;
-    --l-navy-deep: #081426;
-    --l-navy-ink: #F4F7FB;
-    --l-navy-muted: #C5D2E3;
-    --l-accent: #C8261C;
-    --l-accent-hover: #A61B12;
-    --l-accent-soft: #FDECEA;
-    --l-ok: #146C43;
-    --l-ok-soft: #E7F4ED;
+    --l-navy: #0A1F44;
+    --l-navy-deep: #050B18;
+    --l-navy-ink: #F8FAFC;
+    --l-navy-muted: #CBD5E1;
+    --l-accent: #FFC400;
+    --l-accent-hover: #E6AF00;
+    --l-accent-soft: #FFF6D6;
+    --l-accent-ink: #0A1F44;
+    --l-ok: #007A3D;
+    --l-ok-soft: #E6F4EC;
+    --l-bad: #C8102E;
+    --l-bad-soft: #FBE9EC;
     --l-blue: #1D4E89;
-    --l-line: #D5DFEA;
-    --l-line-strong: #75879E;
-    --l-silver: #E6EDF6;
+    --l-line: #CBD5E1;
+    --l-line-strong: #64748B;
+    --l-silver: #E2E8F0;
     --l-shadow: 0 18px 44px -22px rgba(11,27,51,.28), 0 4px 14px rgba(11,27,51,.06);
     --l-shadow-lg: 0 34px 80px -30px rgba(11,27,51,.42), 0 12px 28px rgba(11,27,51,.12);
     --l-wrap: min(1160px, calc(100% - 48px));
@@ -70,7 +78,7 @@ LANDING_CSS = """
   .landing-body img, .landing-body svg { max-width: 100%; }
   .landing-body a { color: inherit; }
   .landing-body :focus-visible {
-    outline: 3px solid var(--l-accent);
+    outline: 3px solid var(--l-navy);
     outline-offset: 3px;
     border-radius: 4px;
   }
@@ -99,14 +107,14 @@ LANDING_CSS = """
     font-weight: 750; line-height: 1.2; text-decoration: none; cursor: pointer;
   }
   .l-btn-primary {
-    background: var(--l-accent); color: #FFFFFF;
+    background: var(--l-accent); color: var(--l-accent-ink);
     border-color: var(--l-accent);
-    box-shadow: 0 12px 26px -12px rgba(200,38,28,.65);
+    box-shadow: 0 12px 26px -12px rgba(255,196,0,.45);
   }
   .l-btn-primary:hover { background: var(--l-accent-hover); border-color: var(--l-accent-hover); }
-  /* Il link generico eredita il colore del testo: la CTA resta bianca su rosso. */
+  /* Il giallo porta testo blu notte: contrasto AA in ogni stato. */
   .landing-body a.l-btn-primary,
-  .landing-body a.l-btn-primary:hover { color: #FFFFFF; }
+  .landing-body a.l-btn-primary:hover { color: var(--l-accent-ink); }
   .l-btn-secondary {
     background: var(--l-surface); color: var(--l-navy);
     border-color: var(--l-line-strong);
@@ -127,24 +135,21 @@ LANDING_CSS = """
     -webkit-backdrop-filter: blur(16px) saturate(130%);
   }
   .landing-header-inner {
-    display: flex; align-items: center; gap: 24px;
+    display: flex; align-items: center; gap: 12px;
     min-height: 72px; padding-block: 8px;
   }
+  #demo { scroll-margin-top: 88px; }
   .landing-brand {
     display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
-    text-decoration: none; font-size: 19px; font-weight: 850;
+    text-decoration: none; font-size: 18px; font-weight: 850;
     letter-spacing: -.02em; color: var(--l-navy); flex: 0 0 auto;
   }
-  .brand-mark-circle {
-    width: 36px; height: 36px; border-radius: 50%;
-    display: grid; place-items: center; flex: 0 0 auto;
-    background: var(--l-navy); color: #FFFFFF;
-    border: 1px solid var(--l-navy);
-  }
-  .brand-mark-circle svg { width: 20px; height: 20px; display: block; }
+  .brand-wordmark { letter-spacing: -.025em; white-space: nowrap; }
+  .brand-wordmark .brand-wing { color: var(--l-accent-ink); }
+  .landing-footer .brand-wordmark .brand-wing { color: var(--l-accent); }
   .landing-nav { margin-left: auto; }
   .landing-nav ul {
-    display: flex; align-items: center; gap: 22px;
+    display: flex; align-items: center; gap: 12px;
     margin: 0; padding: 0; list-style: none;
   }
   .landing-nav a {
@@ -260,7 +265,7 @@ LANDING_CSS = """
   }
   .live-dot {
     width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
-    background: var(--l-accent); box-shadow: 0 0 0 4px rgba(200,38,28,.16);
+    background: var(--l-bad); box-shadow: 0 0 0 4px rgba(200,16,46,.16);
   }
   .preview-orb-row {
     position: absolute; z-index: 4; left: 14px; top: 82px;
@@ -318,8 +323,8 @@ LANDING_CSS = """
   }
   .preview-pin-dot svg { width: 13px; height: 13px; display: block; }
   .preview-pin.is-alarm .preview-pin-dot {
-    border-color: var(--l-accent); color: var(--l-accent);
-    box-shadow: 0 0 0 5px rgba(200,38,28,.14), 0 5px 12px rgba(11,27,51,.24);
+    border-color: var(--l-bad); color: var(--l-bad);
+    box-shadow: 0 0 0 5px rgba(200,16,46,.14), 0 5px 12px rgba(11,27,51,.24);
   }
   .preview-pin.is-online .preview-pin-dot {
     border-color: var(--l-ok); color: var(--l-ok);
@@ -332,7 +337,7 @@ LANDING_CSS = """
     white-space: nowrap;
   }
   .preview-pin.is-alarm .preview-pin-label {
-    border-color: rgba(200,38,28,.38); color: #7E1811;
+    border-color: rgba(200,16,46,.38); color: #7A1020;
   }
   .preview-pin.pin-a { left: 4%; top: 14%; }
   .preview-pin.pin-b { left: 5%; top: 52%; }
@@ -354,7 +359,7 @@ LANDING_CSS = """
   .preview-alert {
     padding: 10px; border-radius: 14px;
     background: #FFFFFF; border: 1px solid var(--l-line);
-    border-left: 3px solid var(--l-accent);
+    border-left: 3px solid var(--l-bad);
   }
   .preview-alert-top {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -362,8 +367,8 @@ LANDING_CSS = """
   }
   .preview-alert-tag {
     padding: 2px 7px; border-radius: 999px;
-    background: var(--l-accent-soft); color: #8F1A12;
-    border: 1px solid rgba(200,38,28,.32);
+    background: var(--l-bad-soft); color: #7A1020;
+    border: 1px solid rgba(200,16,46,.32);
     font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
   }
   .preview-alert-time { color: var(--l-muted); font-variant-numeric: tabular-nums; }
@@ -687,8 +692,8 @@ LANDING_CSS = """
     background: #FFF8E6; border: 1px solid #B77A00;
     color: #5C3D00; font-size: 13px; line-height: 1.5; font-weight: 650;
   }
-  #demo-status.demo-success { background: #E7F4ED; border-color: #146C43; color: #0F5132; }
-  #demo-status.demo-error { background: #FDECEA; border-color: #B42318; color: #7E1811; }
+  #demo-status.demo-success { background: var(--l-ok-soft); border-color: var(--l-ok); color: #0B4D28; }
+  #demo-status.demo-error { background: var(--l-bad-soft); border-color: var(--l-bad); color: #7A1020; }
 
   /* Footer */
   .landing-footer {
@@ -701,7 +706,6 @@ LANDING_CSS = """
   }
   .footer-brand { max-width: 340px; }
   .footer-brand .landing-brand { color: #FFFFFF; }
-  .footer-brand .brand-mark-circle { background: #FFFFFF; color: var(--l-navy); border-color: #FFFFFF; }
   .footer-brand p { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--l-navy-muted); }
   .footer-links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; }
   .footer-links a {
@@ -782,7 +786,6 @@ LANDING_CSS = """
     :root { --l-wrap: calc(100% - 28px); }
     .landing-header-inner { min-height: 64px; gap: 8px; }
     .landing-brand { font-size: 17px; gap: 8px; }
-    .brand-mark-circle { width: 32px; height: 32px; }
     .landing-login-link { padding: 8px 6px; font-size: 13px; }
     .landing-menu summary { padding: 8px 10px; font-size: 13px; }
     .landing-hero { padding: 34px 0 50px; }
@@ -826,22 +829,21 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeviceHub · Centrale operativa per mezzi d’opera e cantieri</title>
-<meta name="description" content="DeviceHub unisce GPS, aree di cantiere, allarmi antifurto, manutenzione e report firmati verificabili per mezzi d’opera e cantieri.">
+<title>@@BRAND@@ · Centrale operativa per mezzi d’opera e cantieri</title>
+<meta name="description" content="@@BRAND@@ unisce GPS, aree di cantiere, allarmi antifurto, manutenzione e report firmati verificabili per mezzi d’opera e cantieri.">
+@@PUBLIC_HEAD@@
 </head>
 <body class="landing-body">
 <a class="skip-link" href="#contenuto">Vai al contenuto</a>
 <header class="landing-header">
   <div class="l-wrap landing-header-inner">
-    <a class="landing-brand" href="/" aria-label="DeviceHub, pagina iniziale">
-      <span class="brand-mark-circle" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg>
-      </span>
-      <span>DeviceHub</span>
+    <!-- Segnaposto tecnico marchio: manca l'asset master BEEWING nel repository. -->
+    <a class="landing-brand" href="/" aria-label="@@BRAND@@, pagina iniziale">
+      <span class="brand-wordmark">@@BRAND@@</span>
     </a>
     <nav class="landing-nav" aria-label="Navigazione principale">
       <ul>
-        <li><a href="#perche">Perché DeviceHub</a></li>
+        <li><a href="#perche">Perché BEEWING</a></li>
         <li><a href="#come-funziona">Come funziona</a></li>
         <li><a href="#pacchetti">Pacchetti</a></li>
         <li><a href="/verify">Verifica report</a></li>
@@ -854,7 +856,7 @@ PAGE = """<!DOCTYPE html>
       <details class="landing-menu">
         <summary aria-label="Apri menu di navigazione">Menu</summary>
         <div class="landing-menu-panel">
-          <a href="#perche">Perché DeviceHub</a>
+          <a href="#perche">Perché BEEWING</a>
           <a href="#come-funziona">Come funziona</a>
           <a href="#pacchetti">Pacchetti</a>
           <a href="/verify">Verifica report</a>
@@ -872,7 +874,7 @@ PAGE = """<!DOCTYPE html>
       <div class="hero-copy">
         <p class="l-eyebrow">Centrale operativa per mezzi d’opera e cantieri</p>
         <h1 class="hero-title" id="hero-title">Se un mezzo si muove fuori orario, lo sai subito.</h1>
-        <p class="hero-lead">DeviceHub unisce GPS, aree di cantiere (geofence), allarmi antifurto, manutenzione e report firmati verificabili. Non un altro puntino sulla mappa: una centrale operativa per proteggere mezzi, cantieri e prove.</p>
+        <p class="hero-lead">@@BRAND@@ unisce GPS, aree di cantiere (geofence), allarmi antifurto, manutenzione e report firmati verificabili. Non un altro puntino sulla mappa: una centrale operativa per proteggere mezzi, cantieri e prove.</p>
         <div class="hero-actions">
           @@HERO_DEMO_CTA@@
           <a class="l-btn l-btn-secondary" href="/verify">Verifica un report</a>
@@ -1088,7 +1090,7 @@ PAGE = """<!DOCTYPE html>
           <p class="scenario-num"><span>1</span>Scenario 1</p>
           <h3>Furto o uso fuori orario</h3>
           <p class="scenario-lead">Alle 17:42 la Pala meccanica 07 si accende. Tu lo sai.</p>
-          <p class="scenario-body">Il mezzo è fuori dall’orario consentito e dentro l’area del cantiere. DeviceHub crea l’allarme, mostra posizione e storico, registra la presa in carico e consente il blocco motore solo quando è sicuro.</p>
+          <p class="scenario-body">Il mezzo è fuori dall’orario consentito e dentro l’area del cantiere. @@BRAND@@ crea l’allarme, mostra posizione e storico, registra la presa in carico e consente il blocco motore solo quando è sicuro.</p>
           <p class="scenario-demo">La demo mostra: allarme, mappa, replay, registro delle azioni e blocco protetto.</p>
         </article>
         <article class="scenario-card">
@@ -1102,7 +1104,7 @@ PAGE = """<!DOCTYPE html>
           <p class="scenario-num"><span>3</span>Scenario 3</p>
           <h3>Prova per cliente o assicurazione</h3>
           <p class="scenario-lead">Non uno screenshot. Una prova verificabile.</p>
-          <p class="scenario-body">A fine mese DeviceHub congela i dati in un’istantanea firmata. Il report può essere condiviso con un collegamento a scadenza e verificato anche fuori dalla piattaforma.</p>
+          <p class="scenario-body">A fine mese @@BRAND@@ congela i dati in un’istantanea firmata. Il report può essere condiviso con un collegamento a scadenza e verificato anche fuori dalla piattaforma.</p>
           <p class="scenario-demo">La demo mostra: PDF, firma, verifica offline e registro delle azioni.</p>
         </article>
       </div>
@@ -1114,7 +1116,7 @@ PAGE = """<!DOCTYPE html>
       <div class="section-head">
         <p class="l-eyebrow">Il differenziale</p>
         <h2 class="section-title" id="why-title">Perché non è il solito GPS?</h2>
-        <p class="section-lead">I sistemi generalisti inseguono ogni settore. DeviceHub nasce per chi lascia mezzi costosi in cantiere e ha bisogno di sicurezza, controllo e prove.</p>
+        <p class="section-lead">I sistemi generalisti inseguono ogni settore. @@BRAND@@ nasce per chi lascia mezzi costosi in cantiere e ha bisogno di sicurezza, controllo e prove.</p>
       </div>
       <div class="why-grid">
         <article class="why-card">
@@ -1225,11 +1227,8 @@ PAGE = """<!DOCTYPE html>
   <div class="l-wrap">
     <div class="footer-grid">
       <div class="footer-brand">
-        <a class="landing-brand" href="/" aria-label="DeviceHub, pagina iniziale">
-          <span class="brand-mark-circle" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg>
-          </span>
-          <span>DeviceHub</span>
+        <a class="landing-brand" href="/" aria-label="@@BRAND@@, pagina iniziale">
+          <span class="brand-wordmark">@@BRAND@@</span>
         </a>
         <p>Centrale operativa per mezzi d’opera e cantieri. Sicurezza, controllo e prove verificabili.</p>
       </div>
@@ -1243,7 +1242,7 @@ PAGE = """<!DOCTYPE html>
       </ul>
     </div>
     <div class="footer-bottom">
-      <span>DeviceHub · Centrale operativa per mezzi d’opera e cantieri</span>
+      <span>@@BRAND@@ · Centrale operativa per mezzi d’opera e cantieri</span>
       <span>Anteprima con dati dimostrativi.</span>
     </div>
   </div>
@@ -1257,17 +1256,19 @@ PAGE = """<!DOCTYPE html>
 
 
 def _demo_cta(active: bool, *, hero: bool = False) -> str:
-    """CTA coerente: finche' il modulo e' spento non promette una richiesta."""
+    """CTA coerente: il modulo spento non promette una richiesta."""
     if active:
         label = "Richiedi la demo di cinque minuti" if hero else "Richiedi una demo"
-    else:
+    elif hero:
         label = "Demo in preparazione"
+    else:
+        label = "Vai alla demo"
     cls = "l-btn l-btn-primary" if hero else "l-btn l-btn-secondary"
     return f'<a class="{cls}" href="#demo">{label}</a>'
 
 
 def _menu_demo_cta(active: bool) -> str:
-    label = "Richiedi una demo" if active else "Demo in preparazione"
+    label = "Richiedi una demo" if active else "Vai alla demo"
     return f'<a class="l-btn l-btn-primary" href="#demo">{label}</a>'
 
 
@@ -1291,18 +1292,18 @@ def _demo_form_card(config: PublicSiteConfig, active: bool) -> str:
             "(obbligatoria)."
         )
     else:
-        heading = "Demo in preparazione"
+        heading = "La demo non è ancora attiva"
         intro = (
-            "Il canale di richiesta demo non è ancora attivo. I campi sono disattivati: "
-            "nessun dato viene raccolto, inviato o salvato."
+            "Il canale di richiesta demo non è ancora attivo. I campi sono disattivati. "
+            "Nessun dato viene raccolto, inviato o salvato."
         )
         note = (
-            "Demo in preparazione: i campi e il pulsante restano disattivati finché il canale "
-            "di richiesta non sarà disponibile. Nessun dato viene raccolto, inviato o salvato."
+            "Questo modulo non invia ancora richieste. I campi e il pulsante restano "
+            "disattivati finché il canale non sarà disponibile."
         )
         button = (
             '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">'
-            "Demo in preparazione</button>"
+            "Invio non ancora disponibile</button>"
         )
         privacy_text = (
             "Presa visione dell'informativa privacy: il testo definitivo sarà disponibile "
@@ -1367,7 +1368,7 @@ def _demo_script(active: bool) -> str:
     event.preventDefault();
     const status = document.getElementById('demo-status');
     if (status) {
-      status.textContent = 'Demo in preparazione: il canale per ricevere la richiesta non è configurato. Nessun dato è stato raccolto, inviato o salvato.';
+      status.textContent = 'Il modulo demo non è ancora attivo: nessun dato è stato raccolto, inviato o salvato.';
     }
   });
 })();"""
@@ -1415,9 +1416,43 @@ def _demo_script(active: bool) -> str:
 })();"""
 
 
+def _public_head(public: PublicSiteConfig, brand: str) -> str:
+    """Canonical e Open Graph solo con dominio e testi reali gia' approvati.
+
+    Nessuna og:image finche' non esiste un asset marchio approvato nel
+    repository: non si inventano varianti del logo.
+    """
+    links = [
+        '<link rel="icon" href="/favicon.ico" type="image/svg+xml">',
+        '<link rel="apple-touch-icon" href="/app-icon.svg">',
+    ]
+    if public.identity_ready:
+        url = html.escape(f"https://{public.public_domain}/", quote=True)
+        title = html.escape(
+            f"{brand} · Centrale operativa per mezzi d’opera e cantieri",
+            quote=True,
+        )
+        description = html.escape(
+            f"{brand} unisce GPS, aree di cantiere, allarmi antifurto, "
+            "manutenzione e report firmati verificabili per mezzi d’opera e cantieri.",
+            quote=True,
+        )
+        links.extend([
+            f'<link rel="canonical" href="{url}">',
+            f'<meta property="og:url" content="{url}">',
+            '<meta property="og:type" content="website">',
+            f'<meta property="og:site_name" content="{html.escape(brand, quote=True)}">',
+            f'<meta property="og:title" content="{title}">',
+            f'<meta property="og:description" content="{description}">',
+            '<meta property="og:locale" content="it_IT">',
+        ])
+    return "\n".join(links)
+
+
 def render_landing(settings: Settings | None = None, demo_active: bool = False) -> str:
     """Pagina pubblica statica, con configurazione pubblica e modulo dormiente."""
     public = settings.public_site if settings is not None else PublicSiteConfig()
+    brand = brand_name(public)
     active = bool(demo_active and public.demo_ready)
     if active:
         intro = (
@@ -1434,13 +1469,15 @@ def render_landing(settings: Settings | None = None, demo_active: bool = False) 
         intro = (
             "<p>La demo mostra area di cantiere, accensione fuori orario, presa in carico "
             "dell’allarme, blocco protetto e report firmato. Il canale di richiesta non è ancora "
-            "attivo: il modulo si attiverà quando nome, dominio e casella demo saranno reali.</p>"
+            "attivo: il modulo si attiverà solo con un fornitore transazionale separato "
+            "configurato e testato e con l'informativa privacy approvata.</p>"
         )
         privacy_note = (
-            '<p class="demo-privacy"><strong>Assistenza e privacy:</strong> canali e informative '\
-            "sono pubblicati solo quando completi. Nessun recapito o segnaposto è mostrato ora.</p>"
+            '<p class="demo-privacy"><strong>Assistenza e privacy:</strong> i canali sono '\
+            "pubblicati solo quando completi. La privacy resta una bozza finché il titolare "
+            "non approva il testo definitivo.</p>"
         )
-        footer_demo = '<li><a href="#demo">Demo in preparazione</a></li>'
+        footer_demo = '<li><a href="#demo">Vai alla demo</a></li>'
     extra_links = ""
     if public.support_ready:
         extra_links += '\n        <li><a href="/assistenza">Assistenza</a></li>'
@@ -1455,6 +1492,6 @@ def render_landing(settings: Settings | None = None, demo_active: bool = False) 
     page = page.replace("@@DEMO_FORM_CARD@@", _demo_form_card(public, active))
     page = page.replace("@@FOOTER_PUBLIC_LINKS@@", footer_demo + extra_links)
     page = page.replace("@@DEMO_SCRIPT@@", _demo_script(active))
-    if public.platform_name:
-        page = page.replace("DeviceHub", html.escape(public.platform_name))
+    page = page.replace("@@BRAND@@", html.escape(brand, quote=True))
+    page = page.replace("@@PUBLIC_HEAD@@", _public_head(public, brand))
     return page.replace("</head>", "<style>" + LANDING_CSS + "</style></head>")

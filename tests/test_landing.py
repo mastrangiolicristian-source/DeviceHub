@@ -67,6 +67,8 @@ def test_production_root_shows_public_landing(tmp_path):
     assert 'href="/login"' in page and "Accedi" in page
     assert 'href="/verify"' in page and "Verifica report" in page
     # Testi richiesti, senza riscritture.
+    assert "BEEWING · GPS TRACKING" in page
+    assert "DeviceHub" not in page
     assert "Centrale operativa per mezzi d’opera e cantieri" in page
     assert "Se un mezzo si muove fuori orario, lo sai subito." in page
     assert "Non un altro puntino sulla mappa" in page
@@ -82,9 +84,19 @@ def test_production_root_shows_public_landing(tmp_path):
     for amount in ("Da 1 a 5 mezzi", "Da 6 a 20 mezzi", "Da 21 a 50 mezzi", "Oltre 50 mezzi"):
         assert amount in page
     assert "Nessun dato" in page
-    assert "video" not in page.lower()
-    assert "tachigrafo" not in page.lower()
-    assert "ESG certificato" not in page
+    # Nessun claim su funzioni incomplete o certificazioni non possedute.
+    for forbidden in (
+        "video", "tachigrafo", "logistica avanzata", "chat conducente",
+        "routing tablet", "voce live", "esg certificato",
+    ):
+        assert forbidden not in page.lower(), forbidden
+    # Canonical e Open Graph solo con dominio e testi reali approvati.
+    assert '<link rel="canonical" href="https://beewing.it/">' in page
+    assert '<meta property="og:url" content="https://beewing.it/">' in page
+    assert '<meta property="og:site_name" content="BEEWING · GPS TRACKING">' in page
+    assert '<meta property="og:title" content="BEEWING · GPS TRACKING · Centrale operativa' in page
+    assert 'property="og:image"' not in page
+    assert 'name="description"' in page and "BEEWING · GPS TRACKING" in page
 
 
 def test_production_root_uses_landing_without_real_data_or_external_assets(tmp_path):
@@ -92,14 +104,19 @@ def test_production_root_uses_landing_without_real_data_or_external_assets(tmp_p
 
     page = client.get("/").text
 
-    # Nessun asset esterno, nessun endpoint o contatto inventato.
-    assert "http://" not in page and "https://" not in page
+    # Nessun asset esterno: l'unico URL assoluto e' il dominio reale per
+    # canonical/Open Graph. Nessun endpoint o contatto inventato.
+    assert "http://" not in page
+    page_without_domain = page.replace("https://beewing.it/", "")
+    assert "https://" not in page_without_domain
     assert "mailto:" not in page
     assert "action=" not in page
     assert "fetch(" not in page
     assert '<form class="demo-form" id="demo-form" novalidate data-demo-state="disabled">' in page
     assert 'href="tel:' not in page and "whatsapp" not in page.lower()
-    assert "/assistenza" not in page and "/privacy" not in page
+    # Assistenza e' pubblica col canale reale; Privacy resta non pubblicata.
+    assert 'href="/assistenza"' in page and 'href="/privacy"' not in page
+    assert 'href="/favicon.ico"' in page and 'href="/app-icon.svg"' in page
 
 
 def test_demo_form_is_honest_and_does_not_send(tmp_path):
@@ -109,10 +126,12 @@ def test_demo_form_is_honest_and_does_not_send(tmp_path):
 
     # Finché il canale demo non esiste, i campi sono disattivati: nessuno
     # inserisce recapiti che non possono partire.
-    assert "Demo in preparazione" in page
-    assert "Il canale di richiesta demo non è ancora attivo" in page
+    assert page.count("Demo in preparazione") == 1
+    assert "<h3>La demo non è ancora attiva</h3>" in page
+    assert "Il canale di richiesta demo non è ancora attivo." in page
     assert "Nessun dato viene raccolto, inviato o salvato." in page
-    assert "il canale per ricevere la richiesta non è configurato" in page
+    assert "Questo modulo non invia ancora richieste." in page
+    assert "non invia ancora" in page.lower()
     assert "event.preventDefault();" in page
     assert "FormData" not in page and "XMLHttpRequest" not in page
     assert 'id="demo-name" name="nome" type="text"' in page and "Nome e cognome" in page
@@ -128,8 +147,9 @@ def test_demo_form_is_honest_and_does_not_send(tmp_path):
     assert page.count("required disabled>") == 5
     assert page.count(" disabled>") >= 8
     assert _form_card(page).count('disabled') >= 9
-    assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>' in page
+    assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Invio non ancora disponibile</button>' in page
     assert "Richiedi la demo</button>" not in page
+    assert "Demo in preparazione</button>" not in page
     assert "fetch(" not in page and "http://" not in _form_card(page) and "https://" not in _form_card(page)
 
 
@@ -181,13 +201,16 @@ def test_landing_palette_contrast():
         ("ink", "bg"), ("ink", "surface"), ("ink", "surface_alt"), ("ink", "silver"),
         ("muted", "bg"), ("muted", "surface"), ("muted", "silver"),
         ("navy_ink", "navy"), ("navy_ink", "navy_deep"), ("navy_muted", "navy"),
-        ("accent_hover", "surface"), ("accent_hover", "bg"), ("ok", "surface"),
-        ("ok", "ok_soft"), ("blue", "surface"), ("blue", "silver"),
+        ("accent_ink", "accent"), ("accent_ink", "accent_hover"),
+        ("accent_ink", "accent_soft"), ("accent_ink", "surface"),
+        ("ok", "surface"), ("ok", "ok_soft"),
+        ("bad", "surface"), ("bad", "bad_soft"),
+        ("blue", "surface"), ("blue", "silver"),
     ):
         ratio = contrast(LANDING_PALETTE[foreground], LANDING_PALETTE[background])
         assert ratio >= 4.5, f"{foreground} su {background} = {ratio:.2f}:1"
-    assert contrast(WHITE, LANDING_PALETTE["accent"]) >= 4.5
-    assert contrast(LANDING_PALETTE["accent"], LANDING_PALETTE["accent_soft"]) >= 4.5
+    # Il giallo BEEWING non si usa come testo su chiaro; porta testo blu notte.
+    assert contrast(WHITE, LANDING_PALETTE["accent"]) < 3
     # Bordi dei campi e controlli grafici: almeno 3:1.
     for background in ("surface", "bg"):
         ratio = contrast(LANDING_PALETTE["line_strong"], LANDING_PALETTE[background])

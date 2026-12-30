@@ -47,6 +47,7 @@ from .demo_requests import (
     submit_demo_request,
 )
 from .public_pages import render_privacy_page, render_support_page
+from .public_site import DEFAULT_PLATFORM_NAME, PLACEHOLDER_ICON_SVG, brand_name
 from .theme import custom_bg_url
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window, previous_period, report_zone
@@ -255,7 +256,7 @@ def create_app(
     settings: Settings, store: TelemetryStore, ingest: IngestServer | None = None
 ) -> FastAPI:
     app = FastAPI(
-        title="DeviceHub - ingestione flotta",
+        title=f"{brand_name(settings.public_site)} - ingestione flotta",
         version=__version__,
         description="Ingestione GPS Teltonika, stato dispositivi, comandi, SOC.",
     )
@@ -649,16 +650,20 @@ def create_app(
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            '<rect width="32" height="32" rx="9" fill="#2563eb"/>'
-            '<path d="M8 21h16M10 17h12M12 13h8" stroke="#fff" stroke-width="2.4"'
-            ' stroke-linecap="round"/></svg>'
-        )
+        # Segnaposto tecnico finche' non arriva l'asset master piatto BEEWING.
         return Response(
-            content=svg,
+            content=PLACEHOLDER_ICON_SVG,
             media_type="image/svg+xml",
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/app-icon.svg", include_in_schema=False)
+    def app_icon() -> Response:
+        # Stesso segnaposto tecnico, non un logo alternativo.
+        return Response(
+            content=PLACEHOLDER_ICON_SVG,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "no-store"},
         )
 
     @app.get("/bg/{tenant}/{stamp}.{ext}", include_in_schema=False)
@@ -3732,7 +3737,7 @@ if os.getenv("RENDER"):
         apn=os.getenv("DEVICEHUB_APN", "internet"),
         codec=8,
         douts=2,
-        company=os.getenv("DEVICEHUB_COMPANY", "DeviceHub"),
+        company=os.getenv("DEVICEHUB_COMPANY", DEFAULT_PLATFORM_NAME),
     )
     store = TelemetryStore(settings.db_path)
     app = create_app(settings, store)

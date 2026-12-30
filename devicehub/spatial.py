@@ -230,8 +230,8 @@ SPATIAL_CSS = """
     grid-column: 2;
   }
   html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass {
-    right: 16px; bottom: 84px; width: 320px; padding: 16px;
-    max-height: calc(100% - 214px);
+    right: 16px; bottom: 96px; width: 320px; padding: 12px 14px 14px;
+    max-height: calc(100% - 112px);
     background: var(--au-surface) !important;
     backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
     border-radius: 26px;
@@ -241,6 +241,36 @@ SPATIAL_CSS = """
     border-radius: 22px;
     box-shadow: 0 22px 50px -20px rgba(16,24,40,.30), var(--au-shadow);
   }
+  /* Il nome del mezzo nella barra inferiore non si schiaccia a una sigla:
+     spazio minimo garantito e ritorno a capo per targhe lunghe. */
+  html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-vehicle {
+    flex: 0 1 230px; min-width: 132px;
+  }
+  html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-ident strong,
+  html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-ident span {
+    white-space: normal; overflow: visible; text-overflow: clip;
+    overflow-wrap: anywhere; line-height: 1.2;
+  }
+  /* Scheda mezzo compatta in spaziale: tutte le azioni restano visibili
+     sopra la barra telemetria, senza tagliare l'ultima riga di pulsanti. */
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid,
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops {
+    gap: 6px; margin-top: 8px;
+  }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid div,
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops div {
+    padding: 6px 8px;
+  }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-address {
+    margin-top: 6px; padding: 7px 9px;
+  }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-actions {
+    margin-top: 6px; gap: 6px;
+  }
+  html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-actions button {
+    min-height: 34px; padding: 5px 8px;
+  }
+  /* La scheda mezzo lascia libera la barra telemetria e i suoi pulsanti. */
   html[data-skin="aurora"] body.spatial-mode .playback-panel {
     bottom: 22px; width: min(760px, calc(100% - 72px));
     border-radius: 26px;
@@ -326,10 +356,45 @@ SPATIAL_CSS = """
       left: 12px; right: 12px; bottom: 12px; width: auto;
       transform: none; border-radius: 20px;
     }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass {
+      left: 12px; right: 12px; bottom: 148px; width: auto;
+      max-height: calc(100% - 156px); padding: 12px 14px;
+      border-radius: 22px;
+    }
   }
   @media (max-width: 640px) {
     html[data-skin="aurora"] body.spatial-mode #tab-map > .map-shell {
-      height: 400px !important; min-height: 400px;
+      height: 460px !important; min-height: 460px;
+    }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass {
+      left: 8px; right: 8px; bottom: 148px; padding: 10px 12px;
+      max-height: calc(100% - 156px); border-radius: 18px;
+    }
+    /* Su telefono la scheda aperta resta compatta: etichette e valori su una
+       riga, azioni basse e tutte visibili sopra la barra telemetria. */
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-head { min-height: 34px; }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-plate { font-size: 19px; }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid,
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops {
+      grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 6px;
+    }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid div,
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops div {
+      padding: 5px 6px;
+    }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid span,
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops span {
+      font-size: 8.5px; line-height: 1.15; letter-spacing: .04em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid strong,
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops strong {
+      margin-top: 1px; font-size: 11px; line-height: 1.2;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-actions { margin-top: 4px; }
+    html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-actions button {
+      min-height: 32px; padding: 4px 8px; font-size: 10px;
     }
     html[data-skin="aurora"] body.spatial-mode .spatial-soc-summary strong { font-size: 24px; }
   }

@@ -13,6 +13,7 @@ import re
 
 from .config import Settings
 from .icons import ICONS, icon
+from .public_site import brand_name
 from .quality import QUALITY_CSS
 from .spatial import SPATIAL_BAR, SPATIAL_CSS, SPATIAL_JS, SPATIAL_RAIL, SPATIAL_SOC
 from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg, with_glass_filter
@@ -23,7 +24,9 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__COMPANY__ - DeviceHub</title>
+<title>__COMPANY__ - __PLATFORM_BRAND__</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app-icon.svg">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -33,10 +36,10 @@ PAGE = """<!DOCTYPE html>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
-    <div class="brand-mark"></div>
+    <div class="brand-mark" aria-hidden="true" title="Segnaposto logo BEEWING: asset master non disponibile"></div>
     <div>
       <h1>__COMPANY__</h1>
-      <div class="sub">DeviceHub</div>
+      <div class="sub">__PLATFORM_BRAND__</div>
     </div>
     <button class="side-close" onclick="toggleSidebar(false)" aria-label="Chiudi navigazione">&times;</button>
   </div>
@@ -103,13 +106,13 @@ PAGE = """<!DOCTYPE html>
 
 <div class="workspace">
 <header class="topbar">
-  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub">
+  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="__PLATFORM_BRAND__">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione"><span class="ico" aria-hidden="true">@@ICON:menu@@</span></button>
     <div class="brand">
-      <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
+      <div class="brand-mark" aria-hidden="true" title="Segnaposto logo BEEWING: asset master non disponibile"><img id="brand-logo-top" alt="" hidden></div>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
-        <span class="brand-product">DeviceHub</span>
+        <span class="brand-product">__PLATFORM_BRAND__</span>
       </div>
     </div>
     <span id="who" class="sr-only">&nbsp;</span>
@@ -4373,7 +4376,11 @@ const SOC_FILTERS = {
   hours: function (alert) { return alert.kind === 'IGNITION_OUT_OF_HOURS'; }
 };
 
-const SOC_SEVERITY_CLASS = { CRITICAL: 'bad', HIGH: 'warn', MEDIUM: 'warn', LOW: 'off' };
+const SOC_SEVERITY_CLASS = { CRITICAL: 'bad', HIGH: 'warn', MEDIUM: 'warn', LOW: 'off', INFO: 'off' };
+// Le etichette visibili sono in italiano; i valori API restano invariati.
+const SOC_SEVERITY_LABELS = {
+  CRITICAL: 'Critica', HIGH: 'Alta', MEDIUM: 'Media', LOW: 'Bassa', INFO: 'Informativa'
+};
 
 let socAlerts = [];
 let socFilter = 'all';
@@ -4383,10 +4390,15 @@ function socIsCritical(alert) {
   return SOC_CRITICAL_KINDS.indexOf(String(alert.kind || '')) !== -1;
 }
 
+function socSeverityLabel(alert) {
+  const severity = String(alert.severity || '').toUpperCase() || 'INFO';
+  return SOC_SEVERITY_LABELS[severity] || 'Non classificata';
+}
+
 function socSeverityBadge(alert) {
   const severity = String(alert.severity || '').toUpperCase() || 'INFO';
   return el('span', { class: 'badge ' + (SOC_SEVERITY_CLASS[severity] || 'off'),
-                      text: severity });
+                      text: socSeverityLabel(alert) });
 }
 
 function setSocFilter(key) {
@@ -5211,6 +5223,17 @@ async function rotateKey() {
 }
 
 const DEFAULT_DOC_TITLE = document.title;
+const PLATFORM_BRAND = __PLATFORM_BRAND_JS__;
+
+// Se il nome azienda/tenant coincide col marchio di piattaforma, il chip
+// prodotto non si ripete accanto all'h1. Il nome del tenant non cambia.
+function syncBrandChip() {
+  const title = document.getElementById('brand-title');
+  const chip = document.querySelector('.topbar .brand-product');
+  if (!title || !chip) return;
+  const same = title.textContent.trim().toLowerCase() === PLATFORM_BRAND.trim().toLowerCase();
+  chip.hidden = same;
+}
 
 // Nome e logo del Branding valgono anche per l'intestazione, non solo per il
 // PDF: la topbar e il titolo della scheda si aggiornano appena arrivano i dati.
@@ -5218,7 +5241,8 @@ function applyBrandingHeader(data) {
   const name = data && data.display_name ? String(data.display_name).trim() : '';
   const title = document.getElementById('brand-title');
   if (title && name) title.textContent = name;
-  document.title = name ? name + ' - DeviceHub' : DEFAULT_DOC_TITLE;
+  syncBrandChip();
+  document.title = name ? name + ' - ' + PLATFORM_BRAND : DEFAULT_DOC_TITLE;
   const logo = document.getElementById('brand-logo-top');
   if (!logo) return;
   const mark = logo.parentElement;
@@ -7777,6 +7801,7 @@ window.addEventListener('load', function () {
   checkAuth().then(function () {
     loadSolution();
     loadMyModules();
+    syncBrandChip();
     loadBrandingHeader();
     refresh();
     restoreUserPreferences();
@@ -7848,8 +7873,11 @@ def render_dashboard(
     bg_url: str = "",
     hidden_tabs: set[str] | None = None,
 ) -> str:
+    brand = brand_name(settings.public_site)
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
+        .replace("__PLATFORM_BRAND__", html.escape(brand))
+        .replace("__PLATFORM_BRAND_JS__", json.dumps(brand, ensure_ascii=False))
         .replace(
             "__GOOGLE_MAPS_KEY__",
             json.dumps(settings.google_maps_key).replace("<", "\\u003c"),

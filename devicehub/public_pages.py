@@ -1,10 +1,10 @@
 """Pagine pubbliche Assistenza e Privacy.
 
-Il contenuto legale non viene inventato: finche' la configurazione pubblica
-non e' completa le pagine sono bozze non pubblicabili, servite solo in
-anteprima locale, senza collegamenti da footer o login. La struttura della
-Privacy elenca tutte le sezioni richieste; titolare, indirizzo e data restano
-vuoti finche' non configurati.
+Il contenuto legale non viene inventato: la Privacy resta una bozza non
+pubblicabile finche' il titolare non approva testo, data e configurazione.
+In produzione la rotta risponde 404 finche' privacy_ready e' falso; in
+anteprima locale la bozza mostra l'indirizzo reale configurato. La pagina
+Assistenza usa il canale reale solo quando l'indirizzo di ruolo e' valido.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 import html
 
 from .landing import LANDING_PALETTE
-from .public_site import PublicSiteConfig
+from .public_site import PublicSiteConfig, brand_name, valid_email
 
 
 def _esc(value: str) -> str:
@@ -20,8 +20,7 @@ def _esc(value: str) -> str:
 
 
 def _brand(config: PublicSiteConfig) -> str:
-    # DeviceHub e' il nome provvisorio gia' approvato per la landing.
-    return _esc(config.platform_name or "DeviceHub")
+    return _esc(brand_name(config))
 
 
 def _base_css() -> str:
@@ -32,17 +31,18 @@ def _base_css() -> str:
     --ink:{p['ink']}; --muted:{p['muted']}; --navy:{p['navy']};
     --navy-deep:{p['navy_deep']}; --line:{p['line']}; --line-strong:{p['line_strong']};
     --accent:{p['accent']}; --accent-hover:{p['accent_hover']}; --soft:{p['accent_soft']};
-    --ok:{p['ok']}; --ok-soft:{p['ok_soft']}; --warn:#8A5A00; --warn-soft:#FFF6DD;
+    --accent-ink:{p['accent_ink']}; --ok:{p['ok']}; --ok-soft:{p['ok_soft']};
+    --blue:{p['blue']}; --warn:#8A5A00; --warn-soft:#FFF6DD;
     --wrap:min(860px, calc(100% - 32px));
   }}
   *, *::before, *::after {{ box-sizing:border-box; }}
   body {{ margin:0; background:var(--bg); color:var(--ink);
     font-family:system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     font-size:16px; line-height:1.65; }}
-  a {{ color:#1D4E89; }}
-  :focus-visible {{ outline:3px solid var(--accent); outline-offset:3px; border-radius:4px; }}
+  a {{ color:var(--blue); }}
+  :focus-visible {{ outline:3px solid var(--navy); outline-offset:3px; border-radius:4px; }}
   .pub-wrap {{ width:var(--wrap); margin-inline:auto; }}
-  .pub-header {{ background:rgba(244,247,251,.96); border-bottom:1px solid var(--line); }}
+  .pub-header {{ background:rgba(248,250,252,.96); border-bottom:1px solid var(--line); }}
   .pub-header-inner {{ min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:16px; }}
   .pub-brand {{ color:var(--navy); font-size:19px; font-weight:850; letter-spacing:-.02em; text-decoration:none; }}
   .pub-home {{ display:inline-flex; align-items:center; min-height:44px; padding:8px 10px;
@@ -54,9 +54,9 @@ def _base_css() -> str:
   .draft-banner p {{ margin:4px 0 0; font-size:14px; }}
   .pub-main {{ padding:44px 0 64px; }}
   .pub-card {{ background:var(--surface); border:1px solid var(--line); border-radius:24px;
-    padding:34px; box-shadow:0 18px 44px -26px rgba(11,27,51,.28); }}
+    padding:34px; box-shadow:0 18px 44px -26px rgba(10,31,68,.28); }}
   .pub-eyebrow {{ margin:0; font-size:12px; font-weight:800; letter-spacing:.14em;
-    text-transform:uppercase; color:#1D4E89; }}
+    text-transform:uppercase; color:var(--blue); }}
   h1 {{ margin:10px 0 0; font-size:clamp(30px,5vw,44px); line-height:1.1;
     letter-spacing:-.03em; color:var(--navy); }}
   .pub-lead {{ margin:18px 0 0; font-size:18px; color:var(--ink); }}
@@ -102,10 +102,13 @@ def _shell(
             '<div class="draft-banner" role="note">'
             "<strong>Bozza — non pubblicabile</strong>"
             "<p>Questa anteprima locale non è collegata dal footer né dal login. "
-            "Mancano configurazione reale e contenuti approvati.</p>"
+            "Mancano dati definitivi e contenuti approvati.</p>"
             "</div>"
         )
     suffix = " · Bozza" if draft else ""
+    footer = (
+        "Anteprima locale non pubblicabile" if draft else "Pagina pubblica"
+    )
     return f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -113,6 +116,8 @@ def _shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="{'noindex, nofollow' if draft else 'index, follow'}">
 <title>{_esc(title)} · {_brand(config)}{suffix}</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app-icon.svg">
 <style>{_base_css()}</style>
 </head>
 <body>
@@ -133,7 +138,7 @@ def _shell(
   </div>
 </main>
 <footer class="pub-footer">
-  <div class="pub-wrap">Anteprima pagina pubblica · {_brand(config)}</div>
+  <div class="pub-wrap">{footer} · {_brand(config)}</div>
 </footer>
 </body>
 </html>
@@ -158,6 +163,20 @@ def render_support_page(config: PublicSiteConfig, *, draft: bool) -> str:
             "<h2>Contatti</h2>"
             f'<p><a class="pub-mail" href="mailto:{_esc(config.support_address)}">'
             f"{_esc(config.support_address)}</a></p>"
+            "<p>Il canale pubblicato è la casella di posta indicata. Non pubblichiamo "
+            "numeri di telefono.</p>"
+            "<h2>Cosa indicare nella richiesta</h2>"
+            "<ul>"
+            "<li>Il nome dell'azienda e il tuo ruolo.</li>"
+            "<li>La targa o il modello del mezzo interessato, se la richiesta riguarda un veicolo.</li>"
+            "<li>Data e ora dell'evento, con il fuso orario se possibile.</li>"
+            "<li>Una descrizione breve del problema e il messaggio di errore, se compare.</li>"
+            "</ul>"
+            "<h2>Allarmi e sicurezza</h2>"
+            "<p>Per un allarme indica nell'oggetto «Allarme» e specifica data, ora e mezzo. "
+            "Non inviare password, token API o chiavi private via e-mail.</p>"
+            "<p>Per blocchi motore, accessi e modifiche ai ruoli usa i canali già attivi "
+            "della piattaforma e conferma l'operazione tramite il referente aziendale.</p>"
         )
         if config.support_hours:
             extra.append(
@@ -187,10 +206,14 @@ def render_support_page(config: PublicSiteConfig, *, draft: bool) -> str:
 
 def render_privacy_page(config: PublicSiteConfig, *, draft: bool) -> str:
     controller = _esc(config.privacy_controller) if config.privacy_controller else "Da configurare"
+    show_privacy_mail = bool(
+        config.privacy_ready
+        or (draft and valid_email(config.privacy_address))
+    )
     privacy_mail = (
         f'<a class="pub-mail" href="mailto:{_esc(config.privacy_address)}">'
         f"{_esc(config.privacy_address)}</a>"
-        if config.privacy_ready
+        if show_privacy_mail
         else "Da configurare"
     )
     updated = _esc(config.privacy_last_updated) if config.privacy_last_updated else "Da definire"

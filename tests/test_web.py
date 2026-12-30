@@ -85,7 +85,7 @@ def test_dashboard_hides_build_version_and_commit(tmp_path, monkeypatch):
     assert 'class="brand-commit"' not in page
     assert "fb3e242" not in page
     assert f"v{__version__}" not in page
-    assert "DeviceHub" in page
+    assert "BEEWING · GPS TRACKING" in page
 
 
 def test_dashboard_hides_unknown_commit_without_env(tmp_path, monkeypatch):
@@ -180,7 +180,7 @@ def test_dashboard_is_rendered(tmp_path):
     assert 'class="topbar-left"' in response.text
     assert 'class="topbar-center"' in response.text
     assert 'class="topbar-right"' in response.text
-    assert 'class="brand-product">DeviceHub' in response.text
+    assert 'class="brand-product">BEEWING · GPS TRACKING' in response.text
     assert 'class="brand-badge">FLEETHUD' not in response.text
     assert 'id="brand-build"' not in response.text
     assert f'v{__version__}' not in response.text
@@ -400,7 +400,9 @@ def test_login_presentation_and_links(tmp_path):
     assert "Demo in preparazione" in page
     assert "Richiedi una demo" not in page
     assert "privacy" not in page.lower()
-    assert "/assistenza" not in page
+    # Assistenza e' pubblica col canale reale; Privacy resta fuori dal login.
+    assert 'href="/assistenza"' in page
+    assert 'href="/privacy"' not in page
     assert "/auth/login" in page
 
 

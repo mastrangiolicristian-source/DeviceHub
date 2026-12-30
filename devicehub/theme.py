@@ -15,13 +15,13 @@ TOKENS = """
   :root {
     /* Giorno: Waterllama Liquid Glass su Ice Fog (#F4F6F9). Vetro bianco
        semitrasparente, filo speculare luminoso e ombre fredde profonde. */
-    --text:#15181D; --muted:rgba(38,46,58,.72);
-    --line:rgba(120,140,165,.22); --glass-line:rgba(120,140,165,.2);
-    --accent:#B4501A; --accent-2:#FF9A4D; --accent-ink:#FFFFFF;
-    --accent-soft:rgba(255,154,77,.14); --accent-line:rgba(180,80,26,.32);
+    --text:#0A1F44; --muted:#465A72;
+    --line:#CBD5E1; --glass-line:rgba(203,213,225,.85);
+    --accent:#0A1F44; --accent-2:#FFC400; --accent-ink:#F8FAFC;
+    --accent-soft:rgba(255,196,0,.16); --accent-line:rgba(10,31,68,.28);
     --warm-line:rgba(150,175,205,.6);
     --glass-edge:rgba(255,255,255,.9);
-    --ok:#0F7A4E; --warn:#B25000; --bad:#D70015;
+    --ok:#007A3D; --warn:#8A5A00; --bad:#C8102E;
     --surface:rgba(255,255,255,.78); --surface-hover:rgba(255,255,255,.9);
     --surface-solid:rgba(255,255,255,.97);
     --surface-flat:#F4F6F9; --surface-flat-hover:#FFFFFF;
@@ -656,11 +656,11 @@ BASE_CSS = TOKENS + """
   /* ===== Tema notturno (Night Shift + Laser Lemon) ===== */
   body.dark {
     color-scheme:dark;
-    --text:#F3EEE8; --muted:rgba(232,222,212,.72);
-    --line:rgba(255,190,130,.18); --glass-line:rgba(255,255,255,.18);
-    --accent:#FF9A4D; --accent-2:#FFB173; --accent-ink:#1A1207;
-    --accent-soft:rgba(255,154,77,.12); --accent-line:rgba(255,154,77,.32);
-    --ok:#34D399; --warn:#FBBF24; --bad:#FB7185;
+    --text:#F8FAFC; --muted:#A8B6CA;
+    --line:rgba(203,213,225,.18); --glass-line:rgba(203,213,225,.18);
+    --accent:#FFC400; --accent-2:#FFC400; --accent-ink:#0A1F44;
+    --accent-soft:rgba(255,196,0,.14); --accent-line:rgba(255,196,0,.42);
+    --ok:#3FCB84; --warn:#FBBF24; --bad:#FF7A8A;
     --surface:rgba(32,35,44,.52);
     --surface-hover:rgba(44,48,58,.64);
     --surface-solid:rgba(26,29,37,.9);
@@ -1148,7 +1148,7 @@ DASHBOARD_CSS = BASE_CSS + """
     box-shadow:0 8px 18px var(--accent-line);
   }
   body.dark .side-avatar {
-    background:linear-gradient(135deg,#FF9A4D,#FFB173); color:#0E1016;
+    background:linear-gradient(135deg,#FFC400,#E6AF00); color:#0A1F44;
   }
   .side-user h4 { margin:0; font-size:13.5px; color:var(--text); }
   .side-user p { margin:2px 0 0; font-size:11px; color:var(--muted); }
@@ -4115,45 +4115,45 @@ MISSIONS_CSS = """
 # dati Python, cosi' i test di contrasto leggono gli stessi valori del CSS.
 AURORA_PALETTE = {
     "day": {
-        "bg": "#FFFFFF", "surface": "#FFFFFF", "surface_2": "#F5F7FB", "field": "#FFFFFF",
-        "text": "#101322", "muted": "#5B6472",
-        "line": "#D9DFEA", "line_soft": "#E2E7EF", "field_line": "#7D8798",
-        "accent": "#6D28D9", "accent_2": "#9333EA", "accent_ink": "#FFFFFF",
-        "accent_soft": "rgba(109,40,217,.10)", "accent_line": "rgba(109,40,217,.35)",
-        "ok": "#0F7A4E", "warn": "#9A4A00", "bad": "#B91C1C",
-        "pill_bg": "#EEF1F6", "pill_text": "#4A5361",
-        "track": "#E4E8F0", "chip_bg": "#F1F3F8", "chip_text": "#4A5361",
-        "control": "#F1F3F8", "control_hover": "#E6EAF2",
-        "shadow": "0 10px 24px rgba(16,24,40,.07)", "shadow_lift": "0 14px 30px rgba(16,24,40,.10)",
+        "bg": "#F8FAFC", "surface": "#FFFFFF", "surface_2": "#EEF2F6", "field": "#FFFFFF",
+        "text": "#0A1F44", "muted": "#4B5B73",
+        "line": "#CBD5E1", "line_soft": "#DCE4EE", "field_line": "#64748B",
+        "accent": "#0A1F44", "accent_2": "#FFC400", "accent_ink": "#F8FAFC",
+        "accent_soft": "rgba(255,196,0,.18)", "accent_line": "rgba(10,31,68,.28)",
+        "ok": "#007A3D", "warn": "#8A5A00", "bad": "#C8102E",
+        "pill_bg": "#EEF2F6", "pill_text": "#3F4E63",
+        "track": "#DCE4EE", "chip_bg": "#EEF2F6", "chip_text": "#3F4E63",
+        "control": "#EEF2F6", "control_hover": "#E2E8F0",
+        "shadow": "0 10px 24px rgba(10,31,68,.08)", "shadow_lift": "0 14px 30px rgba(10,31,68,.12)",
     },
     "night": {
-        "bg": "#0B0D12", "surface": "#151820", "surface_2": "#1C2029", "field": "#0F1218",
-        "text": "#F5F6FA", "muted": "#A6ADBD",
-        "line": "rgba(255,255,255,.10)", "line_soft": "rgba(255,255,255,.07)", "field_line": "#667089",
-        "accent": "#C084FC", "accent_2": "#D8B4FE", "accent_ink": "#1B0B2E",
-        "accent_soft": "rgba(192,132,252,.12)", "accent_line": "rgba(192,132,252,.36)",
-        "ok": "#4ADE80", "warn": "#FBBF24", "bad": "#FDA4AF",
-        "pill_bg": "#232833", "pill_text": "#C7CEDD",
-        "track": "#2A303C", "chip_bg": "#1F2430", "chip_text": "#C7CEDD",
-        "control": "#1F2430", "control_hover": "#272D3A",
+        "bg": "#070B14", "surface": "#0F1726", "surface_2": "#162235", "field": "#0A1220",
+        "text": "#F8FAFC", "muted": "#A8B6CA",
+        "line": "rgba(203,213,225,.18)", "line_soft": "rgba(203,213,225,.10)", "field_line": "#7C8DA6",
+        "accent": "#FFC400", "accent_2": "#FFC400", "accent_ink": "#0A1F44",
+        "accent_soft": "rgba(255,196,0,.14)", "accent_line": "rgba(255,196,0,.42)",
+        "ok": "#3FCB84", "warn": "#FBBF24", "bad": "#FF7A8A",
+        "pill_bg": "#1B283C", "pill_text": "#CBD5E1",
+        "track": "#263548", "chip_bg": "#1B283C", "chip_text": "#CBD5E1",
+        "control": "#1B283C", "control_hover": "#263548",
         "shadow": "0 18px 40px rgba(0,0,0,.45)", "shadow_lift": "0 22px 46px rgba(0,0,0,.55)",
     },
 }
 # Gradienti: "fill" e "in_progress" stanno sotto testo bianco (fermate >= 4,5:1
 # con il bianco); "vivid" e' solo per barre, anelli e pallini senza testo.
 AURORA_GRADIENTS = {
-    "fill": ["#4338CA", "#7C3AED", "#A21CAF", "#C026D3"],
-    "in_progress": ["#A21CAF", "#BE185D"],
-    "vivid": ["#7C3AED", "#C026D3", "#FF4F87"],
+    "fill": ["#0A1F44", "#16325C"],
+    "in_progress": ["#007A3D", "#00612F"],
+    "vivid": ["#2563EB", "#0E7490", "#C8102E"],
 }
 AURORA_TONES = {
-    "emerald": {"a": "#4338CA", "b": "#7C3AED", "night_line": "#7C3AED", "day_line": "#4338CA"},
-    "teal": {"a": "#4F46E5", "b": "#7C3AED", "night_line": "#7C3AED", "day_line": "#4F46E5"},
-    "coral": {"a": "#9333EA", "b": "#C026D3", "night_line": "#C026D3", "day_line": "#9333EA"},
-    "amber": {"a": "#A21CAF", "b": "#C026D3", "night_line": "#C026D3", "day_line": "#A21CAF"},
-    "lime": {"a": "#6D28D9", "b": "#9333EA", "night_line": "#9333EA", "day_line": "#6D28D9"},
-    "rose": {"a": "#BE185D", "b": "#DB2777", "night_line": "#DB2777", "day_line": "#BE185D"},
-    "crimson": {"a": "#9F1239", "b": "#BE185D", "night_line": "#FB7185", "day_line": "#9F1239"},
+    "emerald": {"a": "#0A1F44", "b": "#16325C", "night_line": "#7DA6FF", "day_line": "#0A1F44"},
+    "teal": {"a": "#0E3A5C", "b": "#0E7490", "night_line": "#5EC8E5", "day_line": "#0E3A5C"},
+    "coral": {"a": "#7A1A24", "b": "#C8102E", "night_line": "#FF7A8A", "day_line": "#7A1A24"},
+    "amber": {"a": "#7A4D00", "b": "#8A5A00", "night_line": "#FBBF24", "day_line": "#7A4D00"},
+    "lime": {"a": "#0A1F44", "b": "#007A3D", "night_line": "#3FCB84", "day_line": "#007A3D"},
+    "rose": {"a": "#8F1D2C", "b": "#C8102E", "night_line": "#FF7A8A", "day_line": "#8F1D2C"},
+    "crimson": {"a": "#7A1020", "b": "#C8102E", "night_line": "#FF7A8A", "day_line": "#7A1020"},
 }
 _AURORA_VAR = {
     "bg": "--au-bg", "surface": "--au-surface", "surface_2": "--au-surface-2", "field": "--au-field",
@@ -4416,10 +4416,10 @@ _AURORA_RULES = """
   }
   html[data-skin="aurora"] #tab-missions .mission-stop-dot { background:var(--au-muted); }
   html[data-skin="aurora"] #tab-missions .mission-stop-dot.completed {
-    background:linear-gradient(135deg, #7C3AED 0%, #C026D3 100%);
+    background:var(--au-grad-fill);
   }
   html[data-skin="aurora"] #tab-missions .mission-stop-dot.in_progress {
-    background:linear-gradient(135deg, #C026D3 0%, #FF4F87 100%);
+    background:var(--au-grad-state);
   }
   html[data-skin="aurora"] #tab-missions .mission-stop-dot.scheduled { background:var(--au-muted); }
   html[data-skin="aurora"] #tab-missions .mission-stop-actions button {
@@ -4512,6 +4512,11 @@ _AURORA_SHELL_RULES = """
   }
   html[data-skin="aurora"] .brand-mark {
     background:var(--au-grad-fill); box-shadow:none;
+  }
+  /* Segnaposto neutro finche' manca l'asset master BEEWING: niente logo
+     inventato. Il logo caricato dal tenant (has-logo) resta invariato. */
+  html[data-skin="aurora"] .brand-mark:not(.has-logo) {
+    background:transparent; border:1px dashed var(--au-line); box-shadow:none;
   }
   html[data-skin="aurora"] .brand-mark.has-logo {
     background:#FFFFFF; border:1px solid var(--au-line); box-shadow:none;

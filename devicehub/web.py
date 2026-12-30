@@ -12,6 +12,7 @@ import html
 
 from .config import Settings
 from .icons import icon
+from .public_site import brand_name
 from .quality import QUALITY_LOGIN_CSS
 from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg, with_glass_filter
 
@@ -20,13 +21,15 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeviceHub - Controllo flotta</title>
+<title>@@BRAND@@ - Controllo flotta</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app-icon.svg">
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
 <header>
   <div>
-    <h1>DeviceHub &middot; Controllo flotta</h1>
+    <h1>@@BRAND@@ &middot; Controllo flotta</h1>
     <div class="sub">ingestione TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; __DOUTS__ uscite digitali</div>
   </div>
   <div class="row">
@@ -304,6 +307,7 @@ def render_control_page(settings: Settings, bg_url: str = "") -> str:
         .replace("__PUBLIC_HOST__", html.escape(settings.public_host))
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))
+        .replace("@@BRAND@@", html.escape(brand_name(settings.public_site)))
     )
     return with_custom_bg(page, bg_url)
 
@@ -314,6 +318,8 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Accesso</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app-icon.svg">
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
@@ -507,6 +513,8 @@ def _login_footer_links(settings: Settings, demo_active: bool) -> str:
 
 def render_login(settings: Settings, bg_url: str = "", demo_active: bool = False) -> str:
     # La pagina pubblica di accesso non mostra versione, hash o commit.
-    page = LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = LOGIN_PAGE.replace(
+        "__COMPANY__", html.escape(brand_name(settings.public_site))
+    )
     page = page.replace("@@LOGIN_FOOTER_LINKS@@", _login_footer_links(settings, demo_active))
     return with_custom_bg(page, bg_url)

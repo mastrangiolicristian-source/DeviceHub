@@ -169,8 +169,9 @@ def test_accessible_tools_menu_and_audio_state(tmp_path):
     assert "html[data-skin=\"aurora\"] .topbar .tools-menu input:focus-visible" in QUALITY_CSS
     assert "html[data-skin=\"aurora\"] .topbar .tools-menu:focus-visible {" in QUALITY_CSS
     assert "html[data-skin=\"aurora\"] .topbar .tools-menu .audio-label { display:inline; }" in QUALITY_CSS
-    # Salva solido e coerente con la palette, non un gradiente viola-magenta.
-    assert "background:#6D28D9; background-image:none; color:#FFFFFF;" in QUALITY_CSS
+    # Salva solido e coerente con la palette BEEWING, non un gradiente.
+    assert "background:var(--au-accent); background-image:none; color:var(--au-accent-ink);" in QUALITY_CSS
+    assert "border:1px solid var(--au-accent); box-shadow:none; filter:none;" in QUALITY_CSS
     # Testi dei comandi mai tagliati nello spazio stretto del menu mobile.
     assert "padding:8px 6px; font-size:12.5px; white-space:nowrap; overflow:visible;" in QUALITY_CSS
 
@@ -230,9 +231,10 @@ def test_contrast_aa_overrides_for_cta_and_login_glass(tmp_path):
     landing = client.get("/").text
     login = client.get("/login").text
 
-    # La CTA rossa non eredita il navy del link generico: bianco su rosso (5.6:1).
+    # La CTA gialla non eredita il navy del link generico: testo blu notte AA.
     assert ".landing-body a.l-btn-primary," in LANDING_CSS
-    assert ".landing-body a.l-btn-primary:hover { color: #FFFFFF; }" in LANDING_CSS
+    assert ".landing-body a.l-btn-primary:hover { color: var(--l-accent-ink); }" in LANDING_CSS
+    assert "--l-accent-ink: #0A1F44;" in LANDING_CSS
     assert "class=\"l-btn l-btn-primary\"" in landing
     # Login chiaro: lente piu' lattea con testo navy e campi chiari leggibili.
     assert "body:not(.dark) .card.glass-login-orb {" in QUALITY_LOGIN_CSS
@@ -285,9 +287,31 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert 'class="brand-tip' not in dashboard
     assert 'class="brand-badge"' not in dashboard
     assert "FLEETHUD" not in dashboard
-    assert 'class="brand-product">DeviceHub' in dashboard
-    assert '<div class="sub">DeviceHub</div>' in dashboard
-    assert "<title>" in dashboard and "- DeviceHub</title>" in dashboard
+    assert 'class="brand-product">BEEWING · GPS TRACKING' in dashboard
+    assert '<div class="sub">BEEWING · GPS TRACKING</div>' in dashboard
+    assert "<title>" in dashboard and "- BEEWING · GPS TRACKING</title>" in dashboard
+    assert 'href="/favicon.ico"' in dashboard and 'href="/app-icon.svg"' in dashboard
+    assert 'const PLATFORM_BRAND = "BEEWING · GPS TRACKING";' in dashboard
+    assert "function syncBrandChip()" in dashboard
+    assert "html[data-skin=\"aurora\"] .topbar .brand-product[hidden] { display:none !important; }" in QUALITY_CSS
+    # Badge SOC in italiano: le etichette visibili non usano HIGH/CRITICAL.
+    assert "CRITICAL: 'Critica', HIGH: 'Alta', MEDIUM: 'Media', LOW: 'Bassa', INFO: 'Informativa'" in dashboard
+    assert "return SOC_SEVERITY_LABELS[severity] || 'Non classificata';" in dashboard
+    assert "text: socSeverityLabel(alert)" in dashboard
+    # Scheda mezzo in vista spaziale: spazio sotto per i pulsanti e nome
+    # mezzo non troncato a una sigla.
+    assert "right: 16px; bottom: 96px; width: 320px; padding: 12px 14px 14px;" in SPATIAL_CSS
+    assert "max-height: calc(100% - 112px);" in SPATIAL_CSS
+    assert "height: 460px !important; min-height: 460px;" in SPATIAL_CSS
+    assert "html[data-skin=\"aurora\"] body.spatial-mode #vehicle-card .vehicle-actions { margin-top: 4px; }" in SPATIAL_CSS
+    assert "flex: 0 1 230px; min-width: 132px;" in SPATIAL_CSS
+    assert "html[data-skin=\"aurora\"] body.spatial-mode .map-telemetry .mt-ident strong," in SPATIAL_CSS
+    assert "overflow-wrap: anywhere; line-height: 1.2;" in SPATIAL_CSS
+    assert "left: 12px; right: 12px; bottom: 148px; width: auto;" in SPATIAL_CSS
+    assert "left: 8px; right: 8px; bottom: 148px; padding: 10px 12px;" in SPATIAL_CSS
+    # Segnaposto neutro per il marchio finche' manca l'asset master.
+    assert 'html[data-skin="aurora"] .brand-mark:not(.has-logo)' in dashboard
+    assert 'Segnaposto logo BEEWING' in dashboard
     assert "- Fleet VisionOS" not in dashboard
     assert "unknown</span>" not in dashboard and "v1.9.0" not in dashboard
     # KPI senza percentuali o badge decorativi; mappa contrastata; marker 44px.
@@ -310,13 +334,18 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert "(device.model || 'Tracker') + ' · IMEI ' + maskImei(device.imei)" in dashboard
     assert "text: maskImei(device.imei) + ' · ' + status.label" in dashboard
     # Modulo demo disattivato: nessun recapito può essere digitato o inviato.
-    assert "<h3>Demo in preparazione</h3>" in landing
+    assert landing.count("Demo in preparazione") == 1
+    assert "<h3>La demo non è ancora attiva</h3>" in landing
+    assert "Questo modulo non invia ancora richieste." in landing
     assert "required disabled>" in landing
     assert '<select id="demo-fleet" name="mezzi" required disabled>' in landing
-    assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Demo in preparazione</button>' in landing
+    assert '<button class="l-btn l-btn-primary" type="submit" disabled aria-disabled="true">Invio non ancora disponibile</button>' in landing
     assert "Richiedi la demo</button>" not in landing
     assert "event.preventDefault();" in landing
     assert "FormData" not in landing and "XMLHttpRequest" not in landing
+    # Nome pubblico nuovo ovunque nelle pagine pubbliche.
+    assert "BEEWING · GPS TRACKING" in landing and "DeviceHub" not in landing
+    assert "BEEWING · GPS TRACKING" in login and "DeviceHub" not in login
     assert "Nessun dato viene raccolto, inviato o salvato." in landing
     # Login: etichetta italiana.
     assert '<div class="login-eyebrow">Accesso</div>' in login

@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
+from .public_site import brand_name
 from .theme import GLASS_UPLOAD_JS, VERIFY_CSS, with_custom_bg, with_glass_filter
 
 PAGE = """<!DOCTYPE html>
@@ -19,6 +20,8 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Verifica un report</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app-icon.svg">
 </head>
 <body>
 <header>
@@ -143,7 +146,7 @@ async function verifySnapshot(document, trustedPem) {
     snapshot: (document && document.snapshot) || {}
   };
   if (!document || document.format !== FORMAT) {
-    result.error = 'Il file non e un export di snapshot DeviceHub.';
+    result.error = 'Il file non e un export di snapshot valido della piattaforma.';
     return result;
   }
   const snapshot = result.snapshot;
@@ -318,5 +321,7 @@ PAGE = with_glass_filter(PAGE)
 
 
 def render_verify_page(settings: Settings, bg_url: str = "") -> str:
-    page = PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = PAGE.replace(
+        "__COMPANY__", html.escape(brand_name(settings.public_site))
+    )
     return with_custom_bg(page, bg_url)

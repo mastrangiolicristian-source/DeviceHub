@@ -23,6 +23,11 @@ from devicehub.demo_requests import (
 )
 from devicehub.public_pages import SUPPORT_BASE_TEXT
 from devicehub.public_site import (
+    DEFAULT_PLATFORM_NAME,
+    DEFAULT_DEMO_ADDRESS,
+    DEFAULT_PRIVACY_ADDRESS,
+    DEFAULT_PUBLIC_DOMAIN,
+    DEFAULT_SUPPORT_ADDRESS,
     ENV_DEMO_ADDRESS,
     ENV_DEMO_EMAIL_PROVIDER,
     ENV_DEMO_FORM_ENABLED,
@@ -111,25 +116,44 @@ def db_counts(path: str) -> dict[str, int]:
         return {table: conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] for table in tables}
 
 
-def test_default_public_config_is_empty_and_closed(monkeypatch):
+def test_default_public_config_uses_real_beewing_identity_and_stays_closed(monkeypatch):
     for name in PUBLIC_ENV:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DEVICEHUB_SMTP_HOST", "smtp.report.invalid")
     monkeypatch.setenv("DEVICEHUB_SMTP_USER", "report@azienda-esempio.test")
     monkeypatch.setenv("DEVICEHUB_ALERT_TO", "allarmi@azienda-esempio.test")
     cfg = PublicSiteConfig.from_env()
-    assert cfg == PublicSiteConfig()
-    assert cfg.platform_name == "" and cfg.public_domain == ""
-    assert cfg.demo_address == "" and cfg.support_address == "" and cfg.privacy_address == ""
+    assert cfg.platform_name == DEFAULT_PLATFORM_NAME == "BEEWING · GPS TRACKING"
+    assert cfg.public_domain == DEFAULT_PUBLIC_DOMAIN == "beewing.it"
+    assert cfg.demo_address == DEFAULT_DEMO_ADDRESS == "demo@beewing.it"
+    assert cfg.support_address == DEFAULT_SUPPORT_ADDRESS == "assistenza@beewing.it"
+    assert cfg.privacy_address == DEFAULT_PRIVACY_ADDRESS == "privacy@beewing.it"
     assert cfg.demo_enabled is False and cfg.demo_email_provider == ""
     assert cfg.support_hours == "" and cfg.support_response_time == ""
     assert cfg.privacy_controller == "" and cfg.privacy_last_updated == ""
     assert cfg.privacy_content_approved is False
-    assert cfg.identity_ready is False
+    assert cfg.identity_ready is True
+    assert cfg.support_ready is True
+    assert cfg.privacy_ready is False  # manca approvazione legale
     assert cfg.demo_configured is False and cfg.demo_ready is False
+    assert cfg.public_role_addresses() == ("assistenza@beewing.it",)
+    assert Settings.from_env().public_site == cfg
+    # La classe vuota resta disponibile per i test fail-closed.
+    empty = PublicSiteConfig()
+    assert empty.identity_ready is False
+    assert empty.support_ready is False and empty.privacy_ready is False
+    assert empty.demo_ready is False and empty.public_role_addresses() == ()
+
+
+def test_explicit_empty_env_fails_closed(monkeypatch):
+    for name in PUBLIC_ENV:
+        monkeypatch.setenv(name, "")
+    cfg = PublicSiteConfig.from_env()
+    assert cfg.platform_name == "" and cfg.public_domain == ""
+    assert cfg.support_address == "" and cfg.privacy_address == "" and cfg.demo_address == ""
+    assert cfg.identity_ready is False
     assert cfg.support_ready is False and cfg.privacy_ready is False
-    assert cfg.public_role_addresses() == ()
-    assert Settings.from_env().public_site == PublicSiteConfig()
+    assert cfg.demo_ready is False and cfg.public_role_addresses() == ()
 
 
 def test_public_env_loads_only_when_all_required_values_are_real(monkeypatch):
@@ -164,11 +188,13 @@ def test_empty_config_landing_and_login_have_no_links_no_network_and_no_demo(tmp
     client.app.state.demo_sender = FakeSender()  # anche con sender, configurazione vuota: chiuso
     landing = client.get("/").text
     login = client.get("/login").text
-    assert landing.count("Demo in preparazione") >= 3
+    assert landing.count("Demo in preparazione") == 1
     assert "Richiedi una demo" not in landing
     assert "Richiedi la demo" not in landing
+    assert "Vai alla demo" in landing
     assert "data-demo-state=\"disabled\"" in landing
-    assert "Demo in preparazione</button>" in landing
+    assert "Invio non ancora disponibile</button>" in landing
+    assert "Questo modulo non invia ancora richieste." in landing
     assert "Nessun dato viene raccolto, inviato o salvato." in landing
     assert "fetch(" not in landing and "FormData" not in landing and "XMLHttpRequest" not in landing
     assert "/demo-richiesta" not in landing
@@ -265,7 +291,7 @@ def test_complete_simulated_config_links_pages_and_keeps_demo_closed_without_sen
     assert 'data-demo-state="disabled"' in landing
     assert "Richiedi una demo" not in landing
     assert "fetch(" not in landing
-    assert "Demo in preparazione</button>" in landing
+    assert "Invio non ancora disponibile</button>" in landing
     # Assistenza e Privacy sono pubblicabili e collegate; il modulo demo no.
     assert 'href="/assistenza"' in landing and 'href="/privacy"' in landing
     assert 'href="/assistenza"' in login and 'href="/privacy"' in login
@@ -312,6 +338,97 @@ def test_complete_simulated_config_links_pages_and_keeps_demo_closed_without_sen
     assert "Richiesta inviata: conferma ricevuta dopo la consegna" in active
     assert "Invio non riuscito. Scrivici direttamente a " in active
     assert "Richiedi una demo" in client.get("/login").text
+
+
+def test_real_beewing_default_support_privacy_draft_and_branding(tmp_path, monkeypatch):
+    for name in PUBLIC_ENV:
+        monkeypatch.delenv(name, raising=False)
+    cfg = PublicSiteConfig.from_env()
+    client, app = make_client(tmp_path, public=cfg, name="beewing-prod")
+    local, _ = make_client(tmp_path, environment="demo", public=cfg, name="beewing-local")
+
+    landing = client.get("/").text
+    assert "BEEWING · GPS TRACKING" in landing
+    assert "DeviceHub" not in landing
+    assert '<link rel="canonical" href="https://beewing.it/">' in landing
+    assert '<meta property="og:url" content="https://beewing.it/">' in landing
+    assert '<meta property="og:site_name" content="BEEWING · GPS TRACKING">' in landing
+    assert '<meta property="og:title" content="BEEWING · GPS TRACKING · Centrale operativa' in landing
+    assert '<meta property="og:image"' not in landing
+    assert 'id="demo-form" novalidate data-demo-state="disabled"' in landing
+    assert "Demo in preparazione" in landing
+    assert "Invio non ancora disponibile" in landing
+    assert "fetch(" not in landing and "/demo-richiesta" not in landing
+    assert 'href="/assistenza"' in landing
+    assert 'href="/privacy"' not in landing
+    assert 'href="mailto:' not in landing
+    assert 'href="/favicon.ico"' in landing and 'href="/app-icon.svg"' in landing
+
+    login = client.get("/login").text
+    assert "BEEWING · GPS TRACKING" in login
+    assert "DeviceHub" not in login
+    assert 'href="/assistenza"' in login
+    assert 'href="/privacy"' not in login
+    assert "privacy" not in login.lower()
+
+    support = client.get("/assistenza")
+    assert support.status_code == 200
+    assert "Bozza" not in support.text and "noindex" not in support.text
+    assert 'href="mailto:assistenza@beewing.it"' in support.text
+    assert "assistenza@beewing.it" in support.text
+    assert "BEEWING · GPS TRACKING" in support.text
+    for forbidden in ("24/7", "sempre presidiata", "telefono:", "tel:"):
+        assert forbidden.lower() not in support.text.lower()
+    assert "Orari di assistenza" not in support.text
+    assert "Tempi di risposta" not in support.text
+    assert "Cosa indicare nella richiesta" in support.text
+    assert "Allarmi e sicurezza" in support.text
+
+    # Privacy: mai pubblica in produzione, bozza locale con indirizzo reale ma
+    # senza titolare, data o testo approvato inventati.
+    assert client.get("/privacy").status_code == 404
+    assert local.get("/privacy").status_code == 200
+    privacy = local.get("/privacy").text
+    assert "Bozza — non pubblicabile" in privacy
+    assert "noindex, nofollow" in privacy
+    assert 'href="mailto:privacy@beewing.it"' in privacy
+    assert "privacy@beewing.it" in privacy
+    assert "Da configurare" in privacy and "Da definire" in privacy
+    assert "Contenuto provvisorio" in privacy
+    assert "Azienda Esempio" not in privacy
+
+    # Il modulo demo resta chiuso anche con indirizzi reali e sender fittizio:
+    # manca il fornitore transazionale e la privacy non e' approvata.
+    app.state.demo_sender = FakeSender()
+    before = db_counts(str(tmp_path / "beewing-prod.db"))
+    response = client.post("/demo-richiesta", json=VALID_PAYLOAD)
+    assert response.status_code == 404
+    assert app.state.demo_sender.calls == []
+    assert db_counts(str(tmp_path / "beewing-prod.db")) == before
+
+    # Icone: segnaposto tecnico dichiarato, non un logo BEEWING inventato.
+    for path in ("/favicon.ico", "/app-icon.svg"):
+        icon = client.get(path)
+        assert icon.status_code == 200
+        assert icon.headers["content-type"].startswith("image/svg+xml")
+        assert "Segnaposto tecnico" in icon.text
+        assert "no-store" in icon.headers.get("cache-control", "")
+
+    # Verifica report, controllo e dashboard usano il nuovo marchio pubblico;
+    # il nome azienda/tenant esplicito resta invariato.
+    verify = client.get("/verify").text
+    assert "BEEWING · GPS TRACKING" in verify and "DeviceHub" not in verify
+    assert "export di snapshot valido della piattaforma" in verify
+    control = client.get("/controllo").text
+    assert "BEEWING · GPS TRACKING" in control and "DeviceHub" not in control
+    dashboard = local.get("/").text
+    assert 'class="brand-product">BEEWING · GPS TRACKING' in dashboard
+    assert '<div class="sub">BEEWING · GPS TRACKING</div>' in dashboard
+    assert "- BEEWING · GPS TRACKING</title>" in dashboard
+    assert "const PLATFORM_BRAND = &quot;BEEWING" not in dashboard  # JS usa json.dumps
+    assert 'const PLATFORM_BRAND = "BEEWING · GPS TRACKING";' in dashboard
+    assert "Segnaposto logo BEEWING" in dashboard
+    assert "X-DeviceHub" not in dashboard
 
 
 def test_demo_service_validation_honeypot_delivery_and_rate_limit(caplog):

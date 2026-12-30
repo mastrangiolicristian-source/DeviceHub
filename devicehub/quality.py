@@ -303,6 +303,14 @@ QUALITY_CSS = """
     html[data-skin="aurora"] body.spatial-mode .sidebar { display:none; }
   }
 
+  /* Su desktop largo il marchio pubblico BEEWING resta visibile accanto al
+     nome azienda/tenant, che non viene modificato. */
+  @media (min-width:1281px) {
+    html[data-skin="aurora"] .topbar .brand-product {
+      display:inline-flex; align-items:center;
+    }
+  }
+  html[data-skin="aurora"] .topbar .brand-product[hidden] { display:none !important; }
   @media (max-width:720px) {
     html[data-skin="aurora"] .kpi.glass-card[data-tone] { padding:16px; }
     html[data-skin="aurora"] .dash-priority { padding:16px; }
@@ -315,7 +323,17 @@ QUALITY_CSS = """
     html[data-skin="aurora"] .topbar .brand-mark { display:none; }
     html[data-skin="aurora"] .topbar { gap:6px; }
     html[data-skin="aurora"] .topbar-left { gap:6px; }
-    html[data-skin="aurora"] .topbar .brand h1 { font-size:15px; }
+    html[data-skin="aurora"] .topbar .brand-text {
+      flex-direction:column; align-items:flex-start; gap:1px;
+    }
+    html[data-skin="aurora"] .topbar .brand h1 {
+      font-size:12px; line-height:1.12; letter-spacing:0;
+      white-space:normal; overflow:visible; text-overflow:clip;
+    }
+    html[data-skin="aurora"] .topbar .brand-product {
+      display:inline-flex; align-items:center;
+      padding:0 6px; font-size:7.5px; line-height:1.35; letter-spacing:.04em;
+    }
     html[data-skin="aurora"] .topbar .view-toggle { padding:0 9px !important; gap:5px; font-size:12px; }
     html[data-skin="aurora"] .topbar .view-toggle .ui-ico { width:16px; height:16px; }
     /* Sugli schermi stretti il tema passa nel menu comandi: la topbar
@@ -354,8 +372,8 @@ QUALITY_CSS = """
   }
   html[data-skin="aurora"] .topbar .tools-menu .token-group button.ok,
   html[data-skin="aurora"] .topbar .tools-menu .token-group button.ok:hover {
-    background:#6D28D9; background-image:none; color:#FFFFFF;
-    border:1px solid #6D28D9; box-shadow:none; filter:none;
+    background:var(--au-accent); background-image:none; color:var(--au-accent-ink);
+    border:1px solid var(--au-accent); box-shadow:none; filter:none;
   }
   html[data-skin="aurora"] .topbar .tools-menu .action-group button {
     padding:8px 6px; font-size:12.5px; white-space:nowrap; overflow:visible;
@@ -578,6 +596,22 @@ QUALITY_LOGIN_CSS = """
   }
   body.dark .card.glass-login-orb .login-orb-inner input:-webkit-autofill {
     -webkit-text-fill-color:#FFFFFF !important;
+  }
+  /* Il nome pubblico BEEWING e' piu' lungo del vecchio marchio: sul disco
+     desktop il contenuto resta dentro la corda del cerchio con margini
+     leggermente piu' stretti e un diametro appena maggiore. */
+  @media (min-width:441px) {
+    .card.glass-login-orb {
+      width:min(540px, calc(100vw - 32px), calc(100svh - 48px));
+    }
+    .login-orb-inner { max-width:330px; }
+    .card.glass-login-orb h1 { font-size:23px; line-height:1.15; margin-top:4px; }
+    .login-orb-head .sub { margin-top:4px; }
+    .login-field { margin-top:10px; }
+    .login-orb-inner label { margin-bottom:5px; }
+    .login-remember { margin-top:8px; }
+    .card.glass-login-orb .login-submit { margin-top:10px; }
+    .login-foot { margin-top:4px; }
   }
   @media (max-width:440px) {
     /* Su mobile il vetro resta una scheda sospesa, ma non un cerchio che

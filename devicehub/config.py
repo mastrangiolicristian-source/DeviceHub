@@ -10,7 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .auth import random_secret
-from .public_site import PublicSiteConfig
+from .public_site import DEFAULT_PLATFORM_NAME, PublicSiteConfig
 
 
 def _load_dotenv() -> None:
@@ -170,7 +170,8 @@ class Settings:
     harsh_accel_kmh_s: float = 8.0
     harsh_brake_kmh_s: float = 10.0
     # Unico punto di configurazione pubblica per demo, assistenza e privacy.
-    # Default vuoto/spento: nessun recapito o contenuto legale inventato.
+    # I dati reali approvati sono i default; privacy e demo restano spenti
+    # finche' non completi e approvati.
     public_site: PublicSiteConfig = field(default_factory=PublicSiteConfig.from_env)
 
     @classmethod
@@ -187,7 +188,7 @@ class Settings:
         public_host = os.getenv("DEVICEHUB_PUBLIC_HOST", "127.0.0.1")
         app_name = _env("APP_NAME", default="")
         company = _env(
-            "DEVICEHUB_COMPANY", "APP_NAME", default="CM FleetHUD VisionOS"
+            "DEVICEHUB_COMPANY", "APP_NAME", default=DEFAULT_PLATFORM_NAME
         )
         environment = _env("ENVIRONMENT", default="production")
         report_timezone = _env("DEVICEHUB_REPORT_TIMEZONE", default="Europe/Rome")
