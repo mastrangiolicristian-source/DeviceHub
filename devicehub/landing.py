@@ -198,6 +198,12 @@ LANDING_CSS = """
     gap: 32px; align-items: center;
   }
   .hero-copy { min-width: 0; }
+  .hero-logo {
+    display: block; width: min(300px, 100%); height: auto;
+    margin: 0 0 20px; border-radius: 20px;
+    border: 1px solid rgba(10,31,68,.18);
+    box-shadow: 0 18px 40px -24px rgba(10,31,68,.55);
+  }
   .hero-title {
     margin: 16px 0 0; font-size: clamp(36px, 4.6vw, 60px);
     line-height: 1.04; letter-spacing: -.035em; font-weight: 860;
@@ -706,6 +712,10 @@ LANDING_CSS = """
   }
   .footer-brand { max-width: 340px; }
   .footer-brand .landing-brand { color: #FFFFFF; }
+  .footer-logo img {
+    display: block; width: min(220px, 100%); height: auto;
+    border-radius: 14px; border: 1px solid rgba(244,247,251,.22);
+  }
   .footer-brand p { margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: var(--l-navy-muted); }
   .footer-links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; }
   .footer-links a {
@@ -837,7 +847,6 @@ PAGE = """<!DOCTYPE html>
 <a class="skip-link" href="#contenuto">Vai al contenuto</a>
 <header class="landing-header">
   <div class="l-wrap landing-header-inner">
-    <!-- Segnaposto tecnico marchio: manca l'asset master BEEWING nel repository. -->
     <a class="landing-brand" href="/" aria-label="@@BRAND@@, pagina iniziale">
       <span class="brand-wordmark">@@BRAND@@</span>
     </a>
@@ -872,6 +881,8 @@ PAGE = """<!DOCTYPE html>
   <section class="landing-hero" aria-labelledby="hero-title">
     <div class="l-wrap hero-grid">
       <div class="hero-copy">
+        <img class="hero-logo" src="/brand/beewing-logo-hero.png"
+             alt="@@BRAND@@" width="300" height="169">
         <p class="l-eyebrow">Centrale operativa per mezzi d’opera e cantieri</p>
         <h1 class="hero-title" id="hero-title">Se un mezzo si muove fuori orario, lo sai subito.</h1>
         <p class="hero-lead">@@BRAND@@ unisce GPS, aree di cantiere (geofence), allarmi antifurto, manutenzione e report firmati verificabili. Non un altro puntino sulla mappa: una centrale operativa per proteggere mezzi, cantieri e prove.</p>
@@ -1227,8 +1238,9 @@ PAGE = """<!DOCTYPE html>
   <div class="l-wrap">
     <div class="footer-grid">
       <div class="footer-brand">
-        <a class="landing-brand" href="/" aria-label="@@BRAND@@, pagina iniziale">
-          <span class="brand-wordmark">@@BRAND@@</span>
+        <a class="landing-brand footer-logo" href="/" aria-label="@@BRAND@@, pagina iniziale">
+          <img src="/brand/beewing-logo-piatto-scuro.png"
+               alt="@@BRAND@@" width="220" height="124">
         </a>
         <p>Centrale operativa per mezzi d’opera e cantieri. Sicurezza, controllo e prove verificabili.</p>
       </div>
@@ -1417,17 +1429,19 @@ def _demo_script(active: bool) -> str:
 
 
 def _public_head(public: PublicSiteConfig, brand: str) -> str:
-    """Canonical e Open Graph solo con dominio e testi reali gia' approvati.
-
-    Nessuna og:image finche' non esiste un asset marchio approvato nel
-    repository: non si inventano varianti del logo.
-    """
+    """Canonical e Open Graph con dominio, testi e asset marchio approvati."""
     links = [
-        '<link rel="icon" href="/favicon.ico" type="image/svg+xml">',
-        '<link rel="apple-touch-icon" href="/app-icon.svg">',
+        '<link rel="icon" href="/favicon.ico" sizes="any">',
+        '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">',
+        '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">',
+        '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
     ]
     if public.identity_ready:
         url = html.escape(f"https://{public.public_domain}/", quote=True)
+        image = html.escape(
+            f"https://{public.public_domain}/brand/beewing-logo-hero.png",
+            quote=True,
+        )
         title = html.escape(
             f"{brand} · Centrale operativa per mezzi d’opera e cantieri",
             quote=True,
@@ -1444,6 +1458,10 @@ def _public_head(public: PublicSiteConfig, brand: str) -> str:
             f'<meta property="og:site_name" content="{html.escape(brand, quote=True)}">',
             f'<meta property="og:title" content="{title}">',
             f'<meta property="og:description" content="{description}">',
+            f'<meta property="og:image" content="{image}">',
+            '<meta property="og:image:width" content="2048">',
+            '<meta property="og:image:height" content="1152">',
+            f'<meta property="og:image:alt" content="{html.escape(brand, quote=True)}">',
             '<meta property="og:locale" content="it_IT">',
         ])
     return "\n".join(links)

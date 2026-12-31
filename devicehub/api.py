@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from . import updates
 from .auth import COOKIE_NAME, read_session, sign_session, verify_password
@@ -47,7 +47,7 @@ from .demo_requests import (
     submit_demo_request,
 )
 from .public_pages import render_privacy_page, render_support_page
-from .public_site import DEFAULT_PLATFORM_NAME, PLACEHOLDER_ICON_SVG, brand_name
+from .public_site import DEFAULT_PLATFORM_NAME, brand_name
 from .theme import custom_bg_url
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window, previous_period, report_zone
@@ -110,6 +110,32 @@ from .web import render_control_page, render_login
 CAN_BLOCK = ("admin", "manager", "soc")
 # Lo sfondo caricato non va in cache condivisa e va rivalidato a ogni uso.
 BACKGROUND_CACHE = "private, max-age=0, must-revalidate"
+# Asset di marchio approvati da BEEWING: file statici del pacchetto, serviti
+# solo da un elenco chiuso di nomi (niente path arbitrari).
+BRAND_STATIC_DIR = Path(__file__).resolve().parent / "static" / "brand"
+BRAND_CACHE = "public, max-age=86400"
+BRAND_ICON_FILES = {
+    "favicon.ico": ("favicon.ico", "image/x-icon"),
+    "favicon-16.png": ("favicon-16.png", "image/png"),
+    "favicon-32.png": ("favicon-32.png", "image/png"),
+    "apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+}
+BRAND_LOGO_FILES = {
+    "beewing-logo-hero.png": "image/png",
+    "beewing-logo-piatto-scuro.png": "image/png",
+    "beewing-app-icon-192.png": "image/png",
+    "beewing-app-icon-512.png": "image/png",
+    "beewing-app-icon-1024.png": "image/png",
+}
+
+
+def brand_file_response(filename: str, media_type: str) -> Response:
+    path = BRAND_STATIC_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="asset marchio non disponibile")
+    return FileResponse(
+        path, media_type=media_type, headers={"Cache-Control": BRAND_CACHE}
+    )
 
 
 def snapshot_head(row: dict) -> dict:
@@ -650,21 +676,26 @@ def create_app(
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
-        # Segnaposto tecnico finche' non arriva l'asset master piatto BEEWING.
-        return Response(
-            content=PLACEHOLDER_ICON_SVG,
-            media_type="image/svg+xml",
-            headers={"Cache-Control": "no-store"},
-        )
+        return brand_file_response(*BRAND_ICON_FILES["favicon.ico"])
 
-    @app.get("/app-icon.svg", include_in_schema=False)
-    def app_icon() -> Response:
-        # Stesso segnaposto tecnico, non un logo alternativo.
-        return Response(
-            content=PLACEHOLDER_ICON_SVG,
-            media_type="image/svg+xml",
-            headers={"Cache-Control": "no-store"},
-        )
+    @app.get("/favicon-16.png", include_in_schema=False)
+    def favicon_16() -> Response:
+        return brand_file_response(*BRAND_ICON_FILES["favicon-16.png"])
+
+    @app.get("/favicon-32.png", include_in_schema=False)
+    def favicon_32() -> Response:
+        return brand_file_response(*BRAND_ICON_FILES["favicon-32.png"])
+
+    @app.get("/apple-touch-icon.png", include_in_schema=False)
+    def apple_touch_icon() -> Response:
+        return brand_file_response(*BRAND_ICON_FILES["apple-touch-icon.png"])
+
+    @app.get("/brand/{asset}", include_in_schema=False)
+    def brand_asset(asset: str) -> Response:
+        media_type = BRAND_LOGO_FILES.get(asset)
+        if media_type is None:
+            raise HTTPException(status_code=404, detail="asset marchio inesistente")
+        return brand_file_response(asset, media_type)
 
     @app.get("/bg/{tenant}/{stamp}.{ext}", include_in_schema=False)
     def background_image(tenant: str, stamp: str, ext: str, request: Request) -> Response:

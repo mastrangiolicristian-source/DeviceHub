@@ -354,7 +354,13 @@ def test_real_beewing_default_support_privacy_draft_and_branding(tmp_path, monke
     assert '<meta property="og:url" content="https://beewing.it/">' in landing
     assert '<meta property="og:site_name" content="BEEWING · GPS TRACKING">' in landing
     assert '<meta property="og:title" content="BEEWING · GPS TRACKING · Centrale operativa' in landing
-    assert '<meta property="og:image"' not in landing
+    assert '<meta property="og:image" content="https://beewing.it/brand/beewing-logo-hero.png">' in landing
+    assert '<meta property="og:image:width" content="2048">' in landing
+    assert '<meta property="og:image:height" content="1152">' in landing
+    assert '<meta property="og:image:alt" content="BEEWING · GPS TRACKING">' in landing
+    assert 'src="/brand/beewing-logo-hero.png"' in landing
+    assert 'src="/brand/beewing-logo-piatto-scuro.png"' in landing
+    assert "Segnaposto" not in landing
     assert 'id="demo-form" novalidate data-demo-state="disabled"' in landing
     assert "Demo in preparazione" in landing
     assert "Invio non ancora disponibile" in landing
@@ -362,7 +368,13 @@ def test_real_beewing_default_support_privacy_draft_and_branding(tmp_path, monke
     assert 'href="/assistenza"' in landing
     assert 'href="/privacy"' not in landing
     assert 'href="mailto:' not in landing
-    assert 'href="/favicon.ico"' in landing and 'href="/app-icon.svg"' in landing
+    for icon_link in (
+        '<link rel="icon" href="/favicon.ico" sizes="any">',
+        '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">',
+        '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">',
+        '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+    ):
+        assert icon_link in landing
 
     login = client.get("/login").text
     assert "BEEWING · GPS TRACKING" in login
@@ -374,6 +386,14 @@ def test_real_beewing_default_support_privacy_draft_and_branding(tmp_path, monke
     support = client.get("/assistenza")
     assert support.status_code == 200
     assert "Bozza" not in support.text and "noindex" not in support.text
+    for icon_link in (
+        '<link rel="icon" href="/favicon.ico" sizes="any">',
+        '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">',
+        '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">',
+        '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+    ):
+        assert icon_link in support.text
+    assert '/brand/beewing-app-icon-192.png' in support.text
     assert 'href="mailto:assistenza@beewing.it"' in support.text
     assert "assistenza@beewing.it" in support.text
     assert "BEEWING · GPS TRACKING" in support.text
@@ -406,13 +426,29 @@ def test_real_beewing_default_support_privacy_draft_and_branding(tmp_path, monke
     assert app.state.demo_sender.calls == []
     assert db_counts(str(tmp_path / "beewing-prod.db")) == before
 
-    # Icone: segnaposto tecnico dichiarato, non un logo BEEWING inventato.
-    for path in ("/favicon.ico", "/app-icon.svg"):
+    # Icone e marchi approvati: file binari reali del pacchetto, non SVG
+    # segnaposto; i nomi fuori elenco restano 404.
+    assets = (
+        ("/favicon.ico", "image/x-icon"),
+        ("/favicon-16.png", "image/png"),
+        ("/favicon-32.png", "image/png"),
+        ("/apple-touch-icon.png", "image/png"),
+        ("/brand/beewing-logo-hero.png", "image/png"),
+        ("/brand/beewing-logo-piatto-scuro.png", "image/png"),
+        ("/brand/beewing-app-icon-192.png", "image/png"),
+        ("/brand/beewing-app-icon-512.png", "image/png"),
+        ("/brand/beewing-app-icon-1024.png", "image/png"),
+    )
+    for path, media_type in assets:
         icon = client.get(path)
-        assert icon.status_code == 200
-        assert icon.headers["content-type"].startswith("image/svg+xml")
-        assert "Segnaposto tecnico" in icon.text
-        assert "no-store" in icon.headers.get("cache-control", "")
+        assert icon.status_code == 200, path
+        assert icon.headers["content-type"].startswith(media_type), path
+        assert len(icon.content) > 100, path
+        assert b"<svg" not in icon.content, path
+        assert "Segnaposto" not in icon.text
+        assert "public" in icon.headers.get("cache-control", "")
+    assert client.get("/app-icon.svg").status_code == 404
+    assert client.get("/brand/api.py").status_code == 404
 
     # Verifica report, controllo e dashboard usano il nuovo marchio pubblico;
     # il nome azienda/tenant esplicito resta invariato.
@@ -427,7 +463,10 @@ def test_real_beewing_default_support_privacy_draft_and_branding(tmp_path, monke
     assert "- BEEWING · GPS TRACKING</title>" in dashboard
     assert "const PLATFORM_BRAND = &quot;BEEWING" not in dashboard  # JS usa json.dumps
     assert 'const PLATFORM_BRAND = "BEEWING · GPS TRACKING";' in dashboard
-    assert "Segnaposto logo BEEWING" in dashboard
+    assert 'src="/brand/beewing-app-icon-192.png"' in dashboard
+    assert "Segnaposto logo BEEWING" not in dashboard
+    assert "Segnaposto tecnico" not in dashboard
+    assert "BEEWING · GPS TRACKING" in dashboard
     assert "X-DeviceHub" not in dashboard
 
 

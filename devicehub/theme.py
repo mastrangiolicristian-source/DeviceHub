@@ -950,6 +950,7 @@ DASHBOARD_CSS = BASE_CSS + """
   }
   .brand-mark img { width:100%; height:100%; object-fit:contain; display:block; }
   .brand-mark img[hidden] { display:none; }
+  .brand-mark.has-logo .brand-default-logo { display:none; }
   .brand-mark.has-logo {
     background:#fff; border:1px solid var(--glass-line); box-shadow:none;
   }
@@ -2724,6 +2725,15 @@ LOGIN_CSS = BASE_CSS + """
     font-size:23px; line-height:1.2; margin:6px 0 0; font-weight:700;
     letter-spacing:-.015em;
   }
+  .card.glass-login-orb h1.login-logo-title {
+    margin:6px 0 0; line-height:0;
+  }
+  .login-logo {
+    display:block; width:170px; max-width:100%; height:auto; margin:0 auto;
+    border-radius:12px; border:1px solid rgba(16,33,58,.18);
+    box-shadow:0 10px 24px -14px rgba(16,33,58,.45);
+  }
+  body.dark .login-logo { border-color:rgba(255,255,255,.28); }
   .login-orb-head .sub { font-size:11.5px; margin:6px 0 0; color:var(--muted); }
 
   .login-field { margin-top:clamp(12px, 2.2vh, 17px); text-align:left; }
@@ -4510,16 +4520,16 @@ _AURORA_SHELL_RULES = """
     box-shadow:var(--au-shadow);
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
+  /* Marchio BEEWING approvato: app icon nel segno quadrato. Il logo
+     caricato dal tenant (has-logo) resta prioritario. */
   html[data-skin="aurora"] .brand-mark {
-    background:var(--au-grad-fill); box-shadow:none;
-  }
-  /* Segnaposto neutro finche' manca l'asset master BEEWING: niente logo
-     inventato. Il logo caricato dal tenant (has-logo) resta invariato. */
-  html[data-skin="aurora"] .brand-mark:not(.has-logo) {
-    background:transparent; border:1px dashed var(--au-line); box-shadow:none;
+    background:#0A1F44; border:1px solid rgba(10,31,68,.28); box-shadow:none;
   }
   html[data-skin="aurora"] .brand-mark.has-logo {
     background:#FFFFFF; border:1px solid var(--au-line); box-shadow:none;
+  }
+  html[data-skin="aurora"] .brand-mark.has-logo .brand-default-logo {
+    display:none;
   }
   html[data-skin="aurora"] .brand h1 { color:var(--au-text); }
   html[data-skin="aurora"] .brand-product {

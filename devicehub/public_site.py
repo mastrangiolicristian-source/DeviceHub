@@ -48,24 +48,6 @@ ENV_PRIVACY_CONTROLLER = "DEVICEHUB_PRIVACY_CONTROLLER"
 ENV_PRIVACY_LAST_UPDATED = "DEVICEHUB_PRIVACY_LAST_UPDATED"
 ENV_PRIVACY_CONTENT_APPROVED = "DEVICEHUB_PRIVACY_CONTENT_APPROVED"
 
-# Segnaposto tecnico per favicon/app icon: l'asset master piatto BEEWING non
-# e' ancora nel repository. Non e' il logo e non va usato come tale in
-# pubblicazione; sostituire l'asset quando sara' fornito.
-PLACEHOLDER_ICON_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" '
-    'role="img" aria-label="Segnaposto tecnico icona BEEWING">'
-    '<title>Segnaposto tecnico icona: asset BEEWING non disponibile</title>'
-    '<rect x="4" y="4" width="56" height="56" rx="12" fill="#E2E8F0" '
-    'stroke="#64748B" stroke-width="2" stroke-dasharray="5 4"/>'
-    '<rect x="19" y="21" width="26" height="22" rx="3" fill="none" '
-    'stroke="#64748B" stroke-width="2"/>'
-    '<circle cx="27" cy="28" r="2.5" fill="#64748B"/>'
-    '<path d="M21 39l7-7 5 5 4-3 6 5" fill="none" stroke="#64748B" '
-    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
-    "</svg>"
-)
-
-
 def _clean(value: str | None) -> str:
     return (value or "").strip()
 

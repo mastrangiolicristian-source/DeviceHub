@@ -625,6 +625,7 @@ QUALITY_LOGIN_CSS = """
     .login-orb-head .sub { display:block; }
     .login-eyebrow { font-size:11px; }
     .card.glass-login-orb h1 { font-size:24px; margin-top:0; }
+    .login-logo { width:190px; }
     .login-orb-head .sub { font-size:13px; margin-top:8px; }
     .login-field { margin-top:16px; }
     .login-remember { margin-top:16px; }

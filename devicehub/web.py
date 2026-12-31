@@ -22,8 +22,10 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@@BRAND@@ - Controllo flotta</title>
-<link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/app-icon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
@@ -318,8 +320,10 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Accesso</title>
-<link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/app-icon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
@@ -388,7 +392,9 @@ LOGIN_PAGE = """<!DOCTYPE html>
   <div class="login-orb-inner">
     <div class="login-orb-head">
       <div class="login-eyebrow">Accesso</div>
-      <h1>__COMPANY__</h1>
+      <h1 class="login-logo-title"><img class="login-logo"
+        src="/brand/beewing-logo-hero.png" alt="__COMPANY__"
+        width="170" height="96"></h1>
       <div class="sub">Accesso alla piattaforma flotta</div>
     </div>
     <div class="login-field">

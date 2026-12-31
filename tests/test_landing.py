@@ -95,7 +95,11 @@ def test_production_root_shows_public_landing(tmp_path):
     assert '<meta property="og:url" content="https://beewing.it/">' in page
     assert '<meta property="og:site_name" content="BEEWING · GPS TRACKING">' in page
     assert '<meta property="og:title" content="BEEWING · GPS TRACKING · Centrale operativa' in page
-    assert 'property="og:image"' not in page
+    assert '<meta property="og:image" content="https://beewing.it/brand/beewing-logo-hero.png">' in page
+    assert '<meta property="og:image:alt" content="BEEWING · GPS TRACKING">' in page
+    assert 'src="/brand/beewing-logo-hero.png"' in page
+    assert 'src="/brand/beewing-logo-piatto-scuro.png"' in page
+    assert "Segnaposto" not in page
     assert 'name="description"' in page and "BEEWING · GPS TRACKING" in page
 
 
@@ -116,7 +120,9 @@ def test_production_root_uses_landing_without_real_data_or_external_assets(tmp_p
     assert 'href="tel:' not in page and "whatsapp" not in page.lower()
     # Assistenza e' pubblica col canale reale; Privacy resta non pubblicata.
     assert 'href="/assistenza"' in page and 'href="/privacy"' not in page
-    assert 'href="/favicon.ico"' in page and 'href="/app-icon.svg"' in page
+    assert '<link rel="icon" href="/favicon.ico" sizes="any">' in page
+    assert '<link rel="apple-touch-icon" href="/apple-touch-icon.png">' in page
+    assert 'href="/favicon-32.png"' in page and 'href="/favicon-16.png"' in page
 
 
 def test_demo_form_is_honest_and_does_not_send(tmp_path):

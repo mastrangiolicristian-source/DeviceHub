@@ -290,7 +290,8 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert 'class="brand-product">BEEWING · GPS TRACKING' in dashboard
     assert '<div class="sub">BEEWING · GPS TRACKING</div>' in dashboard
     assert "<title>" in dashboard and "- BEEWING · GPS TRACKING</title>" in dashboard
-    assert 'href="/favicon.ico"' in dashboard and 'href="/app-icon.svg"' in dashboard
+    assert 'href="/favicon.ico"' in dashboard and 'href="/apple-touch-icon.png"' in dashboard
+    assert 'href="/favicon-32.png"' in dashboard and 'href="/favicon-16.png"' in dashboard
     assert 'const PLATFORM_BRAND = "BEEWING · GPS TRACKING";' in dashboard
     assert "function syncBrandChip()" in dashboard
     assert "html[data-skin=\"aurora\"] .topbar .brand-product[hidden] { display:none !important; }" in QUALITY_CSS
@@ -309,9 +310,17 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert "overflow-wrap: anywhere; line-height: 1.2;" in SPATIAL_CSS
     assert "left: 12px; right: 12px; bottom: 148px; width: auto;" in SPATIAL_CSS
     assert "left: 8px; right: 8px; bottom: 148px; padding: 10px 12px;" in SPATIAL_CSS
-    # Segnaposto neutro per il marchio finche' manca l'asset master.
-    assert 'html[data-skin="aurora"] .brand-mark:not(.has-logo)' in dashboard
-    assert 'Segnaposto logo BEEWING' in dashboard
+    # Marchi approvati: app icon nel segno quadrato, logo del tenant
+    # prioritario quando caricato; niente segnaposto.
+    assert 'html[data-skin="aurora"] .brand-mark.has-logo .brand-default-logo' in dashboard
+    assert 'html[data-skin="aurora"] .brand-mark.has-logo .brand-default-logo {\n    display:none;\n  }' in dashboard
+    assert 'class="brand-default-logo" src="/brand/beewing-app-icon-192.png"' in dashboard
+    assert 'class="login-logo"' in login
+    assert 'src="/brand/beewing-logo-hero.png" alt="BEEWING · GPS TRACKING"' in login
+    assert "Segnaposto logo BEEWING" not in dashboard
+    assert "Segnaposto tecnico" not in dashboard
+    assert "Segnaposto logo BEEWING" not in landing and "Segnaposto logo BEEWING" not in login
+    assert "Segnaposto tecnico" not in landing and "Segnaposto tecnico" not in login
     assert "- Fleet VisionOS" not in dashboard
     assert "unknown</span>" not in dashboard and "v1.9.0" not in dashboard
     # KPI senza percentuali o badge decorativi; mappa contrastata; marker 44px.

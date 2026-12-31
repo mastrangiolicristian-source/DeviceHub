@@ -25,8 +25,10 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ - __PLATFORM_BRAND__</title>
-<link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/app-icon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -36,7 +38,9 @@ PAGE = """<!DOCTYPE html>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
-    <div class="brand-mark" aria-hidden="true" title="Segnaposto logo BEEWING: asset master non disponibile"></div>
+    <div class="brand-mark" aria-hidden="true" title="BEEWING · GPS TRACKING">
+      <img class="brand-default-logo" src="/brand/beewing-app-icon-192.png" alt="">
+    </div>
     <div>
       <h1>__COMPANY__</h1>
       <div class="sub">__PLATFORM_BRAND__</div>
@@ -109,7 +113,10 @@ PAGE = """<!DOCTYPE html>
   <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="__PLATFORM_BRAND__">
     <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione"><span class="ico" aria-hidden="true">@@ICON:menu@@</span></button>
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true" title="Segnaposto logo BEEWING: asset master non disponibile"><img id="brand-logo-top" alt="" hidden></div>
+      <div class="brand-mark" aria-hidden="true" title="BEEWING · GPS TRACKING">
+        <img class="brand-default-logo" src="/brand/beewing-app-icon-192.png" alt="">
+        <img id="brand-logo-top" alt="" hidden>
+      </div>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
         <span class="brand-product">__PLATFORM_BRAND__</span>

@@ -44,7 +44,8 @@ def _base_css() -> str:
   .pub-wrap {{ width:var(--wrap); margin-inline:auto; }}
   .pub-header {{ background:rgba(248,250,252,.96); border-bottom:1px solid var(--line); }}
   .pub-header-inner {{ min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:16px; }}
-  .pub-brand {{ color:var(--navy); font-size:19px; font-weight:850; letter-spacing:-.02em; text-decoration:none; }}
+  .pub-brand {{ display:inline-flex; align-items:center; gap:10px; color:var(--navy); font-size:19px; font-weight:850; letter-spacing:-.02em; text-decoration:none; }}
+  .pub-brand img {{ width:32px; height:32px; flex:0 0 32px; border-radius:8px; display:block; }}
   .pub-home {{ display:inline-flex; align-items:center; min-height:44px; padding:8px 10px;
     font-size:14px; font-weight:700; color:var(--navy); text-decoration:none; }}
   .pub-home:hover {{ text-decoration:underline; text-underline-offset:4px; }}
@@ -82,7 +83,10 @@ def _base_css() -> str:
     .pub-card {{ padding:22px 18px; border-radius:20px; }}
     .pub-kv {{ grid-template-columns:1fr; gap:2px; }}
     .pub-kv dd {{ margin-bottom:10px; }}
-    .pub-header-inner {{ min-height:60px; }}
+    .pub-header-inner {{ min-height:60px; flex-wrap:wrap; padding:10px 0; gap:4px 12px; }}
+    .pub-brand {{ font-size:17px; gap:8px; white-space:nowrap; }}
+    .pub-brand img {{ width:28px; height:28px; flex-basis:28px; }}
+    .pub-home {{ font-size:13px; padding:6px 0; }}
   }}
 """
 
@@ -116,14 +120,16 @@ def _shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="{'noindex, nofollow' if draft else 'index, follow'}">
 <title>{_esc(title)} · {_brand(config)}{suffix}</title>
-<link rel="icon" href="/favicon.ico" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/app-icon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>{_base_css()}</style>
 </head>
 <body>
 <header class="pub-header">
   <div class="pub-wrap pub-header-inner">
-    <a class="pub-brand" href="/">{_brand(config)}</a>
+    <a class="pub-brand" href="/"><img src="/brand/beewing-app-icon-192.png" alt="" width="32" height="32">{_brand(config)}</a>
     <a class="pub-home" href="/">Torna alla pagina iniziale</a>
   </div>
 </header>
