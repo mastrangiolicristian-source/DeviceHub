@@ -52,7 +52,7 @@ def main() -> None:
         records = []
         odometer_base = 1_250_000 + index * 180_000
         for step in range(40):
-            speed = [0, 18, 38, 52, 46, 22, 0, 30, 48, 15][step % 10]
+            speed = [0, 18, 38, 52, 46, 22, 0, 30, 48, 0][step % 10]
             records.append(
                 AvlRecord(
                     timestamp_ms=now - (40 - step) * 60000 - index * 5000,

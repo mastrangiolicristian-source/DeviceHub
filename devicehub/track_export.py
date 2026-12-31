@@ -5,6 +5,8 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
+from .public_site import DEFAULT_PLATFORM_NAME
+
 GPX_NS = "http://www.topografix.com/GPX/1/1"
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 KML_NS = "http://www.opengis.net/kml/2.2"
@@ -39,7 +41,7 @@ def gpx_bytes(imei: str, date: str, rows: list[dict]) -> bytes:
         _tag(GPX_NS, "gpx"),
         {
             "version": "1.1",
-            "creator": "DeviceHub",
+            "creator": DEFAULT_PLATFORM_NAME,
             _tag(XSI_NS, "schemaLocation"): (
                 f"{GPX_NS} {GPX_NS}/gpx.xsd"
             ),
@@ -52,7 +54,7 @@ def gpx_bytes(imei: str, date: str, rows: list[dict]) -> bytes:
     )
     track = ET.SubElement(root, _tag(GPX_NS, "trk"))
     ET.SubElement(track, _tag(GPX_NS, "name")).text = f"Percorso {date}"
-    ET.SubElement(track, _tag(GPX_NS, "desc")).text = f"DeviceHub - IMEI {imei}"
+    ET.SubElement(track, _tag(GPX_NS, "desc")).text = f"{DEFAULT_PLATFORM_NAME} - IMEI {imei}"
     segment = ET.SubElement(track, _tag(GPX_NS, "trkseg"))
     for point in points:
         node = ET.SubElement(
@@ -79,7 +81,7 @@ def kml_bytes(imei: str, date: str, rows: list[dict]) -> bytes:
     root = ET.Element(_tag(KML_NS, "kml"))
     document = ET.SubElement(root, _tag(KML_NS, "Document"))
     ET.SubElement(document, _tag(KML_NS, "name")).text = (
-        f"DeviceHub - {imei} - {date}"
+        f"{DEFAULT_PLATFORM_NAME} - {imei} - {date}"
     )
     placemark = ET.SubElement(document, _tag(KML_NS, "Placemark"))
     ET.SubElement(placemark, _tag(KML_NS, "name")).text = f"Percorso {date}"

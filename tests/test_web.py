@@ -73,29 +73,32 @@ def test_health_commit_is_unknown_without_env(tmp_path, monkeypatch):
     assert client.get("/health").json()["commit"] == "unknown"
 
 
-def test_dashboard_shows_short_commit(tmp_path, monkeypatch):
-    """La topbar mostra versione e commit breve: si vede la build a occhio."""
+def test_dashboard_hides_build_version_and_commit(tmp_path, monkeypatch):
+    """L'interfaccia operativa non mostra versione o commit tecnici."""
     full = "fb3e242cadd41c27a144a02579768470340df166"
     monkeypatch.setenv("DEVICEHUB_COMMIT", full)
     client, _ = make_client(tmp_path)
 
     page = client.get("/").text
 
-    assert 'id="brand-build"' in page
-    assert f"v{__version__}" in page
-    assert '<span class="brand-commit">fb3e242</span>' in page
-    assert f"commit {full}" in page
+    assert 'id="brand-build"' not in page
+    assert 'class="brand-commit"' not in page
+    assert "fb3e242" not in page
+    assert f"v{__version__}" not in page
+    assert "BEEWING · GPS TRACKING" in page
 
 
-def test_dashboard_shows_unknown_commit_without_env(tmp_path, monkeypatch):
-    """Senza variabile la build dice `unknown`, senza rompere la pagina."""
+def test_dashboard_hides_unknown_commit_without_env(tmp_path, monkeypatch):
+    """Senza variabile non compare `unknown` nella dashboard."""
     for name in ("DEVICEHUB_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "COMMIT_SHA"):
         monkeypatch.delenv(name, raising=False)
     client, _ = make_client(tmp_path)
 
     page = client.get("/").text
 
-    assert '<span class="brand-commit">unknown</span>' in page
+    assert "unknown</span>" not in page
+    assert 'id="brand-build"' not in page
+    assert 'class="brand-commit"' not in page
 
 
 def test_control_page_is_rendered(tmp_path):
@@ -177,11 +180,11 @@ def test_dashboard_is_rendered(tmp_path):
     assert 'class="topbar-left"' in response.text
     assert 'class="topbar-center"' in response.text
     assert 'class="topbar-right"' in response.text
-    assert 'class="brand-product">DeviceHub' in response.text
-    assert 'class="brand-badge">FLEETHUD' in response.text
-    assert 'id="brand-build"' in response.text
-    assert f'v{__version__}' in response.text
-    assert f'versione {__version__}' in response.text
+    assert 'class="brand-product">BEEWING · GPS TRACKING' in response.text
+    assert 'class="brand-badge">FLEETHUD' not in response.text
+    assert 'id="brand-build"' not in response.text
+    assert f'v{__version__}' not in response.text
+    assert f'versione {__version__}' not in response.text
     assert 'id="fleet-status-text"' in response.text
     assert 'id="status-role"' in response.text
     assert 'id="vertical-badge" class="status-indicator"' in response.text
@@ -352,29 +355,55 @@ def test_dashboard_v16_kpi_cards_micro_charts_and_themes(tmp_path):
     assert "localStorage.getItem('dh_theme')!=='light'" not in page
 
 
-def test_login_shows_short_commit(tmp_path, monkeypatch):
-    """Anche la pagina di login mostra versione e commit breve della build."""
+def test_login_hides_version_and_commit(tmp_path, monkeypatch):
+    """La pagina pubblica di accesso non mostra versione, hash o commit."""
     full = "fb3e242cadd41c27a144a02579768470340df166"
     monkeypatch.setenv("DEVICEHUB_COMMIT", full)
     client, _ = make_client(tmp_path)
 
     page = client.get("/login").text
 
-    assert 'id="login-build"' in page
-    assert f"v{__version__}" in page
-    assert '<span class="login-commit">fb3e242</span>' in page
-    assert f"commit {full}" in page
+    assert 'id="login-build"' not in page
+    assert 'class="login-commit"' not in page
+    assert f"v{__version__}" not in page
+    assert "fb3e242" not in page
+    assert full not in page
+    assert "__VERSION__" not in page
+    assert "__SHORT_COMMIT__" not in page
 
 
-def test_login_shows_unknown_commit_without_env(tmp_path, monkeypatch):
-    """Senza variabile la pagina di login dice `unknown`, senza rompersi."""
+def test_login_hides_technical_details_without_env(tmp_path, monkeypatch):
+    """Senza variabile il login resta pulito: nessun `unknown` tecnico."""
     for name in ("DEVICEHUB_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "COMMIT_SHA"):
         monkeypatch.delenv(name, raising=False)
     client, _ = make_client(tmp_path)
 
     page = client.get("/login").text
 
-    assert '<span class="login-commit">unknown</span>' in page
+    assert 'id="login-build"' not in page
+    assert "login-commit" not in page
+    assert "unknown" not in page
+
+
+def test_login_presentation_and_links(tmp_path):
+    """Etichetta coerente col login reale, Ricordami spento, link reali."""
+    client, _ = make_client(tmp_path)
+
+    page = client.get("/login").text
+
+    assert '<label for="username">Nome utente</label>' in page
+    assert "E-mail o nome utente" not in page
+    assert '<input id="remember" type="checkbox">' in page
+    assert 'id="remember" type="checkbox" checked' not in page
+    assert 'href="/verify"' in page
+    assert 'href="/#demo"' in page
+    assert "Demo in preparazione" in page
+    assert "Richiedi una demo" not in page
+    assert "privacy" not in page.lower()
+    # Assistenza e' pubblica col canale reale; Privacy resta fuori dal login.
+    assert 'href="/assistenza"' in page
+    assert 'href="/privacy"' not in page
+    assert "/auth/login" in page
 
 
 def test_map_panel_links_follow_selected_vehicle(tmp_path):

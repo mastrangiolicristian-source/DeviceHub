@@ -29,13 +29,25 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 
 from . import updates
 from .auth import COOKIE_NAME, read_session, sign_session, verify_password
 from .codec12 import block_allowed, horn_command, relay_command
 from .config import Settings
 from .dashboard import render_dashboard
+from .landing import render_landing
+from .demo_requests import (
+    DemoDeliveryError,
+    DemoHoneypotError,
+    DemoRateLimitError,
+    DemoRateLimiter,
+    DemoUnavailableError,
+    DemoValidationError,
+    submit_demo_request,
+)
+from .public_pages import render_privacy_page, render_support_page
+from .public_site import DEFAULT_PLATFORM_NAME, brand_name
 from .theme import custom_bg_url
 from .exports import csv_bytes, xlsx_bytes
 from .esg import build_report, month_window, previous_period, report_zone
@@ -98,6 +110,32 @@ from .web import render_control_page, render_login
 CAN_BLOCK = ("admin", "manager", "soc")
 # Lo sfondo caricato non va in cache condivisa e va rivalidato a ogni uso.
 BACKGROUND_CACHE = "private, max-age=0, must-revalidate"
+# Asset di marchio approvati da BEEWING: file statici del pacchetto, serviti
+# solo da un elenco chiuso di nomi (niente path arbitrari).
+BRAND_STATIC_DIR = Path(__file__).resolve().parent / "static" / "brand"
+BRAND_CACHE = "public, max-age=86400"
+BRAND_ICON_FILES = {
+    "favicon.ico": ("favicon.ico", "image/x-icon"),
+    "favicon-16.png": ("favicon-16.png", "image/png"),
+    "favicon-32.png": ("favicon-32.png", "image/png"),
+    "apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+}
+BRAND_LOGO_FILES = {
+    "beewing-logo-hero.png": "image/png",
+    "beewing-logo-piatto-scuro.png": "image/png",
+    "beewing-app-icon-192.png": "image/png",
+    "beewing-app-icon-512.png": "image/png",
+    "beewing-app-icon-1024.png": "image/png",
+}
+
+
+def brand_file_response(filename: str, media_type: str) -> Response:
+    path = BRAND_STATIC_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="asset marchio non disponibile")
+    return FileResponse(
+        path, media_type=media_type, headers={"Cache-Control": BRAND_CACHE}
+    )
 
 
 def snapshot_head(row: dict) -> dict:
@@ -244,11 +282,13 @@ def create_app(
     settings: Settings, store: TelemetryStore, ingest: IngestServer | None = None
 ) -> FastAPI:
     app = FastAPI(
-        title="DeviceHub - ingestione flotta",
+        title=f"{brand_name(settings.public_site)} - ingestione flotta",
         version=__version__,
         description="Ingestione GPS Teltonika, stato dispositivi, comandi, SOC.",
     )
 
+    app.state.demo_sender = None
+    app.state.demo_rate_limiter = DemoRateLimiter()
     key_path = settings.signing_key_path or str(
         Path(settings.db_path).with_name("esg-signing-key.pem")
     )
@@ -602,17 +642,22 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     def dashboard_page(request: Request) -> Response:
-        """Dashboard operativa unificata (design VisionOS).
+        """Landing pubblica oppure dashboard operativa unificata.
 
-        In produzione non viene mai servita senza una sessione valida: il
-        browser va al login invece di mostrare la dashboard in primo avvio.
+        In produzione, senza una sessione valida, `/` mostra la landing
+        pubblica con i collegamenti ad accesso e verifica report. Con una
+        sessione valida resta la dashboard. Fuori produzione il primo avvio
+        aperto (demo) continua a mostrare la dashboard come prima.
         """
         user = None
+        demo_active = bool(
+            getattr(app.state, "demo_sender", None) and settings.public_site.demo_ready
+        )
         try:
             user = current_user(request)
         except HTTPException:
             if settings.environment == "production":
-                return RedirectResponse("/login", status_code=303)
+                return render_landing(settings, demo_active=demo_active)
         hidden_tabs: set[str] = set()
         if user and user["role"] != "admin":
             modules = store.tenant_modules(tenant_module_key(user))
@@ -631,17 +676,26 @@ def create_app(
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> Response:
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            '<rect width="32" height="32" rx="9" fill="#2563eb"/>'
-            '<path d="M8 21h16M10 17h12M12 13h8" stroke="#fff" stroke-width="2.4"'
-            ' stroke-linecap="round"/></svg>'
-        )
-        return Response(
-            content=svg,
-            media_type="image/svg+xml",
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
+        return brand_file_response(*BRAND_ICON_FILES["favicon.ico"])
+
+    @app.get("/favicon-16.png", include_in_schema=False)
+    def favicon_16() -> Response:
+        return brand_file_response(*BRAND_ICON_FILES["favicon-16.png"])
+
+    @app.get("/favicon-32.png", include_in_schema=False)
+    def favicon_32() -> Response:
+        return brand_file_response(*BRAND_ICON_FILES["favicon-32.png"])
+
+    @app.get("/apple-touch-icon.png", include_in_schema=False)
+    def apple_touch_icon() -> Response:
+        return brand_file_response(*BRAND_ICON_FILES["apple-touch-icon.png"])
+
+    @app.get("/brand/{asset}", include_in_schema=False)
+    def brand_asset(asset: str) -> Response:
+        media_type = BRAND_LOGO_FILES.get(asset)
+        if media_type is None:
+            raise HTTPException(status_code=404, detail="asset marchio inesistente")
+        return brand_file_response(asset, media_type)
 
     @app.get("/bg/{tenant}/{stamp}.{ext}", include_in_schema=False)
     def background_image(tenant: str, stamp: str, ext: str, request: Request) -> Response:
@@ -678,7 +732,73 @@ def create_app(
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request) -> str:
-        return render_login(settings, background_url(request_tenant_key(request)))
+        demo_active = bool(
+            getattr(app.state, "demo_sender", None) and settings.public_site.demo_ready
+        )
+        return render_login(
+            settings, background_url(request_tenant_key(request)), demo_active=demo_active
+        )
+
+    @app.get("/assistenza", response_class=HTMLResponse)
+    def support_page() -> HTMLResponse:
+        """Pagina Assistenza pubblicata solo se completa; altrove anteprima locale."""
+        public = settings.public_site
+        if public.support_ready:
+            return HTMLResponse(render_support_page(public, draft=False))
+        if settings.environment != "production":
+            return HTMLResponse(
+                render_support_page(public, draft=True),
+                headers={"X-Robots-Tag": "noindex, nofollow"},
+            )
+        raise HTTPException(status_code=404, detail="pagina non disponibile")
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy_page() -> HTMLResponse:
+        """Pagina Privacy pubblicata solo se completa; altrove anteprima locale."""
+        public = settings.public_site
+        if public.privacy_ready:
+            return HTMLResponse(render_privacy_page(public, draft=False))
+        if settings.environment != "production":
+            return HTMLResponse(
+                render_privacy_page(public, draft=True),
+                headers={"X-Robots-Tag": "noindex, nofollow"},
+            )
+        raise HTTPException(status_code=404, detail="pagina non disponibile")
+
+    @app.post("/demo-richiesta")
+    async def demo_request(request: Request) -> dict:
+        """Riceve una richiesta demo solo con modulo e consegna configurati.
+
+        Non salva copie nel database operativo e non scrive dati personali nei
+        log. Senza configurazione completa o senza fornitore risponde chiuso.
+        """
+        public = settings.public_site
+        sender = getattr(app.state, "demo_sender", None)
+        if not public.demo_ready:
+            raise HTTPException(status_code=404, detail="modulo demo non attivo")
+        if sender is None:
+            raise HTTPException(status_code=503, detail="canale demo non disponibile")
+        try:
+            payload = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="richiesta non valida")
+        try:
+            submit_demo_request(
+                public,
+                payload,
+                client_ip(request),
+                sender,
+                app.state.demo_rate_limiter,
+            )
+        except (DemoValidationError, DemoHoneypotError):
+            raise HTTPException(status_code=400, detail="richiesta non valida")
+        except DemoRateLimitError:
+            raise HTTPException(status_code=429, detail="troppe richieste: riprovare piu' tardi")
+        except DemoUnavailableError:
+            raise HTTPException(status_code=404, detail="modulo demo non attivo")
+        except DemoDeliveryError:
+            raise HTTPException(status_code=502, detail="invio non riuscito")
+        return {"status": "ok"}
 
     @app.get("/verify", response_class=HTMLResponse)
     def verify_page(request: Request) -> str:
@@ -795,9 +915,16 @@ def create_app(
         if not channels:
             raise HTTPException(status_code=400, detail="nessun canale richiesto")
         ts_ms = int(time.time() * 1000)
+        alarm_details = {
+            "SOS": "Premuto",
+            "JAMMING": "Segnale disturbato",
+            "UNPLUG": "Alimentazione interrotta",
+            "THEFT": "Rilevato in movimento",
+            "FUEL_THEFT": "Calo rilevato",
+        }
         detail = (
-            f"Demo trigger {raw_type} a {latitude:.5f}, {longitude:.5f}"
-            f" · {speed:.0f} km/h"
+            f"{alarm_details.get(kind, 'Allarme')} a "
+            f"{latitude:.5f}, {longitude:.5f} · {speed:.0f} km/h"
         )
         store.raise_alert(
             device["imei"], kind, severity, detail, ts_ms, dedupe=False
@@ -3648,7 +3775,7 @@ if os.getenv("RENDER"):
         apn=os.getenv("DEVICEHUB_APN", "internet"),
         codec=8,
         douts=2,
-        company=os.getenv("DEVICEHUB_COMPANY", "DeviceHub"),
+        company=os.getenv("DEVICEHUB_COMPANY", DEFAULT_PLATFORM_NAME),
     )
     store = TelemetryStore(settings.db_path)
     app = create_app(settings, store)

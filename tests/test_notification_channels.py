@@ -200,7 +200,26 @@ def test_demo_trigger_endpoint_opens_alert_and_dispatches(tmp_path):
         "voice",
     }
     assert store.alerts()[0]["kind"] == "SOS"
+    assert store.alerts()[0]["detail"] == "Premuto a 41.90280, 12.49640 · 0 km/h"
+    assert "SOS_PANIC_BUTTON" not in store.alerts()[0]["detail"]
     assert len(store.notification_outbox()) == 3
+
+
+def test_demo_trigger_theft_detail_is_operational_italian(tmp_path):
+    settings = demo_settings(tmp_path)
+    store = demo_store(settings)
+    client = TestClient(create_app(settings, store))
+
+    response = client.post(
+        "/api/v1/demo/trigger-alarm",
+        json={"plate": "DEMO-01", "alarm_type": "THEFT", "channels": ["sms"]},
+    )
+
+    assert response.status_code == 200
+    alert = store.alerts()[0]
+    assert alert["kind"] == "THEFT"
+    assert alert["detail"].startswith("Rilevato in movimento a ")
+    assert "THEFT" not in alert["detail"]
 
 
 def test_demo_trigger_requires_configured_token(tmp_path):

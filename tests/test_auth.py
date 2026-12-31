@@ -307,9 +307,11 @@ def test_production_requires_login_even_without_users(tmp_path):
 
     assert client.get("/health").json()["auth"] == "required"
     assert client.get("/devices").status_code == 401
+    # La rotta pubblica mostra la landing, non un redirect immediato.
     page = client.get("/", follow_redirects=False)
-    assert page.status_code == 303
-    assert page.headers["location"] == "/login"
+    assert page.status_code == 200
+    assert 'class="landing-body"' in page.text
+    assert 'href="/login"' in page.text
     assert client.get("/login").status_code == 200
 
 

@@ -12,6 +12,10 @@ import json
 import re
 
 from .config import Settings
+from .icons import ICONS, icon
+from .public_site import brand_name
+from .quality import QUALITY_CSS
+from .spatial import SPATIAL_BAR, SPATIAL_CSS, SPATIAL_JS, SPATIAL_RAIL, SPATIAL_SOC
 from .theme import DASHBOARD_CSS, THEME_JS, with_custom_bg, with_glass_filter
 from .version import __version__, build_commit, short_commit
 
@@ -20,7 +24,11 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__COMPANY__ - Fleet VisionOS</title>
+<title>__COMPANY__ - __PLATFORM_BRAND__</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -30,10 +38,12 @@ PAGE = """<!DOCTYPE html>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar" aria-label="Navigazione, profilo e controlli">
   <div class="brand">
-    <div class="brand-mark"></div>
+    <div class="brand-mark" aria-hidden="true" title="BEEWING · GPS TRACKING">
+      <img class="brand-default-logo" src="/brand/beewing-app-icon-192.png" alt="">
+    </div>
     <div>
       <h1>__COMPANY__</h1>
-      <div class="sub">FleetHUD &middot; visionOS</div>
+      <div class="sub">__PLATFORM_BRAND__</div>
     </div>
     <button class="side-close" onclick="toggleSidebar(false)" aria-label="Chiudi navigazione">&times;</button>
   </div>
@@ -46,7 +56,7 @@ PAGE = """<!DOCTYPE html>
   </div>
 
   <div class="side-user">
-    <div class="side-avatar" id="side-avatar">&mdash;</div>
+    <div class="side-avatar" id="side-avatar" aria-hidden="true">@@ICON:user@@</div>
     <div>
       <h4 id="side-name">&mdash;</h4>
       <p id="side-role">&mdash;</p>
@@ -55,19 +65,22 @@ PAGE = """<!DOCTYPE html>
 
   <div class="side-group-title">Navigazione</div>
   <div class="side-nav">
-    <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)"><span class="ico">📊</span>Dashboard</button>
-    <button data-tab="tab-map" onclick="showTab('tab-map', this)"><span class="ico">📍</span>Mappa</button>
-    <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)"><span class="ico">🚚</span>Flotta<span class="count" id="side-fleet-count">0</span></button>
-    <button data-tab="tab-census" onclick="showTab('tab-census', this)"><span class="ico">📡</span>Censimento</button>
-    <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico">🚨</span>Centro SOC<span class="count" id="side-soc-count">0</span></button>
-    <button data-tab="tab-esg" onclick="showTab('tab-esg', this)"><span class="ico">🌿</span>Report ESG</button>
-    <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)"><span class="ico">🛠️</span>Manutenzione</button>
-    <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico">🚦</span>Stile di guida</button>
-    <button data-tab="tab-safety" onclick="showTab('tab-safety', this)"><span class="ico">🦺</span>Sicurezza</button>
-    <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)"><span class="ico">🧩</span>Soluzioni</button>
-    <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico">🎨</span>Branding</button>
-    <button data-tab="tab-system" id="side-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico">⚙️</span>Sistema</button>
-    <button data-tab="tab-users" id="side-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico">👤</span>Utenti</button>
+    <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)"><span class="ico" aria-hidden="true">@@ICON:dashboard@@</span>Dashboard</button>
+    <button data-tab="tab-map" onclick="showTab('tab-map', this)"><span class="ico" aria-hidden="true">@@ICON:map@@</span>Mappa</button>
+    <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)"><span class="ico" aria-hidden="true">@@ICON:fleet@@</span>Flotta<span class="count" id="side-fleet-count">0</span></button>
+    <button data-tab="tab-census" onclick="showTab('tab-census', this)"><span class="ico" aria-hidden="true">@@ICON:census@@</span>Censimento</button>
+    <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico" aria-hidden="true">@@ICON:soc@@</span>Centro SOC<span class="count" id="side-soc-count">0</span></button>
+    <button data-tab="tab-esg" onclick="showTab('tab-esg', this)"><span class="ico" aria-hidden="true">@@ICON:report@@</span>Report ESG</button>
+    <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)"><span class="ico" aria-hidden="true">@@ICON:maintenance@@</span>Manutenzione</button>
+    <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico" aria-hidden="true">@@ICON:driving@@</span>Stile di guida</button>
+    <button data-tab="tab-safety" onclick="showTab('tab-safety', this)"><span class="ico" aria-hidden="true">@@ICON:safety@@</span>Sicurezza</button>
+    <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)"><span class="ico" aria-hidden="true">@@ICON:solutions@@</span>Soluzioni</button>
+    <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico" aria-hidden="true">@@ICON:branding@@</span>Branding</button>
+    <button data-tab="tab-system" id="side-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico" aria-hidden="true">@@ICON:system@@</span>Sistema</button>
+    <button data-tab="tab-users" id="side-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico" aria-hidden="true">@@ICON:users@@</span>Utenti</button>
+  </div>
+  <div class="side-nav side-view-nav">
+    <button type="button" id="side-view-toggle" onclick="toggleViewMode()" aria-pressed="false" title="Apri la vista spaziale"><span class="ico" aria-hidden="true">@@ICON:spatial@@</span><span id="side-view-toggle-label">Vista spaziale</span></button>
   </div>
 
   <div class="side-group-title">Controlli di sicurezza</div>
@@ -86,26 +99,27 @@ PAGE = """<!DOCTYPE html>
 
   <div class="side-group-title">Moduli dichiarati</div>
   <div class="side-nav">
-    <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico">🗂️</span>Fascicolo</button>
-    <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico">🎥</span>Video</button>
-    <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico">⛽</span>Logistica</button>
-    <button data-tab="tab-missions" id="side-missions" style="display:none" onclick="showTab('tab-missions', this)"><span class="ico">🧭</span>Missioni</button>
-    <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico">📄</span>Tachigrafo</button>
+    <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico" aria-hidden="true">@@ICON:dossier@@</span>Fascicolo</button>
+    <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico" aria-hidden="true">@@ICON:video@@</span>Video</button>
+    <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico" aria-hidden="true">@@ICON:logistics@@</span>Logistica</button>
+    <button data-tab="tab-missions" id="side-missions" style="display:none" onclick="showTab('tab-missions', this)"><span class="ico" aria-hidden="true">@@ICON:missions@@</span>Missioni</button>
+    <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico" aria-hidden="true">@@ICON:compliance@@</span>Tachigrafo</button>
   </div>
 </aside>
 <div id="side-scrim" onclick="toggleSidebar(false)"></div>
 
 <div class="workspace">
 <header class="topbar">
-  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="DeviceHub &middot; FleetHUD &middot; TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; versione __VERSION__ &middot; commit __COMMIT__">
-    <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione">&#9776;</button>
+  <div class="topbar-left" data-tcp-port="__TCP_PORT__" title="__PLATFORM_BRAND__">
+    <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Apri navigazione"><span class="ico" aria-hidden="true">@@ICON:menu@@</span></button>
     <div class="brand">
-      <div class="brand-mark"><img id="brand-logo-top" alt="" hidden></div>
+      <div class="brand-mark" aria-hidden="true" title="BEEWING · GPS TRACKING">
+        <img class="brand-default-logo" src="/brand/beewing-app-icon-192.png" alt="">
+        <img id="brand-logo-top" alt="" hidden>
+      </div>
       <div class="brand-text">
         <h1 id="brand-title">__COMPANY__</h1>
-        <span class="brand-product">DeviceHub</span>
-        <span class="brand-build" id="brand-build" title="Build __VERSION__ &middot; commit __COMMIT__">v__VERSION__ <span class="brand-commit">__SHORT_COMMIT__</span></span>
-        <span class="brand-tip has-tooltip" tabindex="0" data-tooltip="FLEETHUD &middot; DeviceHub __VERSION__ (__SHORT_COMMIT__)&#10;Ingestione TCP __TCP_PORT__ &middot; API __API_PORT__"><span class="brand-badge">FLEETHUD</span></span>
+        <span class="brand-product">__PLATFORM_BRAND__</span>
       </div>
     </div>
     <span id="who" class="sr-only">&nbsp;</span>
@@ -124,16 +138,21 @@ PAGE = """<!DOCTYPE html>
   </div>
   <div class="topbar-right">
     <div class="quick-controls">
-      <button class="theme-toggle glass-button" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
-      <button class="tools-audio glass-button" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali">🔔 <span class="audio-label">Audio</span></button>
+      <button class="view-toggle glass-button" id="view-toggle" type="button" onclick="toggleViewMode()" aria-pressed="false" title="Apri la vista spaziale" aria-label="Apri la vista spaziale">
+        <span class="ico" aria-hidden="true">@@ICON:view@@</span>
+        <span class="view-toggle-label">Vista spaziale</span>
+      </button>
+      <button class="theme-toggle glass-button" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">@@ICON:moon-theme@@</button>
     </div>
-    <button class="tools-toggle glass-button" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu">&#8943;</button>
-    <div class="tools-menu" id="tools-menu">
+    <button class="tools-toggle glass-button" id="tools-toggle" onclick="toggleToolsMenu(event)" aria-label="Altri comandi" aria-expanded="false" aria-controls="tools-menu"><span class="ico" aria-hidden="true">@@ICON:more@@</span></button>
+    <div class="tools-menu" id="tools-menu" tabindex="-1">
       <div class="token-group">
         <label class="sr-only" for="token">Token API</label>
         <input id="token" type="password" placeholder="token API" autocomplete="off">
         <button class="ok" onclick="closeToolsMenu();saveToken()">Salva</button>
       </div>
+      <button type="button" class="tools-audio glass-button" id="audio-toggle" onclick="toggleAudioAlerts()" aria-pressed="true" title="Avvisi sonori e vocali"><span class="ico audio-icon" aria-hidden="true">@@ICON:bell@@</span><span class="audio-label">Audio attivo</span></button>
+      <button type="button" class="tools-theme glass-button" onclick="toggleTheme()"><span class="ico" aria-hidden="true">@@ICON:moon@@</span><span>Cambia tema</span></button>
       <span class="topbar-sep" aria-hidden="true"></span>
       <div class="action-group">
         <button onclick="closeToolsMenu();refresh(true)">Aggiorna</button>
@@ -172,51 +191,62 @@ PAGE = """<!DOCTYPE html>
         </div>
         <span class="dash-live"><span class="dash-live-dot" aria-hidden="true"></span>Aggiornamento live</span>
       </div>
+      <div class="dash-priority" role="group" aria-label="Azioni prioritarie">
+        <div class="dash-priority-copy">
+          <span class="dash-kicker">Priorità operativa</span>
+          <strong class="dash-priority-title">Mappa e allarmi critici</strong>
+          <span class="dash-priority-sub">Apri la mappa per mezzi e cantieri, oppure il Centro SOC per la presa in carico degli allarmi.</span>
+        </div>
+        <div class="dash-priority-actions">
+          <button type="button" class="dash-priority-primary" onclick="showTab('tab-map', document.querySelector('.side-nav [data-tab=tab-map]'))"><span class="ico" aria-hidden="true">@@ICON:map@@</span>Apri mappa</button>
+          <button type="button" class="dash-priority-secondary" id="dash-soc-shortcut" onclick="showTab('tab-soc', document.querySelector('.side-nav [data-tab=tab-soc]'))"><span class="ico" aria-hidden="true">@@ICON:soc@@</span>Centro allarmi SOC <span class="count" id="dash-soc-count">0</span></button>
+        </div>
+      </div>
       <div class="kpis">
         <div class="kpi glass-card" data-tone="emerald" data-kpi="fleet">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="kpi-tag" id="kpi-fleet-trend">flotta</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="kpi-tag" id="kpi-fleet-trend">flotta</span></div>
           <div class="label">Mezzi</div>
           <div class="value" id="kpi-fleet">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 25 C12 23 16 12 28 15 S44 24 58 18 78 8 94 14 110 19 120 8 L120 30 L0 30 Z"/><path class="spark-line" d="M0 25 C12 23 16 12 28 15 S44 24 58 18 78 8 94 14 110 19 120 8"/></svg>
           <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-fleet-bar"></span></div>
         </div>
         <div class="kpi glass-card" data-tone="teal" data-kpi="online">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a12 12 0 0 1 16 0M7 14a8 8 0 0 1 10 0M10 18a4 4 0 0 1 4 0"/><circle cx="12" cy="21" r="1"/></svg></span><span class="kpi-tag" id="kpi-online-trend">online</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a12 12 0 0 1 16 0M7 14a8 8 0 0 1 10 0M10 18a4 4 0 0 1 4 0"/><circle cx="12" cy="21" r="1"/></svg></span><span class="kpi-tag" id="kpi-online-trend">online</span></div>
           <div class="label">Online</div>
           <div class="value" id="kpi-online">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 24 C10 21 18 19 30 14 S50 20 64 16 82 7 98 12 112 17 120 9 L120 30 L0 30 Z"/><path class="spark-line" d="M0 24 C10 21 18 19 30 14 S50 20 64 16 82 7 98 12 112 17 120 9"/></svg>
           <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-online-bar"></span></div>
         </div>
         <div class="kpi glass-card" data-tone="coral" data-kpi="moving">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/></svg></span><span class="kpi-tag" id="kpi-moving-trend">in moto</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/></svg></span><span class="kpi-tag" id="kpi-moving-trend">in moto</span></div>
           <div class="label">In movimento</div>
           <div class="value" id="kpi-moving">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 27 C12 20 22 25 34 17 S52 10 66 15 86 23 100 12 114 6 120 8 L120 30 L0 30 Z"/><path class="spark-line" d="M0 27 C12 20 22 25 34 17 S52 10 66 15 86 23 100 12 114 6 120 8"/></svg>
           <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-moving-bar"></span></div>
         </div>
         <div class="kpi glass-card" data-tone="amber" data-kpi="pending">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="kpi-tag" id="kpi-pending-trend">da fare</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="kpi-tag" id="kpi-pending-trend">da fare</span></div>
           <div class="label">Da abilitare</div>
           <div class="value" id="kpi-pending">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 22 C14 24 20 16 32 17 S50 25 64 18 82 9 98 13 114 19 120 12 L120 30 L0 30 Z"/><path class="spark-line" d="M0 22 C14 24 20 16 32 17 S50 25 64 18 82 9 98 13 114 19 120 12"/></svg>
           <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-pending-bar"></span></div>
         </div>
         <div class="kpi glass-card" data-tone="lime" data-kpi="engines">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M7 6a8 8 0 1 0 10 0"/></svg></span><span class="kpi-tag" id="kpi-engines-trend">accesi</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M7 6a8 8 0 1 0 10 0"/></svg></span><span class="kpi-tag" id="kpi-engines-trend">accesi</span></div>
           <div class="label">Motori in marcia</div>
           <div class="value" id="kpi-engines">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 26 C12 18 24 24 38 16 S56 8 70 14 88 20 102 13 116 8 120 10 L120 30 L0 30 Z"/><path class="spark-line" d="M0 26 C12 18 24 24 38 16 S56 8 70 14 88 20 102 13 116 8 120 10"/></svg>
           <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-engines-bar"></span></div>
         </div>
         <div class="kpi glass-card" data-tone="rose" data-kpi="blocks">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span class="kpi-tag" id="kpi-blocks-trend">sicurezza</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><span class="kpi-tag" id="kpi-blocks-trend">sicurezza</span></div>
           <div class="label">Blocchi attivi</div>
           <div class="value" id="kpi-blocks">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 23 C10 25 20 19 32 20 S48 12 60 16 76 24 92 17 108 11 120 14 L120 30 L0 30 Z"/><path class="spark-line" d="M0 23 C10 25 20 19 32 20 S48 12 60 16 76 24 92 17 108 11 120 14"/></svg>
           <div class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" id="kpi-blocks-bar"></span></div>
         </div>
         <div class="kpi glass-card" data-tone="crimson" data-kpi="alerts">
-          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1"/></svg></span><span class="kpi-tag" id="kpi-alerts-trend">ok</span></div>
+          <div class="kpi-head"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="1"/></svg></span><span class="kpi-tag" id="kpi-alerts-trend">ok</span></div>
           <div class="label">Allarmi aperti</div>
           <div class="value" id="kpi-alerts">0</div>
           <svg class="kpi-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-fill" d="M0 25 C12 20 20 26 32 21 S48 10 62 14 78 23 94 15 108 7 120 11 L120 30 L0 30 Z"/><path class="spark-line" d="M0 25 C12 20 20 26 32 21 S48 10 62 14 78 23 94 15 108 7 120 11"/></svg>
@@ -280,6 +310,7 @@ PAGE = """<!DOCTYPE html>
   </section>
 
   <section id="tab-map" class="tab">
+__SPATIAL_BAR____SPATIAL_RAIL__
     <div class="map-shell">
       <div id="google-map" class="google-map" aria-hidden="true"></div>
       <div id="map"></div>
@@ -316,20 +347,22 @@ PAGE = """<!DOCTYPE html>
         <div class="vehicle-grid">
           <div><span>Velocità</span><strong id="vd-speed">—</strong></div>
           <div><span>Batteria</span><strong id="vd-battery">—</strong></div>
-          <div><span>Ultimo segnale</span><strong id="vd-signal">—</strong></div>
+          <div><span>Segnale</span><strong id="vd-signal">—</strong></div>
         </div>
         <div class="vehicle-ops" aria-label="Dati operativi del mezzo">
           <div><span>ETA</span><strong id="vd-eta">—</strong></div>
-          <div><span>Distanza residua</span><strong id="vd-distance">—</strong></div>
-          <div><span>Carburante / carico</span><strong id="vd-fuel">—</strong></div>
+          <div><span>Distanza</span><strong id="vd-distance">—</strong></div>
+          <div><span>Carburante</span><strong id="vd-fuel">—</strong></div>
         </div>
         <div class="vehicle-mission" id="vd-mission" hidden>
           <span id="vd-mission-text">—</span>
           <button type="button" class="vehicle-mission-link" onclick="openMissionsTab()">Missioni</button>
         </div>
         <div class="vehicle-address">
-          <span>Indirizzo attuale</span>
-          <strong id="vd-address">—</strong>
+          <span class="vd-classic-only">Indirizzo attuale</span>
+          <span class="vd-spatial-only" hidden>Zona</span>
+          <strong id="vd-address" class="vd-classic-only">—</strong>
+          <strong id="vd-zone" class="vd-spatial-only" hidden>—</strong>
         </div>
         <div class="row vehicle-actions">
           <button id="vd-follow" class="ok" onclick="toggleFollow()">Segui sulla mappa</button>
@@ -375,9 +408,13 @@ PAGE = """<!DOCTYPE html>
           <span class="search-icon" aria-hidden="true"></span>
           <input id="map-search" placeholder="Cerca targa, modello o IMEI"
                  aria-label="Cerca mezzo" enterkeyhint="search"
-                 oninput="renderDeviceSidebar()">
+                 role="combobox" aria-autocomplete="list" aria-expanded="false"
+                 aria-controls="map-search-results" autocomplete="off"
+                 oninput="onMapSearchInput()" onkeydown="mapSearchKey(event)">
           <span id="map-device-count" class="map-count">0</span>
         </label>
+        <div class="map-search-results" id="map-search-results" role="listbox"
+             aria-label="Mezzi trovati" hidden></div>
         <div class="mt-filters" role="group" aria-label="Filtri rapidi flotta">
           <button type="button" class="mt-chip active" data-filter="all"
                   aria-pressed="true" onclick="setMapFilter('all')">Tutti <span class="mt-chip-count" data-filter-count="all">0</span></button>
@@ -448,6 +485,7 @@ PAGE = """<!DOCTYPE html>
         </div>
       </section>
     </div>
+__SPATIAL_SOC__
     <div class="tab-inner map-under">
       <div class="panel">
         <div class="row" style="margin-top:0">
@@ -1275,24 +1313,24 @@ PAGE = """<!DOCTYPE html>
 </div>
 
 <nav class="dock" aria-label="Navigazione principale">
-  <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)"><span class="ico">📊</span>Dashboard</button>
-  <button data-tab="tab-map" onclick="showTab('tab-map', this)"><span class="ico">📍</span>Mappa</button>
-  <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)"><span class="ico">🚚</span>Flotta</button>
-  <button data-tab="tab-census" onclick="showTab('tab-census', this)"><span class="ico">📡</span>Censimento</button>
-  <button data-tab="tab-esg" onclick="showTab('tab-esg', this)"><span class="ico">🌿</span>ESG</button>
-  <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)"><span class="ico">🛠️</span>Manutenzione</button>
-  <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico">🗂️</span>Fascicolo</button>
-  <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico">🚨</span>SOC</button>
-  <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico">🎥</span>Video</button>
-  <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico">⛽</span>Logistica</button>
-  <button data-tab="tab-missions" id="dock-missions" style="display:none" onclick="showTab('tab-missions', this)"><span class="ico">🧭</span>Missioni</button>
-  <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico">📄</span>Tachigrafo</button>
-  <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico">🎨</span>Branding</button>
-  <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico">🚦</span>Guida</button>
-  <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)"><span class="ico">🧩</span>Soluzioni</button>
-  <button data-tab="tab-safety" onclick="showTab('tab-safety', this)"><span class="ico">🦺</span>Sicurezza</button>
-  <button data-tab="tab-system" id="dock-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico">⚙️</span>Sistema</button>
-  <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico">👤</span>Utenti</button>
+  <button class="active" data-tab="tab-dashboard" onclick="showTab('tab-dashboard', this)"><span class="ico" aria-hidden="true">@@ICON:dashboard@@</span>Dashboard</button>
+  <button data-tab="tab-map" onclick="showTab('tab-map', this)"><span class="ico" aria-hidden="true">@@ICON:map@@</span>Mappa</button>
+  <button data-tab="tab-fleet" onclick="showTab('tab-fleet', this)"><span class="ico" aria-hidden="true">@@ICON:fleet@@</span>Flotta</button>
+  <button data-tab="tab-census" onclick="showTab('tab-census', this)"><span class="ico" aria-hidden="true">@@ICON:census@@</span>Censimento</button>
+  <button data-tab="tab-esg" onclick="showTab('tab-esg', this)"><span class="ico" aria-hidden="true">@@ICON:report@@</span>ESG</button>
+  <button data-tab="tab-maintenance" onclick="showTab('tab-maintenance', this)"><span class="ico" aria-hidden="true">@@ICON:maintenance@@</span>Manutenzione</button>
+  <button data-tab="tab-dossier" onclick="showTab('tab-dossier', this)"><span class="ico" aria-hidden="true">@@ICON:dossier@@</span>Fascicolo</button>
+  <button data-tab="tab-soc" onclick="showTab('tab-soc', this)"><span class="ico" aria-hidden="true">@@ICON:soc@@</span>SOC</button>
+  <button data-tab="tab-video" onclick="showTab('tab-video', this)"><span class="ico" aria-hidden="true">@@ICON:video@@</span>Video</button>
+  <button data-tab="tab-logistics" onclick="showTab('tab-logistics', this)"><span class="ico" aria-hidden="true">@@ICON:logistics@@</span>Logistica</button>
+  <button data-tab="tab-missions" id="dock-missions" style="display:none" onclick="showTab('tab-missions', this)"><span class="ico" aria-hidden="true">@@ICON:missions@@</span>Missioni</button>
+  <button data-tab="tab-compliance" onclick="showTab('tab-compliance', this)"><span class="ico" aria-hidden="true">@@ICON:compliance@@</span>Tachigrafo</button>
+  <button data-tab="tab-branding" onclick="showTab('tab-branding', this)"><span class="ico" aria-hidden="true">@@ICON:branding@@</span>Branding</button>
+  <button data-tab="tab-guida" onclick="showTab('tab-guida', this)"><span class="ico" aria-hidden="true">@@ICON:driving@@</span>Guida</button>
+  <button data-tab="tab-soluzioni" onclick="showTab('tab-soluzioni', this)"><span class="ico" aria-hidden="true">@@ICON:solutions@@</span>Soluzioni</button>
+  <button data-tab="tab-safety" onclick="showTab('tab-safety', this)"><span class="ico" aria-hidden="true">@@ICON:safety@@</span>Sicurezza</button>
+  <button data-tab="tab-system" id="dock-system" style="display:none" onclick="showTab('tab-system', this)"><span class="ico" aria-hidden="true">@@ICON:system@@</span>Sistema</button>
+  <button data-tab="tab-users" id="dock-users" style="display:none" onclick="showTab('tab-users', this)"><span class="ico" aria-hidden="true">@@ICON:users@@</span>Utenti</button>
 </nav>
 <div id="toast-stack" class="toast-stack" role="region" aria-label="Notifiche" aria-live="polite"></div>
 <div id="command-palette" class="command-palette" role="dialog" aria-modal="true"
@@ -1418,6 +1456,7 @@ let mapSpeedLimitLoaded = false;
 let currentUpdate = null;
 let addressToken = 0;
 const addressCache = {};
+const zoneCache = {};
 let mapAlertImeis = new Set();
 let openAlertsCache = [];
 let openAlertsFetchedAt = 0;
@@ -1482,23 +1521,35 @@ function toggleToolsMenu(event) {
   const menu = document.getElementById('tools-menu');
   const toggle = document.getElementById('tools-toggle');
   if (!menu || !toggle) return;
-  const open = menu.classList.toggle('open');
-  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (menu.classList.contains('open')) {
+    closeToolsMenu(true);
+    return;
+  }
+  menu.classList.add('open');
+  toggle.setAttribute('aria-expanded', 'true');
+  // Da tastiera il focus va al pannello comandi, mai subito al campo token.
+  // Da mouse o tocco il focus resta dov'era; il token si raggiunge con Tab.
+  if (!event || event.detail === 0) menu.focus();
 }
 
-function closeToolsMenu() {
+function closeToolsMenu(restoreFocus) {
   const menu = document.getElementById('tools-menu');
   const toggle = document.getElementById('tools-toggle');
   if (!menu || !menu.classList.contains('open')) return;
   menu.classList.remove('open');
   if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  // Il focus torna al pulsante solo per Escape o chiusura esplicita dal
+  // pulsante. Un clic esterno lascia il focus sulla destinazione scelta.
+  if (toggle && restoreFocus) toggle.focus();
 }
 
 document.addEventListener('click', function (event) {
   const menu = document.getElementById('tools-menu');
   const toggle = document.getElementById('tools-toggle');
   if (!menu || !menu.classList.contains('open')) return;
-  if (menu.contains(event.target) || (toggle && toggle.contains(event.target))) return;
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+  if (menu.contains(event.target) || path.indexOf(menu) !== -1 ||
+      (toggle && (toggle.contains(event.target) || path.indexOf(toggle) !== -1))) return;
   closeToolsMenu();
 });
 
@@ -1528,7 +1579,8 @@ document.addEventListener('keydown', function (event) {
     }
     const menu = document.getElementById('tools-menu');
     if (menu && menu.classList.contains('open')) {
-      closeToolsMenu();
+      event.preventDefault();
+      closeToolsMenu(true);
       return;
     }
     const sidebar = document.getElementById('sidebar');
@@ -1571,17 +1623,29 @@ try {
 } catch (error) {}
 let audioContext = null;
 let announcedAlertId = null;
+const AUDIO_ICON_ON = '@@ICON:bell@@';
+const AUDIO_ICON_OFF = '@@ICON:bell-off@@';
 
 function updateAudioToggle() {
   const button = document.getElementById('audio-toggle');
   if (!button) return;
-  // L'etichetta resta in uno span: sugli schermi stretti il CSS la nasconde
-  // e lascia solo l'icona, senza perdere lo stato per gli screen reader.
-  button.textContent = (audioAlertsEnabled ? '🔔' : '🔇') + ' ';
-  const label = document.createElement('span');
-  label.className = 'audio-label';
-  label.textContent = audioAlertsEnabled ? 'Audio' : 'Audio spento';
-  button.appendChild(label);
+  // Icona outline e etichetta restano in span e si aggiornano sul posto:
+  // il menu non perde il nodo cliccato e resta aperto dopo il cambio stato.
+  let iconHost = button.querySelector('.audio-icon');
+  if (!iconHost) {
+    iconHost = document.createElement('span');
+    iconHost.className = 'ico audio-icon';
+    iconHost.setAttribute('aria-hidden', 'true');
+    button.insertBefore(iconHost, button.firstChild);
+  }
+  iconHost.innerHTML = audioAlertsEnabled ? AUDIO_ICON_ON : AUDIO_ICON_OFF;
+  let label = button.querySelector('.audio-label');
+  if (!label) {
+    label = document.createElement('span');
+    label.className = 'audio-label';
+    button.appendChild(label);
+  }
+  label.textContent = audioAlertsEnabled ? 'Audio attivo' : 'Audio spento';
   button.setAttribute('aria-pressed', audioAlertsEnabled ? 'true' : 'false');
   button.setAttribute('aria-label', audioAlertsEnabled
     ? 'Disattiva avvisi sonori e vocali'
@@ -1815,6 +1879,13 @@ function showTab(id, button) {
     }
     return false;
   }
+  // Le altre schede riaprono la presentazione classica; solo la mappa resta
+  // nella vista spaziale finche' l'operatore non sceglie Vista classica.
+  if (id !== 'tab-map' && document.body.classList.contains('spatial-mode')) {
+    document.body.classList.remove('spatial-mode');
+    document.body.classList.remove('spatial-no-soc');
+    syncSpatialUi();
+  }
   document.querySelectorAll('.tab').forEach(function (tab) { tab.classList.remove('active'); });
   document.querySelectorAll('.dock button, .side-nav button').forEach(function (item) { item.classList.remove('active'); });
   target.classList.add('active');
@@ -1887,7 +1958,7 @@ function renderSideResults(term) {
   matches.forEach(function (device) {
     const button = el('button', { type: 'button' }, [
       el('span', { text: vehicleLabel(device) }),
-      el('small', { text: device.imei + (device.connected ? ' \\u00b7 online' : ' \\u00b7 offline') })
+      el('small', { text: maskImei(device.imei) + (device.connected ? ' \\u00b7 online' : ' \\u00b7 offline') })
     ]);
     button.addEventListener('click', function () { sideSearchPick(device.imei); });
     box.appendChild(button);
@@ -2058,6 +2129,12 @@ function vehicleLabel(device) {
   return device.plate || device.model || device.imei;
 }
 
+function maskImei(value) {
+  const raw = String(value || '');
+  if (raw.length < 8) return raw;
+  return raw.slice(0, 4) + ' •••• ' + raw.slice(-4);
+}
+
 function activeTabId() {
   const active = document.querySelector('.tab.active');
   return active && active.id ? active.id : 'tab-dashboard';
@@ -2117,9 +2194,11 @@ function setKpiProgress(key, value, total) {
 function renderKpis() {
   clearSkeleton();
   const online = devices.filter(function (d) { return d.connected; }).length;
-  const moving = devices.filter(function (d) { return (d.speed || 0) > 1; }).length;
+  // Solo un tracker connesso ha una velocita' e un'accensione attuali:
+  // l'ultimo record di un mezzo offline non conta come movimento o motore acceso.
+  const moving = devices.filter(function (d) { return d.connected && (d.speed || 0) > 1; }).length;
   const pending = devices.filter(function (d) { return d.status !== 'active'; }).length;
-  const engines = devices.filter(function (d) { return Number(d.ignition) > 0; }).length;
+  const engines = devices.filter(function (d) { return d.connected && Number(d.ignition) > 0; }).length;
   const blocks = devices.filter(function (d) { return d.engine_blocked; }).length;
   const total = devices.length;
   document.getElementById('kpi-fleet').textContent = total;
@@ -2265,7 +2344,7 @@ function renderFleet(tbody, compact) {
       el('td', {}, [el('code', { text: device.imei })]),
       el('td', {}, [statusBadge(device)]),
       el('td', {}, [linkBadge(device)]),
-      el('td', { text: device.speed === null || device.speed === undefined ? '\\u2014' : fmt(device.speed, 0) + ' km/h' })
+      el('td', { text: !device.connected || device.speed === null || device.speed === undefined ? '\\u2014' : fmt(device.speed, 0) + ' km/h' })
     ];
     if (compact) {
       const fuel = device.can_fuel_liters === null || device.can_fuel_liters === undefined ? null : fmt(device.can_fuel_liters) + ' L';
@@ -2275,7 +2354,7 @@ function renderFleet(tbody, compact) {
       cells.push(el('td', { text: device.can_rpm === null || device.can_rpm === undefined ? '\\u2014' : fmt(device.can_rpm, 0) }));
       cells.push(el('td', { text: device.odometer_m === null || device.odometer_m === undefined ? '\\u2014' : fmt(device.odometer_m / 1000) + ' km' }));
     } else {
-      cells.push(el('td', { text: device.ignition === null || device.ignition === undefined ? '\\u2014' : (device.ignition ? 'acceso' : 'spento') }));
+      cells.push(el('td', { text: !device.connected || device.ignition === null || device.ignition === undefined ? '\\u2014' : (device.ignition ? 'acceso' : 'spento') }));
       cells.push(el('td', { text: device.odometer_m === null || device.odometer_m === undefined ? '\\u2014' : fmt(device.odometer_m / 1000) + ' km' }));
     }
     cells.push(el('td', {}, [actionButtons(device, compact)]));
@@ -2465,8 +2544,12 @@ function updateEmergencyHud(alerts) {
   const device = devices.find(function (item) { return item.imei === critical.imei; });
   document.getElementById('eh-vehicle').textContent =
     device ? vehicleLabel(device) : (critical.plate || critical.imei || 'Mezzo');
+  const criticalLabel = alertKindLabel(critical.kind);
+  const criticalDetail = critical.detail || 'nessun dettaglio';
+  const criticalText = criticalDetail.toLowerCase().indexOf(criticalLabel.toLowerCase()) === 0
+    ? criticalDetail : criticalLabel + ' · ' + criticalDetail;
   document.getElementById('eh-detail').textContent =
-    (critical.kind || 'ALLARME') + ' · ' + (critical.detail || 'nessun dettaglio') +
+    criticalText +
     (critical.created_at ? ' · ' + String(critical.created_at).replace('T', ' ').slice(0, 16) : '');
   const street = document.getElementById('eh-street');
   if (street) {
@@ -2515,7 +2598,7 @@ function emergencyTrack() {
 function mapPopup(device) {
   const lat = device.latitude;
   const lon = device.longitude;
-  const head = '<b>' + vehicleLabel(device) + '</b><br>IMEI: ' + device.imei;
+  const head = '<b>' + vehicleLabel(device) + '</b><br>IMEI: ' + maskImei(device.imei);
   if (!hasCoordinates(lat, lon)) {
     return head + '<br><span class="muted">Posizione non disponibile (privacy)</span>';
   }
@@ -2550,7 +2633,7 @@ function markerHtml(device, status) {
 function markerIcon(device, status) {
   return L.divIcon({
     className: 'gps-marker-host', html: markerHtml(device, status),
-    iconSize: [38, 38], iconAnchor: [19, 19], popupAnchor: [0, -18]
+    iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22]
   });
 }
 
@@ -2564,6 +2647,28 @@ function updateMarkerSelection() {
     const shell = node.querySelector('.gps-marker');
     if (shell) shell.classList.toggle('selected', selected);
     marker._selected = selected;
+  });
+}
+
+function syncMarkerAccessibility() {
+  Object.keys(markers).forEach(function (imei) {
+    const marker = markers[imei];
+    const node = marker.getElement();
+    if (!node) return;
+    const device = devices.find(function (item) { return item.imei === imei; });
+    node.dataset.imei = imei;
+    node.setAttribute('role', 'button');
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('aria-label', 'Seleziona ' + (device ? vehicleLabel(device) : imei));
+    if (node._dhMarkerKey) return;
+    node._dhMarkerKey = true;
+    node.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopPropagation();
+      const current = node.dataset.imei;
+      if (current) selectVehicle(current);
+    });
   });
 }
 
@@ -2594,8 +2699,8 @@ function renderMapMarkers() {
     const popupHtml = mapPopup(device);
     if (!marker) {
       marker = L.marker(point, {
-        icon: markerIcon(device, status), riseOnHover: true,
-        title: vehicleLabel(device)
+        icon: markerIcon(device, status), riseOnHover: true, keyboard: true,
+        title: vehicleLabel(device), alt: vehicleLabel(device)
       }).addTo(map).bindPopup(popupHtml);
       marker._statusKey = status.key;
       marker._popupHtml = popupHtml;
@@ -2635,6 +2740,7 @@ function renderMapMarkers() {
     }
   });
   updateMarkerSelection();
+  syncMarkerAccessibility();
   if (followImei) {
     const followed = devices.find(function (d) { return d.imei === followImei; });
     if (followed && followed.latitude !== null && followed.latitude !== undefined) {
@@ -2669,17 +2775,41 @@ function toggleFollow() {
   toast(followImei ? 'Mappa agganciata al veicolo' : 'Segui disattivato', followImei ? 'okv' : '');
 }
 
+function shortZoneFromAddress(data) {
+  const a = (data && data.address) || {};
+  const town = a.city || a.town || a.village || a.municipality || '';
+  const area = a.suburb || a.neighbourhood || a.quarter || a.hamlet || '';
+  const region = a.state || a.region || '';
+  let zone = '';
+  if (area && town && area.toLowerCase() !== town.toLowerCase()) zone = area + ' · ' + town;
+  else zone = town || area;
+  if (region && zone.toLowerCase().indexOf(region.toLowerCase()) < 0) {
+    zone = zone ? zone + ' · ' + region : region;
+  }
+  if (!zone && data && data.display_name) {
+    zone = data.display_name.split(',').slice(0, 2).join(',').trim();
+  }
+  return zone;
+}
+
 function loadVehicleAddress(device) {
   const box = document.getElementById('vd-address');
+  const zoneBox = document.getElementById('vd-zone');
   if (!box) return;
   if (device.latitude === null || device.latitude === undefined) {
     box.textContent = 'Posizione non disponibile';
+    if (zoneBox) zoneBox.textContent = 'Posizione non disponibile';
     return;
   }
   const fallback = Number(device.latitude).toFixed(5) + ', ' + Number(device.longitude).toFixed(5);
   box.textContent = fallback;
+  if (zoneBox) zoneBox.textContent = fallback;
   const key = Number(device.latitude).toFixed(4) + ',' + Number(device.longitude).toFixed(4);
-  if (addressCache[key]) { box.textContent = addressCache[key]; return; }
+  if (addressCache[key]) {
+    box.textContent = addressCache[key];
+    if (zoneBox) zoneBox.textContent = zoneCache[key] || fallback;
+    return;
+  }
   const token = ++addressToken;
   fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=it' +
         '&lat=' + encodeURIComponent(device.latitude) + '&lon=' + encodeURIComponent(device.longitude),
@@ -2689,7 +2819,9 @@ function loadVehicleAddress(device) {
       if (token !== addressToken || selectedImei !== device.imei) return;
       if (data && data.display_name) {
         addressCache[key] = data.display_name;
+        zoneCache[key] = shortZoneFromAddress(data);
         box.textContent = data.display_name;
+        if (zoneBox) zoneBox.textContent = zoneCache[key] || fallback;
       }
     })
     .catch(function () { /* resta il fallback con le coordinate */ });
@@ -2767,12 +2899,13 @@ function renderVehicleCard() {
   if (!device) return;
   const status = deviceStatus(device);
   document.getElementById('vd-plate').textContent = vehicleLabel(device);
-  document.getElementById('vd-model').textContent = (device.model || 'Tracker') + ' · ' + device.imei +
+  document.getElementById('vd-model').textContent = (device.model || 'Tracker') + ' · IMEI ' + maskImei(device.imei) +
     (device.privacy_mode ? ' · privacy attiva' : '');
   const pill = document.getElementById('vd-status');
   pill.textContent = status.label;
   pill.className = 'status-pill ' + status.key;
-  document.getElementById('vd-speed').textContent = Math.round(device.speed || 0) + ' km/h';
+  document.getElementById('vd-speed').textContent = device.connected
+    ? Math.round(device.speed || 0) + ' km/h' : '—';
   const engineButton = document.getElementById('vd-engine');
   if (engineButton) {
     engineButton.textContent = device.engine_blocked ? 'Sblocca motore' : 'Blocca motore';
@@ -2918,8 +3051,8 @@ function renderMapTelemetry() {
   const state = deviceStatus(device);
   plate.textContent = vehicleLabel(device);
   status.textContent = state.label + ' · ' + (device.model || 'Tracker');
-  const speed = Math.round(Number(device.speed) || 0);
-  speedValue.textContent = speed;
+  const speed = device.connected ? Math.round(Number(device.speed) || 0) : 0;
+  speedValue.textContent = device.connected ? speed : '—';
   if (limit) limit.textContent = 'Soglia ' + mapSpeedLimit;
   speedBox.classList.toggle('over', mapSpeedLimitEnabled && speed > mapSpeedLimit);
   if (arrow) arrow.style.transform = 'rotate(' + (Number(device.angle) || 0) + 'deg)';
@@ -2938,17 +3071,123 @@ async function loadMapSpeedLimit() {
   renderMapTelemetry();
 }
 
-function renderDeviceSidebar() {
-  const list = document.getElementById('device-list');
-  if (!list) return;
-  const query = (document.getElementById('map-search').value || '')
-    .toLowerCase().trim();
-  const filtered = devices.filter(function (device) {
+function mapSearchQuery() {
+  const input = document.getElementById('map-search');
+  return ((input && input.value) || '').toLowerCase().trim();
+}
+
+function mapSearchMatches() {
+  const query = mapSearchQuery();
+  return devices.filter(function (device) {
     if (playback.active && device.imei !== playback.imei) return false;
     if (!matchesMapFilter(device)) return false;
     return !query || [device.plate, device.model, device.imei, device.driver_name]
       .join(' ').toLowerCase().indexOf(query) !== -1;
   });
+}
+
+let mapSearchIndex = 0;
+
+function closeMapSearchResults() {
+  const box = document.getElementById('map-search-results');
+  const input = document.getElementById('map-search');
+  if (box) { box.hidden = true; box.textContent = ''; }
+  if (input) {
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  }
+  mapSearchIndex = 0;
+}
+
+function renderMapSearchResults() {
+  const box = document.getElementById('map-search-results');
+  const input = document.getElementById('map-search');
+  if (!box || !input) return;
+  const spatial = typeof spatialModeActive === 'function' && spatialModeActive();
+  if (!spatial || !mapSearchQuery()) {
+    closeMapSearchResults();
+    return;
+  }
+  const matches = mapSearchMatches().slice(0, 8);
+  if (mapSearchIndex >= matches.length) mapSearchIndex = 0;
+  box.textContent = '';
+  if (!matches.length) {
+    box.appendChild(el('div', { class: 'map-search-empty', text: 'Nessun mezzo trovato.' }));
+  } else {
+    matches.forEach(function (device, index) {
+      const status = deviceStatus(device);
+      const active = index === mapSearchIndex;
+      const option = el('button', {
+        type: 'button',
+        class: 'map-search-option' + (active ? ' active' : ''),
+        id: 'map-search-option-' + index,
+        onclick: function () { mapSearchPick(device.imei); }
+      }, [
+        el('strong', { text: vehicleLabel(device) }),
+        el('small', { text: maskImei(device.imei) + ' · ' + status.label })
+      ]);
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', active ? 'true' : 'false');
+      box.appendChild(option);
+    });
+  }
+  box.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-activedescendant', matches.length ? 'map-search-option-' + mapSearchIndex : '');
+}
+
+function onMapSearchInput() {
+  mapSearchIndex = 0;
+  renderDeviceSidebar();
+  renderMapSearchResults();
+}
+
+function mapSearchPick(imei) {
+  const input = document.getElementById('map-search');
+  if (input) input.value = '';
+  closeMapSearchResults();
+  selectVehicle(imei);
+  renderDeviceSidebar();
+  if (input) input.focus();
+}
+
+function mapSearchKey(event) {
+  if (event.key === 'Escape') {
+    const box = document.getElementById('map-search-results');
+    if (box && !box.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMapSearchResults();
+    }
+    return;
+  }
+  const spatial = typeof spatialModeActive === 'function' && spatialModeActive();
+  if (!spatial) {
+    if (event.key !== 'Enter') return;
+    const first = document.querySelector('#device-list .device-item');
+    if (first) { event.preventDefault(); first.click(); }
+    return;
+  }
+  const matches = mapSearchMatches().slice(0, 8);
+  if (!matches.length) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    mapSearchIndex = (mapSearchIndex + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+    renderMapSearchResults();
+    const option = document.getElementById('map-search-option-' + mapSearchIndex);
+    if (option && option.scrollIntoView) option.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    mapSearchPick(matches[Math.max(0, Math.min(mapSearchIndex, matches.length - 1))].imei);
+  }
+}
+
+function renderDeviceSidebar() {
+  const list = document.getElementById('device-list');
+  if (!list) return;
+  const filtered = mapSearchMatches();
   list.innerHTML = '';
   filtered.forEach(function (device) {
     const status = deviceStatus(device);
@@ -2960,7 +3199,7 @@ function renderDeviceSidebar() {
         title: status.label + ' · ultimo ping ' + devicePing(device) }),
       el('span', { class: 'device-main' }, [
         el('strong', { text: vehicleLabel(device) }),
-        el('small', { text: device.imei })
+        el('small', { text: maskImei(device.imei) })
       ]),
       el('span', { class: 'status-text ' + status.key, text: status.label })
     ]);
@@ -3001,7 +3240,10 @@ function renderAlertSummary(alerts) {
   }
   const sideSoc = document.getElementById('side-soc-count');
   if (sideSoc) sideSoc.textContent = open;
+  const dashSocCount = document.getElementById('dash-soc-count');
+  if (dashSocCount) dashSocCount.textContent = open;
   updateEmergencyHud(list);
+  if (typeof renderSpatialSoc === 'function') renderSpatialSoc();
 }
 
 function cacheOpenAlerts(alerts) {
@@ -4078,12 +4320,6 @@ async function checkAuth() {
       statusRole.textContent = user.role === 'admin' ? 'Admin'
         : (user.role === 'manager' ? 'Manager' : 'Vista');
     }
-    const sideAvatar = document.getElementById('side-avatar');
-    if (sideAvatar) {
-      const initials = displayName.split(/\\s+/).filter(Boolean).slice(0, 2)
-        .map(function (word) { return word.charAt(0); }).join('').toUpperCase();
-      sideAvatar.textContent = initials || 'CM';
-    }
     who.textContent = (user.full_name || user.username) +
       (user.tenant_name ? ' \\u00b7 ' + user.tenant_name : '') +
       (payload.auth === 'open' ? ' \\u00b7 primo avvio senza login' : '');
@@ -4099,10 +4335,10 @@ async function logout() {
 }
 
 const ALERT_KIND_LABELS = {
-  SOS: 'SOS',
-  JAMMING: 'Jamming GPS/GSM',
+  SOS: 'Pulsante SOS',
+  JAMMING: 'Disturbo GPS/GSM',
   UNPLUG: 'Taglio alimentazione',
-  THEFT: 'Furto (movimento a motore spento)',
+  THEFT: 'Movimento a motore spento',
   FUEL_THEFT: 'Calo carburante',
   SPEED: 'Velocità',
   GEOFENCE_ENTER: 'Ingresso zona',
@@ -4116,7 +4352,8 @@ const ALERT_KIND_LABELS = {
 };
 
 function alertKindLabel(kind) {
-  return ALERT_KIND_LABELS[kind] || kind;
+  const code = String(kind || '');
+  return ALERT_KIND_LABELS[code] || 'Allarme';
 }
 
 const ALERT_POSITION_KINDS = [
@@ -4154,7 +4391,11 @@ const SOC_FILTERS = {
   hours: function (alert) { return alert.kind === 'IGNITION_OUT_OF_HOURS'; }
 };
 
-const SOC_SEVERITY_CLASS = { CRITICAL: 'bad', HIGH: 'warn', MEDIUM: 'warn', LOW: 'off' };
+const SOC_SEVERITY_CLASS = { CRITICAL: 'bad', HIGH: 'warn', MEDIUM: 'warn', LOW: 'off', INFO: 'off' };
+// Le etichette visibili sono in italiano; i valori API restano invariati.
+const SOC_SEVERITY_LABELS = {
+  CRITICAL: 'Critica', HIGH: 'Alta', MEDIUM: 'Media', LOW: 'Bassa', INFO: 'Informativa'
+};
 
 let socAlerts = [];
 let socFilter = 'all';
@@ -4164,10 +4405,15 @@ function socIsCritical(alert) {
   return SOC_CRITICAL_KINDS.indexOf(String(alert.kind || '')) !== -1;
 }
 
+function socSeverityLabel(alert) {
+  const severity = String(alert.severity || '').toUpperCase() || 'INFO';
+  return SOC_SEVERITY_LABELS[severity] || 'Non classificata';
+}
+
 function socSeverityBadge(alert) {
   const severity = String(alert.severity || '').toUpperCase() || 'INFO';
   return el('span', { class: 'badge ' + (SOC_SEVERITY_CLASS[severity] || 'off'),
-                      text: severity });
+                      text: socSeverityLabel(alert) });
 }
 
 function setSocFilter(key) {
@@ -4226,6 +4472,7 @@ function renderSocAlerts() {
         : (openOnly ? 'Nessun allarme aperto.' : 'Nessun allarme.');
     }
   }
+  renderSpatialSoc();
 }
 
 async function loadAlerts() {
@@ -4234,12 +4481,13 @@ async function loadAlerts() {
     const response = await api('/alerts?open_only=' + openOnly + '&limit=100');
     const payload = await response.json();
     socAlerts = payload.alerts || [];
+    const openAlertsCount = socAlerts.filter(function (alert) {
+      return !alert.acknowledged_at;
+    }).length;
     const sideSoc = document.getElementById('side-soc-count');
-    if (sideSoc) {
-      sideSoc.textContent = socAlerts.filter(function (alert) {
-        return !alert.acknowledged_at;
-      }).length;
-    }
+    if (sideSoc) sideSoc.textContent = openAlertsCount;
+    const dashSocCount = document.getElementById('dash-soc-count');
+    if (dashSocCount) dashSocCount.textContent = openAlertsCount;
     renderSocAlerts();
   } catch (error) {
     log('allarmi: ' + error.message, 'err');
@@ -4990,6 +5238,17 @@ async function rotateKey() {
 }
 
 const DEFAULT_DOC_TITLE = document.title;
+const PLATFORM_BRAND = __PLATFORM_BRAND_JS__;
+
+// Se il nome azienda/tenant coincide col marchio di piattaforma, il chip
+// prodotto non si ripete accanto all'h1. Il nome del tenant non cambia.
+function syncBrandChip() {
+  const title = document.getElementById('brand-title');
+  const chip = document.querySelector('.topbar .brand-product');
+  if (!title || !chip) return;
+  const same = title.textContent.trim().toLowerCase() === PLATFORM_BRAND.trim().toLowerCase();
+  chip.hidden = same;
+}
 
 // Nome e logo del Branding valgono anche per l'intestazione, non solo per il
 // PDF: la topbar e il titolo della scheda si aggiornano appena arrivano i dati.
@@ -4997,7 +5256,8 @@ function applyBrandingHeader(data) {
   const name = data && data.display_name ? String(data.display_name).trim() : '';
   const title = document.getElementById('brand-title');
   if (title && name) title.textContent = name;
-  document.title = name ? name + ' - Fleet VisionOS' : DEFAULT_DOC_TITLE;
+  syncBrandChip();
+  document.title = name ? name + ' - ' + PLATFORM_BRAND : DEFAULT_DOC_TITLE;
   const logo = document.getElementById('brand-logo-top');
   if (!logo) return;
   const mark = logo.parentElement;
@@ -5933,7 +6193,7 @@ async function renderVerticalDashboard(openAlerts) {
   if (!panel || !solutionConfig || typeof devices === 'undefined') return;
   const total = devices.length;
   const online = devices.filter(function (device) { return device.connected; }).length;
-  const moving = devices.filter(function (device) { return (device.speed || 0) > 1; }).length;
+  const moving = devices.filter(function (device) { return device.connected && (device.speed || 0) > 1; }).length;
   const km = devices.reduce(function (sum, device) {
     return sum + (device.odometer_m ? device.odometer_m / 1000 : 0);
   }, 0);
@@ -6055,7 +6315,7 @@ async function renderHeavyPanel(openAlerts) {
         ? device.trailer_plate + (device.trailer_type ? ' · ' + device.trailer_type : '')
         : '—',
       device.connected ? 'Online' : 'Offline',
-      Math.round(device.speed || 0) + ' km/h',
+      device.connected ? Math.round(device.speed || 0) + ' km/h' : '—',
       Math.round((device.odometer_m || 0) / 1000).toLocaleString('it-IT') + ' km',
       counts[String(device.imei)] || 0].forEach(function (value) {
       const cell = document.createElement('td');
@@ -6350,7 +6610,7 @@ function updateFleetStatusDot() {
   const labelNode = document.getElementById('fleet-status-text');
   if (labelNode) {
     labelNode.textContent = !total ? 'In attesa'
-      : (online === total ? 'Online' : (online > 0 ? 'Parziale' : 'Offline'));
+      : (online === total ? 'Online' : (online > 0 ? online + '/' + total + ' online' : 'Offline'));
   }
   const parts = [label];
   if (connectivity) parts.push(connectivity);
@@ -6423,9 +6683,12 @@ function applyModuleVisibility(payload) {
     form.style.display = (payload.tenant && payload.role !== 'manager') ? '' : 'none';
   }
   const active = document.querySelector('.tab.active');
+  const dashSocShortcut = document.getElementById('dash-soc-shortcut');
+  if (dashSocShortcut) dashSocShortcut.hidden = tabIsHidden('tab-soc');
   if (active && tabIsHidden(active.id)) {
     showTab('tab-dashboard', document.querySelector('.dock [data-tab="tab-dashboard"]'));
   }
+  syncSpatialUi();
 }
 
 function openMissionsTab() {
@@ -7553,6 +7816,7 @@ window.addEventListener('load', function () {
   checkAuth().then(function () {
     loadSolution();
     loadMyModules();
+    syncBrandChip();
     loadBrandingHeader();
     refresh();
     restoreUserPreferences();
@@ -7567,12 +7831,16 @@ window.addEventListener('load', function () {
   window.addEventListener('offline', updateOfflineBanner);
   setInterval(flushQueue, 20000);
 });
+__SPATIAL_JS__
 </script>
 </body>
 </html>
 """
 
-PAGE = PAGE.replace("</head>", "<style>" + DASHBOARD_CSS + "</style></head>")
+PAGE = PAGE.replace("@@ICON:moon-theme@@", icon("moon", "theme-icon"))
+for _icon_name, _icon_svg in ICONS.items():
+    PAGE = PAGE.replace(f"@@ICON:{_icon_name}@@", _icon_svg)
+PAGE = PAGE.replace("</head>", "<style>" + DASHBOARD_CSS + SPATIAL_CSS + QUALITY_CSS + "</style></head>")
 PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
 PAGE = with_glass_filter(PAGE)
 
@@ -7620,8 +7888,11 @@ def render_dashboard(
     bg_url: str = "",
     hidden_tabs: set[str] | None = None,
 ) -> str:
+    brand = brand_name(settings.public_site)
     page = (
         PAGE.replace("__COMPANY__", html.escape(settings.company))
+        .replace("__PLATFORM_BRAND__", html.escape(brand))
+        .replace("__PLATFORM_BRAND_JS__", json.dumps(brand, ensure_ascii=False))
         .replace(
             "__GOOGLE_MAPS_KEY__",
             json.dumps(settings.google_maps_key).replace("<", "\\u003c"),
@@ -7635,6 +7906,10 @@ def render_dashboard(
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))
         .replace("__PENDING_TABS__", _pending_tabs())
+        .replace("__SPATIAL_BAR__", SPATIAL_BAR)
+        .replace("__SPATIAL_RAIL__", SPATIAL_RAIL)
+        .replace("__SPATIAL_SOC__", SPATIAL_SOC)
+        .replace("__SPATIAL_JS__", SPATIAL_JS)
     )
     page = _hide_tabs(page, hidden_tabs)
     return with_custom_bg(page, bg_url)

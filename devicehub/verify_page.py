@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 
 from .config import Settings
+from .public_site import brand_name
 from .theme import GLASS_UPLOAD_JS, VERIFY_CSS, with_custom_bg, with_glass_filter
 
 PAGE = """<!DOCTYPE html>
@@ -18,36 +19,40 @@ PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__COMPANY__ &middot; Verifica snapshot</title>
+<title>__COMPANY__ &middot; Verifica un report</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <header>
   <div>
-    <h1>__COMPANY__ &middot; Verifica di uno snapshot</h1>
-    <div class="sub">il file resta nel browser: nessun caricamento sul server</div>
+    <h1>__COMPANY__ &middot; Verifica un report</h1>
+    <div class="sub">Carica il file del report: il controllo avviene nel browser e il file non viene inviato al server.</div>
   </div>
-  <div class="sub"><a href="/">Dashboard</a> &middot; <a href="/login">Accesso</a></div>
+  <div class="sub"><a href="/">Pagina iniziale</a> &middot; <a href="/login">Accedi</a></div>
 </header>
 
 <main>
   <section class="panel">
-    <h2>1. File esportato</h2>
-    <label for="file">Snapshot (JSON)</label>
+    <h2>1. File del report</h2>
+    <label for="file">File del report (JSON)</label>
     <input id="file" type="file" accept=".json,application/json"
-           aria-label="Snapshot (JSON) da verificare">
-    <div class="drop" id="drop">Trascina qui il file esportato, oppure scegli il file sopra.</div>
-    <label for="trusted">Chiave pubblica del fornitore (PEM, consigliata)</label>
+           aria-label="File del report (JSON) da verificare">
+    <div class="drop" id="drop">Trascina qui il file del report, oppure scegli il file sopra.</div>
+    <label for="trusted">Chiave pubblica del fornitore (file PEM, consigliata)</label>
     <input id="trusted" type="file" accept=".pem,.txt,text/plain"
            aria-label="Chiave pubblica del fornitore (PEM)">
     <div class="sub" id="key-note" style="margin-top:8px">
-      Senza chiave esterna la firma dimostra solo che il file non e cambiato:
-      per dimostrare anche chi lo ha firmato serve la chiave pubblica ricevuta
-      dal fornitore.
+      La chiave pubblica serve a controllare chi ha firmato il report. Senza
+      chiave esterna la verifica controlla solo che il file non sia cambiato
+      dopo la firma.
     </div>
   </section>
 
   <section class="panel">
-    <h2>2. Esito</h2>
+    <h2>2. Esito della verifica</h2>
     <table>
       <tbody>
         <tr><th>Documento</th><td id="doc-line" class="sub">nessun file</td></tr>
@@ -61,20 +66,26 @@ PAGE = """<!DOCTYPE html>
     </table>
     <div id="error"></div>
     <div class="note sub" id="meaning">
-      La verifica prova che il contenuto non e cambiato dopo la chiusura del
-      mese. Non certifica la correttezza dei dati ricevuti dai GPS: quello
-      dipende dal dispositivo e dalla configurazione.
+      Se l’esito è VERIFICATO, il contenuto del report è integro e la firma
+      corrisponde alla chiave pubblica. Questo controllo non certifica la
+      correttezza dei dati ricevuti dai GPS: quella dipende dal dispositivo e
+      dalla sua configurazione.
     </div>
   </section>
 
   <section class="panel">
-    <h2>Da dove arriva il file</h2>
-    <ul class="sub">
-      <li>Dalla dashboard: scheda ESG, snapshot del mese, pulsante Report.</li>
-      <li>Oppure via API: <code>GET /esg/snapshots/{id}/export</code>.</li>
-      <li>Lo stesso controllo si puo fare senza browser con
+    <h2>Come funziona</h2>
+    <ol class="sub">
+      <li>Scarica il report dalla dashboard: apri la scheda «Report ESG»,
+          scegli lo snapshot del mese e seleziona Report (oppure
+          <code>GET /esg/snapshots/{id}/export</code>).</li>
+      <li>Carica qui il file JSON. Se hai ricevuto la chiave pubblica del
+          fornitore, caricala nel secondo campo: il controllo è più completo.</li>
+      <li>Leggi l’esito: VERIFICATO se contenuto e firma corrispondono,
+          NON VERIFICATO se il file è stato modificato o non è valido.</li>
+      <li>Lo stesso controllo si può fare senza browser con
           <code>scripts/verify_snapshot.py</code>.</li>
-    </ul>
+    </ol>
   </section>
 </main>
 
@@ -137,7 +148,7 @@ async function verifySnapshot(document, trustedPem) {
     snapshot: (document && document.snapshot) || {}
   };
   if (!document || document.format !== FORMAT) {
-    result.error = 'Il file non e un export di snapshot DeviceHub.';
+    result.error = 'Il file non e un export di snapshot valido della piattaforma.';
     return result;
   }
   const snapshot = result.snapshot;
@@ -312,5 +323,7 @@ PAGE = with_glass_filter(PAGE)
 
 
 def render_verify_page(settings: Settings, bg_url: str = "") -> str:
-    page = PAGE.replace("__COMPANY__", html.escape(settings.company))
+    page = PAGE.replace(
+        "__COMPANY__", html.escape(brand_name(settings.public_site))
+    )
     return with_custom_bg(page, bg_url)

@@ -11,25 +11,31 @@ from __future__ import annotations
 import html
 
 from .config import Settings
+from .icons import icon
+from .public_site import brand_name
+from .quality import QUALITY_LOGIN_CSS
 from .theme import BASE_CSS, LOGIN_CSS, THEME_JS, with_custom_bg, with_glass_filter
-from .version import __version__, build_commit, short_commit
 
 PAGE = """<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DeviceHub - Controllo flotta</title>
+<title>@@BRAND@@ - Controllo flotta</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
 <header>
   <div>
-    <h1>DeviceHub &middot; Controllo flotta</h1>
+    <h1>@@BRAND@@ &middot; Controllo flotta</h1>
     <div class="sub">ingestione TCP __TCP_PORT__ &middot; API __API_PORT__ &middot; __DOUTS__ uscite digitali</div>
   </div>
   <div class="row">
-    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">__THEME_ICON__</button>
     <span class="sub">token API</span>
     <input id="token" type="password" placeholder="X-Api-Key" style="width:210px">
     <button onclick="saveToken()">Salva</button>
@@ -183,8 +189,8 @@ function renderDevices(data) {
       el('td', {}, [el('span', { class: 'badge ' + (device.connected ? 'active' : 'offline'),
                             text: device.connected ? 'online' : 'offline' })]),
       el('td', {}, [position]),
-      el('td', { text: device.speed === null || device.speed === undefined ? '\\u2014' : fmt(device.speed, 1) + ' km/h' }),
-      el('td', { text: device.ignition === null || device.ignition === undefined ? '\\u2014' : (device.ignition ? 'acceso' : 'spento') }),
+      el('td', { text: !device.connected || device.speed === null || device.speed === undefined ? '\\u2014' : fmt(device.speed, 1) + ' km/h' }),
+      el('td', { text: !device.connected || device.ignition === null || device.ignition === undefined ? '\\u2014' : (device.ignition ? 'acceso' : 'spento') }),
       el('td', { class: 'muted', text: device.last_seen ? String(device.last_seen).replace('T', ' ') : '\\u2014' }),
       el('td', {}, [actions])
     ]));
@@ -303,6 +309,7 @@ def render_control_page(settings: Settings, bg_url: str = "") -> str:
         .replace("__PUBLIC_HOST__", html.escape(settings.public_host))
         .replace("__PUBLIC_PORT__", str(settings.public_port))
         .replace("__APN__", html.escape(settings.apn))
+        .replace("@@BRAND@@", html.escape(brand_name(settings.public_site)))
     )
     return with_custom_bg(page, bg_url)
 
@@ -313,79 +320,69 @@ LOGIN_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__COMPANY__ &middot; Accesso</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <script>try{if(localStorage.getItem('dh_theme')==='dark')document.body.classList.add('dark');}catch(e){}</script>
 <div class="login-ambient" aria-hidden="true">
   <svg class="login-scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" focusable="false">
     <defs>
-      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#0B4F8A"/>
-        <stop offset=".28" stop-color="#4FA9D8"/>
-        <stop offset=".52" stop-color="#FFD08A"/>
-        <stop offset=".7" stop-color="#FF9A62"/>
-        <stop offset="1" stop-color="#B44B68"/>
+      <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#06152E"/>
+        <stop offset=".52" stop-color="#0A1F44"/>
+        <stop offset="1" stop-color="#0D3166"/>
       </linearGradient>
-      <radialGradient id="sunGlow" cx=".5" cy=".5" r=".5">
-        <stop offset="0" stop-color="#FFF8D6" stop-opacity=".98"/>
-        <stop offset=".42" stop-color="#FFD27D" stop-opacity=".72"/>
-        <stop offset="1" stop-color="#FF9A62" stop-opacity="0"/>
+      <radialGradient id="blueGlow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#2E86FF" stop-opacity=".42"/>
+        <stop offset=".55" stop-color="#1B58C7" stop-opacity=".16"/>
+        <stop offset="1" stop-color="#1B58C7" stop-opacity="0"/>
       </radialGradient>
-      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#F7B47A" stop-opacity=".92"/>
-        <stop offset=".38" stop-color="#2D7DA4"/>
-        <stop offset="1" stop-color="#0B2338"/>
+      <radialGradient id="goldGlow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#F5BE2E" stop-opacity=".22"/>
+        <stop offset="1" stop-color="#F5BE2E" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="route" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#38D6B0" stop-opacity="0"/>
+        <stop offset=".3" stop-color="#38D6B0" stop-opacity=".55"/>
+        <stop offset=".72" stop-color="#4DA3FF" stop-opacity=".55"/>
+        <stop offset="1" stop-color="#4DA3FF" stop-opacity="0"/>
       </linearGradient>
-      <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#2B5A74"/>
-        <stop offset="1" stop-color="#102D42"/>
-      </linearGradient>
-      <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#12354A"/>
-        <stop offset="1" stop-color="#071724"/>
-      </linearGradient>
-      <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-        <feGaussianBlur stdDeviation="14"/>
-      </filter>
-      <filter id="softSmall" x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="7"/>
+      <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+        <path d="M64 0H0V64" fill="none" stroke="#FFFFFF" stroke-opacity=".055" stroke-width="1"/>
+      </pattern>
+      <filter id="blurGlow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="42"/>
       </filter>
     </defs>
-    <rect width="1600" height="1000" fill="url(#sky)"/>
-    <circle cx="1110" cy="338" r="310" fill="url(#sunGlow)"/>
-    <circle cx="1110" cy="338" r="82" fill="#FFF6D8" opacity=".94" filter="url(#softSmall)"/>
-    <g filter="url(#soft)" opacity=".72">
-      <ellipse cx="330" cy="250" rx="290" ry="42" fill="#FFF3D6" opacity=".42"/>
-      <ellipse cx="720" cy="190" rx="230" ry="34" fill="#FFF3D6" opacity=".26"/>
-      <ellipse cx="1370" cy="410" rx="250" ry="42" fill="#FFD7B5" opacity=".38"/>
-    </g>
-    <path d="M0 620 C210 520 360 560 540 610 C760 670 900 600 1120 625 C1330 648 1470 590 1600 570 L1600 760 L0 760 Z" fill="url(#hillFar)" opacity=".86" filter="url(#softSmall)"/>
-    <rect x="0" y="660" width="1600" height="340" fill="url(#sea)"/>
-    <g opacity=".5" filter="url(#softSmall)">
-      <ellipse cx="1110" cy="735" rx="150" ry="12" fill="#FFE0A6"/>
-      <ellipse cx="1080" cy="790" rx="210" ry="9" fill="#FFD08A" opacity=".64"/>
-      <ellipse cx="1140" cy="840" rx="120" ry="7" fill="#FFF0CF" opacity=".46"/>
-    </g>
-    <path d="M0 760 C250 690 420 735 610 780 C830 832 1030 760 1240 790 C1400 812 1510 780 1600 750 L1600 1000 L0 1000 Z" fill="url(#hillNear)" filter="url(#softSmall)"/>
-    <g filter="url(#softSmall)" opacity=".5">
-      <circle cx="200" cy="600" r="46" fill="#FFE6BC"/>
-      <circle cx="285" cy="530" r="24" fill="#FFE6BC"/>
-      <circle cx="1390" cy="580" r="38" fill="#FFD1A4"/>
-      <circle cx="1460" cy="510" r="18" fill="#FFD1A4"/>
-      <circle cx="980" cy="690" r="30" fill="#FFE6BC" opacity=".6"/>
+    <rect width="1600" height="1000" fill="url(#night)"/>
+    <rect width="1600" height="1000" fill="url(#grid)"/>
+    <circle cx="330" cy="250" r="420" fill="url(#blueGlow)"/>
+    <circle cx="1320" cy="760" r="360" fill="url(#blueGlow)" opacity=".7"/>
+    <circle cx="1280" cy="210" r="260" fill="url(#goldGlow)"/>
+    <path d="M-80 780 C 320 640 560 880 940 700 C 1180 590 1390 690 1680 520" fill="none" stroke="url(#route)" stroke-width="3" stroke-linecap="round" filter="url(#blurGlow)" opacity=".9"/>
+    <path d="M-80 780 C 320 640 560 880 940 700 C 1180 590 1390 690 1680 520" fill="none" stroke="url(#route)" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+    <g fill="#FFFFFF" opacity=".28">
+      <circle cx="290" cy="702" r="4"/>
+      <circle cx="940" cy="700" r="5"/>
+      <circle cx="1280" cy="640" r="4"/>
     </g>
   </svg>
 </div>
-<button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">🌙</button>
+<button type="button" class="theme-fab" id="theme-toggle" onclick="toggleTheme()" title="Tema notturno" aria-label="Cambia tema">__THEME_ICON__</button>
 <form class="card glass-login-orb" id="form">
   <div class="login-orb-inner">
     <div class="login-orb-head">
-      <div class="login-eyebrow">Login<span class="login-build" id="login-build" title="Build __VERSION__ &middot; commit __COMMIT__">v__VERSION__ <span class="login-commit">__SHORT_COMMIT__</span></span></div>
-      <h1>__COMPANY__</h1>
+      <div class="login-eyebrow">Accesso</div>
+      <h1 class="login-logo-title"><img class="login-logo"
+        src="/brand/beewing-logo-piatto-scuro.png" alt="__COMPANY__"
+        width="220" height="124"></h1>
       <div class="sub">Accesso alla piattaforma flotta</div>
     </div>
     <div class="login-field">
-      <label for="username">Utente</label>
+      <label for="username">Nome utente</label>
       <input id="username" type="text" autocomplete="username" required>
     </div>
     <div class="login-field">
@@ -405,7 +402,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
     </div>
     <div class="login-remember">
       <label class="login-switch" for="remember">
-        <input id="remember" type="checkbox" checked>
+        <input id="remember" type="checkbox">
         <span class="login-switch-track" aria-hidden="true"><span class="login-switch-knob"></span></span>
         <span class="login-switch-text">Ricordami</span>
       </label>
@@ -413,7 +410,7 @@ LOGIN_PAGE = """<!DOCTYPE html>
     <button type="submit" class="login-submit">Accedi</button>
     <div id="error" role="alert"></div>
     <div class="login-foot">
-      <a href="/verify">Verifica uno snapshot esportato</a>
+      @@LOGIN_FOOTER_LINKS@@
     </div>
   </div>
 </form>
@@ -479,19 +476,35 @@ loginForm.addEventListener('submit', async function (event) {
 </html>
 """
 
+PAGE = PAGE.replace("__THEME_ICON__", icon("moon", "theme-icon"))
+LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_ICON__", icon("moon", "theme-icon"))
 PAGE = PAGE.replace("</head>", "<style>" + BASE_CSS + "</style></head>")
 PAGE = PAGE.replace("__THEME_JS__", THEME_JS)
-LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + "</style></head>")
+LOGIN_PAGE = LOGIN_PAGE.replace("</head>", "<style>" + LOGIN_CSS + QUALITY_LOGIN_CSS + "</style></head>")
 LOGIN_PAGE = LOGIN_PAGE.replace("__THEME_JS__", THEME_JS)
 PAGE = with_glass_filter(PAGE)
 LOGIN_PAGE = with_glass_filter(LOGIN_PAGE)
 
 
-def render_login(settings: Settings, bg_url: str = "") -> str:
-    page = (
-        LOGIN_PAGE.replace("__COMPANY__", html.escape(settings.company))
-        .replace("__VERSION__", __version__)
-        .replace("__SHORT_COMMIT__", short_commit())
-        .replace("__COMMIT__", build_commit())
+def _login_footer_links(settings: Settings, demo_active: bool) -> str:
+    public = settings.public_site
+    links = [
+        '<a href="/verify">Verifica un report</a>',
+        '<a href="/#demo">'
+        + ("Richiedi una demo" if demo_active and public.demo_ready else "Demo in preparazione")
+        + "</a>",
+    ]
+    if public.support_ready:
+        links.append('<a href="/assistenza">Assistenza</a>')
+    if public.privacy_ready:
+        links.append('<a href="/privacy">Privacy</a>')
+    return ('\n      <span aria-hidden="true"> &middot; </span>\n      ').join(links)
+
+
+def render_login(settings: Settings, bg_url: str = "", demo_active: bool = False) -> str:
+    # La pagina pubblica di accesso non mostra versione, hash o commit.
+    page = LOGIN_PAGE.replace(
+        "__COMPANY__", html.escape(brand_name(settings.public_site))
     )
+    page = page.replace("@@LOGIN_FOOTER_LINKS@@", _login_footer_links(settings, demo_active))
     return with_custom_bg(page, bg_url)
