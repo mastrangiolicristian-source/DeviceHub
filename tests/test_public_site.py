@@ -239,6 +239,14 @@ def test_draft_pages_are_visible_only_in_local_preview_and_not_published(tmp_pat
     assert EMAIL_RE.findall(support.text) == []
     assert EMAIL_RE.findall(privacy.text) == []
     assert "Da configurare" in privacy.text and "Da definire" in privacy.text
+    # Header mobile compatto: icona, nome breve e link su una riga senza a capo.
+    for page in (support.text, privacy.text):
+        assert '<span class="pub-brand-full">' in page
+        assert '<span class="pub-brand-short">' in page
+        assert '<span aria-hidden="true">← </span>Pagina iniziale' in page
+        assert ".pub-header-inner { min-height:52px; flex-wrap:nowrap;" in page
+        assert ".pub-brand-full { display:none; }" in page
+        assert ".pub-brand-short { display:inline; }" in page
 
     # Le bozze non sono collegate da landing e login.
     landing = prod.get("/").text

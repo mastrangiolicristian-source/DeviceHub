@@ -2729,9 +2729,9 @@ LOGIN_CSS = BASE_CSS + """
     margin:6px 0 0; line-height:0;
   }
   .login-logo {
-    display:block; width:170px; max-width:100%; height:auto; margin:0 auto;
-    border-radius:12px; border:1px solid rgba(16,33,58,.18);
-    box-shadow:0 10px 24px -14px rgba(16,33,58,.45);
+    display:block; width:220px; max-width:100%; height:auto; margin:0 auto;
+    border-radius:16px; border:1px solid rgba(255,255,255,.16);
+    box-shadow:0 14px 30px -16px rgba(4,12,26,.55);
   }
   body.dark .login-logo { border-color:rgba(255,255,255,.28); }
   .login-orb-head .sub { font-size:11.5px; margin:6px 0 0; color:var(--muted); }
@@ -3803,29 +3803,29 @@ DASHBOARD_REDESIGN_CSS = """
 
 # Login 1.6.0: scena ambientale luminosa e lente circolare davvero traslucida.
 LOGIN_REDESIGN_CSS = """
-  html { background:#0C1B2C; }
+  html { background:#06152E; }
   body {
     position:relative; isolation:isolate; overflow-x:hidden;
-    background:#0C1B2C !important; color:#FFFFFF;
+    background:#06152E !important; color:#FFFFFF;
   }
   .login-ambient {
     position:fixed; inset:0; z-index:-2; overflow:hidden; pointer-events:none;
-    background:linear-gradient(180deg,#0B4F8A 0%,#FFB56F 55%,#12354A 100%);
+    background:linear-gradient(135deg,#06152E 0%,#0A1F44 52%,#0D3166 100%);
   }
   .login-scene {
     display:block; width:100%; height:100%;
-    transform:scale(1.04); filter:saturate(1.12) contrast(1.02);
+    transform:scale(1.04); filter:none;
   }
   .login-ambient::after {
     content:""; position:absolute; inset:0;
     background:
-      radial-gradient(65% 55% at 50% 48%, rgba(7,17,34,.10) 0%, rgba(7,17,34,.20) 55%, rgba(7,17,34,.46) 100%),
-      linear-gradient(180deg, rgba(6,18,35,.06), rgba(6,18,35,.30));
+      radial-gradient(65% 55% at 50% 48%, rgba(6,21,46,.04) 0%, rgba(6,21,46,.16) 55%, rgba(4,14,32,.46) 100%),
+      linear-gradient(180deg, rgba(4,14,32,.08), rgba(4,14,32,.34));
   }
   body.dark .login-ambient::after {
     background:
-      radial-gradient(65% 55% at 50% 48%, rgba(4,10,22,.26) 0%, rgba(4,10,22,.42) 58%, rgba(4,10,22,.68) 100%),
-      linear-gradient(180deg, rgba(3,8,18,.28), rgba(3,8,18,.54));
+      radial-gradient(65% 55% at 50% 48%, rgba(3,9,20,.24) 0%, rgba(3,9,20,.40) 58%, rgba(3,9,20,.68) 100%),
+      linear-gradient(180deg, rgba(3,8,18,.30), rgba(3,8,18,.56));
   }
   /* Lente circolare: tinta bianca al 14%, sfocatura 22px e bordo di luce. */
   .card.glass-login-orb {

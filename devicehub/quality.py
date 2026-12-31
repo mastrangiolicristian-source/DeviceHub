@@ -319,6 +319,12 @@ QUALITY_CSS = """
       width:min(300px, calc(100vw - 24px));
     }
   }
+  @media (max-width:640px) {
+    /* Il dock fisso non copre l'ultima card quando lo scorrimento arriva in fondo. */
+    html[data-skin="aurora"] body {
+      padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+    }
+  }
   @media (max-width:480px) {
     html[data-skin="aurora"] .topbar .brand-mark { display:none; }
     html[data-skin="aurora"] .topbar { gap:6px; }
@@ -625,7 +631,7 @@ QUALITY_LOGIN_CSS = """
     .login-orb-head .sub { display:block; }
     .login-eyebrow { font-size:11px; }
     .card.glass-login-orb h1 { font-size:24px; margin-top:0; }
-    .login-logo { width:190px; }
+    .login-logo { width:230px; }
     .login-orb-head .sub { font-size:13px; margin-top:8px; }
     .login-field { margin-top:16px; }
     .login-remember { margin-top:16px; }

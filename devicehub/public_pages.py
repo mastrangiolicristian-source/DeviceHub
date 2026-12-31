@@ -23,6 +23,10 @@ def _brand(config: PublicSiteConfig) -> str:
     return _esc(brand_name(config))
 
 
+def _short_brand(config: PublicSiteConfig) -> str:
+    return _esc(brand_name(config).split(" · ")[0])
+
+
 def _base_css() -> str:
     p = LANDING_PALETTE
     return f"""
@@ -46,8 +50,9 @@ def _base_css() -> str:
   .pub-header-inner {{ min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:16px; }}
   .pub-brand {{ display:inline-flex; align-items:center; gap:10px; color:var(--navy); font-size:19px; font-weight:850; letter-spacing:-.02em; text-decoration:none; }}
   .pub-brand img {{ width:32px; height:32px; flex:0 0 32px; border-radius:8px; display:block; }}
-  .pub-home {{ display:inline-flex; align-items:center; min-height:44px; padding:8px 10px;
-    font-size:14px; font-weight:700; color:var(--navy); text-decoration:none; }}
+  .pub-brand-short {{ display:none; }}
+  .pub-home {{ display:inline-flex; align-items:center; gap:4px; min-height:44px; padding:8px 10px;
+    font-size:14px; font-weight:700; color:var(--navy); text-decoration:none; white-space:nowrap; }}
   .pub-home:hover {{ text-decoration:underline; text-underline-offset:4px; }}
   .draft-banner {{ margin-top:20px; padding:16px 18px; border-radius:16px;
     background:var(--warn-soft); border:1px solid #D9A514; color:#4A3200; }}
@@ -83,10 +88,12 @@ def _base_css() -> str:
     .pub-card {{ padding:22px 18px; border-radius:20px; }}
     .pub-kv {{ grid-template-columns:1fr; gap:2px; }}
     .pub-kv dd {{ margin-bottom:10px; }}
-    .pub-header-inner {{ min-height:60px; flex-wrap:wrap; padding:10px 0; gap:4px 12px; }}
-    .pub-brand {{ font-size:17px; gap:8px; white-space:nowrap; }}
-    .pub-brand img {{ width:28px; height:28px; flex-basis:28px; }}
-    .pub-home {{ font-size:13px; padding:6px 0; }}
+    .pub-header-inner {{ min-height:52px; flex-wrap:nowrap; padding:8px 0; gap:8px; }}
+    .pub-brand {{ font-size:15px; gap:7px; white-space:nowrap; min-width:0; overflow:hidden; text-overflow:ellipsis; }}
+    .pub-brand-full {{ display:none; }}
+    .pub-brand-short {{ display:inline; }}
+    .pub-brand img {{ width:26px; height:26px; flex-basis:26px; border-radius:7px; }}
+    .pub-home {{ font-size:12px; padding:6px 0; margin-left:auto; flex:0 0 auto; }}
   }}
 """
 
@@ -129,8 +136,8 @@ def _shell(
 <body>
 <header class="pub-header">
   <div class="pub-wrap pub-header-inner">
-    <a class="pub-brand" href="/"><img src="/brand/beewing-app-icon-192.png" alt="" width="32" height="32">{_brand(config)}</a>
-    <a class="pub-home" href="/">Torna alla pagina iniziale</a>
+    <a class="pub-brand" href="/"><img src="/brand/beewing-app-icon-192.png" alt="" width="32" height="32"><span class="pub-brand-full">{_brand(config)}</span><span class="pub-brand-short">{_short_brand(config)}</span></a>
+    <a class="pub-home" href="/"><span aria-hidden="true">← </span>Pagina iniziale</a>
   </div>
 </header>
 <main class="pub-main">

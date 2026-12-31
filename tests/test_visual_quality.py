@@ -301,14 +301,14 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert "text: socSeverityLabel(alert)" in dashboard
     # Scheda mezzo in vista spaziale: spazio sotto per i pulsanti e nome
     # mezzo non troncato a una sigla.
-    assert "right: 16px; bottom: 96px; width: 320px; padding: 12px 14px 14px;" in SPATIAL_CSS
-    assert "max-height: calc(100% - 112px);" in SPATIAL_CSS
+    assert "right: 16px; bottom: 134px; width: 320px; padding: 12px 14px 14px;" in SPATIAL_CSS
+    assert "max-height: calc(100% - 150px);" in SPATIAL_CSS
     assert "height: 460px !important; min-height: 460px;" in SPATIAL_CSS
     assert "html[data-skin=\"aurora\"] body.spatial-mode #vehicle-card .vehicle-actions { margin-top: 4px; }" in SPATIAL_CSS
     assert "flex: 0 1 230px; min-width: 132px;" in SPATIAL_CSS
     assert "html[data-skin=\"aurora\"] body.spatial-mode .map-telemetry .mt-ident strong," in SPATIAL_CSS
     assert "overflow-wrap: anywhere; line-height: 1.2;" in SPATIAL_CSS
-    assert "left: 12px; right: 12px; bottom: 148px; width: auto;" in SPATIAL_CSS
+    assert "left: 12px; right: 12px; bottom: 164px; width: auto;" in SPATIAL_CSS
     assert "left: 8px; right: 8px; bottom: 148px; padding: 10px 12px;" in SPATIAL_CSS
     # Marchi approvati: app icon nel segno quadrato, logo del tenant
     # prioritario quando caricato; niente segnaposto.
@@ -316,7 +316,7 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert 'html[data-skin="aurora"] .brand-mark.has-logo .brand-default-logo {\n    display:none;\n  }' in dashboard
     assert 'class="brand-default-logo" src="/brand/beewing-app-icon-192.png"' in dashboard
     assert 'class="login-logo"' in login
-    assert 'src="/brand/beewing-logo-hero.png" alt="BEEWING · GPS TRACKING"' in login
+    assert 'src="/brand/beewing-logo-piatto-scuro.png" alt="BEEWING · GPS TRACKING"' in login
     assert "Segnaposto logo BEEWING" not in dashboard
     assert "Segnaposto tecnico" not in dashboard
     assert "Segnaposto logo BEEWING" not in landing and "Segnaposto logo BEEWING" not in login
@@ -358,3 +358,53 @@ def test_visual_review_cleanups_and_demo_form_state(tmp_path):
     assert "Nessun dato viene raccolto, inviato o salvato." in landing
     # Login: etichetta italiana.
     assert '<div class="login-eyebrow">Accesso</div>' in login
+
+
+def test_screenshot_refinements_login_spatial_labels_demo_kpi_and_header(tmp_path):
+    prod, _ = make_client(tmp_path, environment="production")
+    login = prod.get("/login").text
+    demo, _ = make_client(tmp_path, environment="demo")
+    dashboard = demo.get("/").text
+
+    # Login su navy del marchio, con il logo approvato che tiene BEEWING su
+    # una riga e GPS TRACKING sotto, senza scenario tramonto.
+    assert 'src="/brand/beewing-logo-piatto-scuro.png" alt="BEEWING · GPS TRACKING"' in login
+    assert "#FF9A62" not in login and "#FFD08A" not in login
+    assert "linear-gradient(135deg,#06152E 0%,#0A1F44 52%,#0D3166 100%)" in login
+    assert "width:220px; max-width:100%; height:auto;" in login
+    assert '.login-logo { width:230px; }' in login
+
+    # Etichette scheda mezzo brevi: nessun troncamento su mobile.
+    assert '<span>Segnale</span>' in dashboard
+    assert '<span>Distanza</span>' in dashboard
+    assert '<span>Carburante</span>' in dashboard
+    assert 'Ultimo segnale' not in dashboard
+    assert 'Distanza residua' not in dashboard
+    assert 'Carburante / carico' not in dashboard
+
+    # La telemetria spaziale desktop ha due righe: ricerca con contatore
+    # sopra, filtri sotto; il pannello SOC scorre solo negli allarmi.
+    assert 'grid-template-areas: "main search" "filters filters";' in SPATIAL_CSS
+    assert 'minmax(220px, 280px)' in SPATIAL_CSS
+    assert "flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;" in SPATIAL_CSS
+    assert "max-height: calc(100vh - 320px);" in SPATIAL_CSS
+    assert "overflow: hidden; padding: 16px 16px 14px; border-radius: 26px;" in SPATIAL_CSS
+    assert "white-space: nowrap; overflow: visible; text-overflow: clip;" in SPATIAL_CSS
+
+    # KPI e velocita': solo i tracker connessi contano come in movimento o
+    # con motore acceso; un mezzo offline non mostra una velocita' vecchia.
+    assert "d.connected && (d.speed || 0) > 1" in dashboard
+    assert "d.connected && Number(d.ignition) > 0" in dashboard
+    assert "const speed = device.connected ? Math.round(Number(device.speed) || 0) : 0;" in dashboard
+    assert "speedValue.textContent = device.connected ? speed : '—';" in dashboard
+    assert "device.connected ? Math.round(device.speed || 0) + ' km/h' : '—'" in dashboard
+
+    # Etichette allarme operative in italiano, senza codici tecnici in primo piano.
+    assert "SOS: 'Pulsante SOS'," in dashboard
+    assert "THEFT: 'Movimento a motore spento'," in dashboard
+    assert "const criticalLabel = alertKindLabel(critical.kind);" in dashboard
+    assert "criticalDetail.toLowerCase().indexOf(criticalLabel.toLowerCase()) === 0" in dashboard
+    assert "return ALERT_KIND_LABELS[code] || 'Allarme';" in dashboard
+
+    # Padding finale mobile: il dock non copre le ultime card.
+    assert "padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));" in QUALITY_CSS

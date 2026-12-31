@@ -347,12 +347,12 @@ __SPATIAL_BAR____SPATIAL_RAIL__
         <div class="vehicle-grid">
           <div><span>Velocità</span><strong id="vd-speed">—</strong></div>
           <div><span>Batteria</span><strong id="vd-battery">—</strong></div>
-          <div><span>Ultimo segnale</span><strong id="vd-signal">—</strong></div>
+          <div><span>Segnale</span><strong id="vd-signal">—</strong></div>
         </div>
         <div class="vehicle-ops" aria-label="Dati operativi del mezzo">
           <div><span>ETA</span><strong id="vd-eta">—</strong></div>
-          <div><span>Distanza residua</span><strong id="vd-distance">—</strong></div>
-          <div><span>Carburante / carico</span><strong id="vd-fuel">—</strong></div>
+          <div><span>Distanza</span><strong id="vd-distance">—</strong></div>
+          <div><span>Carburante</span><strong id="vd-fuel">—</strong></div>
         </div>
         <div class="vehicle-mission" id="vd-mission" hidden>
           <span id="vd-mission-text">—</span>
@@ -2194,9 +2194,11 @@ function setKpiProgress(key, value, total) {
 function renderKpis() {
   clearSkeleton();
   const online = devices.filter(function (d) { return d.connected; }).length;
-  const moving = devices.filter(function (d) { return (d.speed || 0) > 1; }).length;
+  // Solo un tracker connesso ha una velocita' e un'accensione attuali:
+  // l'ultimo record di un mezzo offline non conta come movimento o motore acceso.
+  const moving = devices.filter(function (d) { return d.connected && (d.speed || 0) > 1; }).length;
   const pending = devices.filter(function (d) { return d.status !== 'active'; }).length;
-  const engines = devices.filter(function (d) { return Number(d.ignition) > 0; }).length;
+  const engines = devices.filter(function (d) { return d.connected && Number(d.ignition) > 0; }).length;
   const blocks = devices.filter(function (d) { return d.engine_blocked; }).length;
   const total = devices.length;
   document.getElementById('kpi-fleet').textContent = total;
@@ -2342,7 +2344,7 @@ function renderFleet(tbody, compact) {
       el('td', {}, [el('code', { text: device.imei })]),
       el('td', {}, [statusBadge(device)]),
       el('td', {}, [linkBadge(device)]),
-      el('td', { text: device.speed === null || device.speed === undefined ? '\\u2014' : fmt(device.speed, 0) + ' km/h' })
+      el('td', { text: !device.connected || device.speed === null || device.speed === undefined ? '\\u2014' : fmt(device.speed, 0) + ' km/h' })
     ];
     if (compact) {
       const fuel = device.can_fuel_liters === null || device.can_fuel_liters === undefined ? null : fmt(device.can_fuel_liters) + ' L';
@@ -2352,7 +2354,7 @@ function renderFleet(tbody, compact) {
       cells.push(el('td', { text: device.can_rpm === null || device.can_rpm === undefined ? '\\u2014' : fmt(device.can_rpm, 0) }));
       cells.push(el('td', { text: device.odometer_m === null || device.odometer_m === undefined ? '\\u2014' : fmt(device.odometer_m / 1000) + ' km' }));
     } else {
-      cells.push(el('td', { text: device.ignition === null || device.ignition === undefined ? '\\u2014' : (device.ignition ? 'acceso' : 'spento') }));
+      cells.push(el('td', { text: !device.connected || device.ignition === null || device.ignition === undefined ? '\\u2014' : (device.ignition ? 'acceso' : 'spento') }));
       cells.push(el('td', { text: device.odometer_m === null || device.odometer_m === undefined ? '\\u2014' : fmt(device.odometer_m / 1000) + ' km' }));
     }
     cells.push(el('td', {}, [actionButtons(device, compact)]));
@@ -2542,8 +2544,12 @@ function updateEmergencyHud(alerts) {
   const device = devices.find(function (item) { return item.imei === critical.imei; });
   document.getElementById('eh-vehicle').textContent =
     device ? vehicleLabel(device) : (critical.plate || critical.imei || 'Mezzo');
+  const criticalLabel = alertKindLabel(critical.kind);
+  const criticalDetail = critical.detail || 'nessun dettaglio';
+  const criticalText = criticalDetail.toLowerCase().indexOf(criticalLabel.toLowerCase()) === 0
+    ? criticalDetail : criticalLabel + ' · ' + criticalDetail;
   document.getElementById('eh-detail').textContent =
-    (critical.kind || 'ALLARME') + ' · ' + (critical.detail || 'nessun dettaglio') +
+    criticalText +
     (critical.created_at ? ' · ' + String(critical.created_at).replace('T', ' ').slice(0, 16) : '');
   const street = document.getElementById('eh-street');
   if (street) {
@@ -2898,7 +2904,8 @@ function renderVehicleCard() {
   const pill = document.getElementById('vd-status');
   pill.textContent = status.label;
   pill.className = 'status-pill ' + status.key;
-  document.getElementById('vd-speed').textContent = Math.round(device.speed || 0) + ' km/h';
+  document.getElementById('vd-speed').textContent = device.connected
+    ? Math.round(device.speed || 0) + ' km/h' : '—';
   const engineButton = document.getElementById('vd-engine');
   if (engineButton) {
     engineButton.textContent = device.engine_blocked ? 'Sblocca motore' : 'Blocca motore';
@@ -3044,8 +3051,8 @@ function renderMapTelemetry() {
   const state = deviceStatus(device);
   plate.textContent = vehicleLabel(device);
   status.textContent = state.label + ' · ' + (device.model || 'Tracker');
-  const speed = Math.round(Number(device.speed) || 0);
-  speedValue.textContent = speed;
+  const speed = device.connected ? Math.round(Number(device.speed) || 0) : 0;
+  speedValue.textContent = device.connected ? speed : '—';
   if (limit) limit.textContent = 'Soglia ' + mapSpeedLimit;
   speedBox.classList.toggle('over', mapSpeedLimitEnabled && speed > mapSpeedLimit);
   if (arrow) arrow.style.transform = 'rotate(' + (Number(device.angle) || 0) + 'deg)';
@@ -4328,10 +4335,10 @@ async function logout() {
 }
 
 const ALERT_KIND_LABELS = {
-  SOS: 'SOS',
-  JAMMING: 'Jamming GPS/GSM',
+  SOS: 'Pulsante SOS',
+  JAMMING: 'Disturbo GPS/GSM',
   UNPLUG: 'Taglio alimentazione',
-  THEFT: 'Furto (movimento a motore spento)',
+  THEFT: 'Movimento a motore spento',
   FUEL_THEFT: 'Calo carburante',
   SPEED: 'Velocità',
   GEOFENCE_ENTER: 'Ingresso zona',
@@ -4345,7 +4352,8 @@ const ALERT_KIND_LABELS = {
 };
 
 function alertKindLabel(kind) {
-  return ALERT_KIND_LABELS[kind] || kind;
+  const code = String(kind || '');
+  return ALERT_KIND_LABELS[code] || 'Allarme';
 }
 
 const ALERT_POSITION_KINDS = [
@@ -6185,7 +6193,7 @@ async function renderVerticalDashboard(openAlerts) {
   if (!panel || !solutionConfig || typeof devices === 'undefined') return;
   const total = devices.length;
   const online = devices.filter(function (device) { return device.connected; }).length;
-  const moving = devices.filter(function (device) { return (device.speed || 0) > 1; }).length;
+  const moving = devices.filter(function (device) { return device.connected && (device.speed || 0) > 1; }).length;
   const km = devices.reduce(function (sum, device) {
     return sum + (device.odometer_m ? device.odometer_m / 1000 : 0);
   }, 0);
@@ -6307,7 +6315,7 @@ async function renderHeavyPanel(openAlerts) {
         ? device.trailer_plate + (device.trailer_type ? ' · ' + device.trailer_type : '')
         : '—',
       device.connected ? 'Online' : 'Offline',
-      Math.round(device.speed || 0) + ' km/h',
+      device.connected ? Math.round(device.speed || 0) + ' km/h' : '—',
       Math.round((device.odometer_m || 0) / 1000).toLocaleString('it-IT') + ' km',
       counts[String(device.imei)] || 0].forEach(function (value) {
       const cell = document.createElement('td');

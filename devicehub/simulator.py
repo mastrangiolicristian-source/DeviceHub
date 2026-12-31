@@ -93,7 +93,8 @@ async def simulate(
         odometer += int(step_m)
 
         payload = encode_avl_packet(
-            [make_record(lat, lon, speed, odometer)], codec_id=CODEC_8E
+            [make_record(lat, lon, speed, odometer,
+                         ignition=1 if speed > 0 else 0)], codec_id=CODEC_8E
         )
         writer.write(payload)
         await writer.drain()

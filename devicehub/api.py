@@ -915,9 +915,16 @@ def create_app(
         if not channels:
             raise HTTPException(status_code=400, detail="nessun canale richiesto")
         ts_ms = int(time.time() * 1000)
+        alarm_details = {
+            "SOS": "Premuto",
+            "JAMMING": "Segnale disturbato",
+            "UNPLUG": "Alimentazione interrotta",
+            "THEFT": "Rilevato in movimento",
+            "FUEL_THEFT": "Calo rilevato",
+        }
         detail = (
-            f"Demo trigger {raw_type} a {latitude:.5f}, {longitude:.5f}"
-            f" · {speed:.0f} km/h"
+            f"{alarm_details.get(kind, 'Allarme')} a "
+            f"{latitude:.5f}, {longitude:.5f} · {speed:.0f} km/h"
         )
         store.raise_alert(
             device["imei"], kind, severity, detail, ts_ms, dedupe=False

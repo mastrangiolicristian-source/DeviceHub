@@ -126,8 +126,8 @@ SPATIAL_CSS = """
   html[data-skin="aurora"] body.spatial-mode #tab-map > #spatial-soc {
     grid-column: 3; grid-row: 2;
     display: flex; flex-direction: column; gap: 12px;
-    align-self: start; max-height: calc(100vh - 368px);
-    overflow: auto; padding: 16px; border-radius: 26px;
+    align-self: start; max-height: calc(100vh - 320px);
+    overflow: hidden; padding: 16px 16px 14px; border-radius: 26px;
     background: var(--au-surface); color: var(--au-text);
     border: 1px solid var(--au-line);
     box-shadow: var(--au-shadow-lift);
@@ -167,6 +167,14 @@ SPATIAL_CSS = """
   html[data-skin="aurora"] body.spatial-mode .spatial-soc-summary.bad strong { color: var(--au-bad); }
   html[data-skin="aurora"] body.spatial-mode .spatial-soc-list {
     display: flex; flex-direction: column; gap: 10px;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  }
+  html[data-skin="aurora"] body.spatial-mode .spatial-soc-head,
+  html[data-skin="aurora"] body.spatial-mode .spatial-soc-summary,
+  html[data-skin="aurora"] body.spatial-mode .spatial-soc-empty,
+  html[data-skin="aurora"] body.spatial-mode .spatial-soc-open,
+  html[data-skin="aurora"] body.spatial-mode .spatial-soc-note {
+    flex: 0 0 auto;
   }
   html[data-skin="aurora"] body.spatial-mode .spatial-alert-card {
     padding: 12px; border-radius: 16px;
@@ -230,8 +238,8 @@ SPATIAL_CSS = """
     grid-column: 2;
   }
   html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass {
-    right: 16px; bottom: 96px; width: 320px; padding: 12px 14px 14px;
-    max-height: calc(100% - 112px);
+    right: 16px; bottom: 134px; width: 320px; padding: 12px 14px 14px;
+    max-height: calc(100% - 150px);
     background: var(--au-surface) !important;
     backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
     border-radius: 26px;
@@ -290,6 +298,34 @@ SPATIAL_CSS = """
     display: none;
   }
 
+  @media (min-width: 1001px) {
+    /* Su desktop la telemetria ha due righe: mezzo e ricerca con contatore
+       sopra, filtri sotto. Ogni controllo resta intero, senza sovrapporsi. */
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+      grid-template-areas: "main search" "filters filters";
+      align-items: center; gap: 8px 12px; padding: 10px 14px;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-main {
+      grid-area: main; min-width: 0;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-search {
+      grid-area: search; width: 100%; min-width: 0; padding: 5px 10px;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-search input {
+      flex: 1 1 auto; width: auto; min-width: 0;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .map-count {
+      flex: 0 0 auto;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-filters {
+      grid-area: filters; flex-wrap: wrap; overflow: visible;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-search-results {
+      left: auto; right: 14px; width: min(320px, calc(100% - 28px));
+    }
+  }
   @media (max-width: 1000px) {
     /* La topbar resta l'unico comando di uscita, con etichetta visibile. */
     .view-toggle { width: auto; min-width: 44px; height: 44px; min-height: 44px; padding: 0 12px !important; gap: 6px; }
@@ -338,6 +374,15 @@ SPATIAL_CSS = """
       max-height: none; overflow: visible; border-radius: 22px;
       padding: 14px;
     }
+    html[data-skin="aurora"] body.spatial-mode .spatial-soc-list {
+      flex: none; overflow: visible;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-search input {
+      flex: 1 1 auto; width: auto; min-width: 0;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .map-count {
+      flex: 0 0 auto;
+    }
     html[data-skin="aurora"] body.spatial-mode #tab-map > .map-under {
       order: 5; width: 100%; grid-column: auto; grid-row: auto;
       padding: 0;
@@ -357,8 +402,8 @@ SPATIAL_CSS = """
       transform: none; border-radius: 20px;
     }
     html[data-skin="aurora"] body.spatial-mode #vehicle-card.map-glass {
-      left: 12px; right: 12px; bottom: 148px; width: auto;
-      max-height: calc(100% - 156px); padding: 12px 14px;
+      left: 12px; right: 12px; bottom: 164px; width: auto;
+      max-height: calc(100% - 172px); padding: 12px 14px;
       border-radius: 22px;
     }
   }
@@ -385,7 +430,7 @@ SPATIAL_CSS = """
     html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid span,
     html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops span {
       font-size: 8.5px; line-height: 1.15; letter-spacing: .04em;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; overflow: visible; text-overflow: clip;
     }
     html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-grid strong,
     html[data-skin="aurora"] body.spatial-mode #vehicle-card .vehicle-ops strong {
@@ -397,6 +442,16 @@ SPATIAL_CSS = """
       min-height: 32px; padding: 4px 8px; font-size: 10px;
     }
     html[data-skin="aurora"] body.spatial-mode .spatial-soc-summary strong { font-size: 24px; }
+    /* Filtri rapidi compatti: tutte e quattro le etichette restano intere. */
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-filters {
+      gap: 4px; overflow: visible;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-chip {
+      min-height: 28px; padding: 3px 7px; font-size: 9px; gap: 4px;
+    }
+    html[data-skin="aurora"] body.spatial-mode .map-telemetry .mt-chip-count {
+      min-width: 16px; padding: 0 4px; font-size: 8.5px;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     html[data-skin="aurora"] body.spatial-mode *,
